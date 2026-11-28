@@ -17896,20 +17896,20 @@ function renderHourly() {
   </div>`;
   // Идэвхийн таб — идэвхтэй (шинэ ажилтныг ХАМРУУЛНА) / шинэ / идэвхгүй / бүгд
   const act = state.hourlyActivity || 'active';
-  const tab = (val, label, n) => `<button data-hourly-tab="${val}" style="padding:6px 12px;font-size:12.5px;border:1px solid var(--border);border-radius:8px;cursor:pointer;white-space:nowrap;${act === val ? 'background:var(--primary);color:#fff;border-color:var(--primary);font-weight:700;' : 'background:var(--panel);color:var(--text);'}">${label} <span style="opacity:.8;">${n}</span></button>`;
-  const tabs = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+  const tab = (val, label, n) => `<button class="hw-tab${act === val ? ' on' : ''}" data-hourly-tab="${val}">${label} <span class="hw-tab-n">${n}</span></button>`;
+  const tabs = `<div class="hw-tabs">
     ${tab('active', 'Идэвхтэй', activeN + newN)}${newN ? tab('new', '🆕 Шинэ', newN) : ''}${tab('inactive', '💤 Идэвхгүй', inactiveN)}${tab('all', 'Бүгд', workers.length)}
   </div>`;
   // Хайлт + эрэмбийн хяналт
-  const controls = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-    <input id="hourly-search" type="text" placeholder="🔍 Нэрээр хайх (бүх ажилтнаас)..." value="${escapeHtml(state.hourlySearch || '')}" style="flex:1;min-width:160px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text);font-size:13px;" />
-    <select id="hourly-sort" style="padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text);font-size:13px;cursor:pointer;">
+  const controls = `<div class="hw-ctl">
+    <input id="hourly-search" class="hw-ctl-in" type="text" placeholder="🔍 Нэрээр хайх (бүх ажилтнаас)..." value="${escapeHtml(state.hourlySearch || '')}" />
+    <select id="hourly-sort" class="hw-ctl-sel">
       <option value="recent">🕒 Сүүлд ажилласан</option>
       <option value="name">🔤 Нэрээр</option>
       <option value="paid">💰 Их цалинтай</option>
     </select>
   </div>`;
-  const emptyMsg = `<div id="hourly-empty-search" style="display:none;text-align:center;color:var(--muted);padding:24px;">Тохирох ажилтан алга.</div>`;
+  const emptyMsg = `<div id="hourly-empty-search" class="hw-empty">Тохирох ажилтан алга.</div>`;
   return header + tabs + controls + emptyMsg + sections;
 }
 
@@ -17941,7 +17941,9 @@ function applyHourlySearch() {
     h.style.display = vis ? '' : 'none';
   });
   const empty = document.getElementById('hourly-empty-search');
-  if (empty) empty.style.display = anyVisible ? 'none' : '';
+  // ⚠ `'block'` гэж ИЛ онооно, `''` БИШ: нуух дүрэм (`display:none`) нь одоо
+  //   `.hw-empty` класст тул хоослоход класс дахин ялж мэдэгдэл гарахгүй болно.
+  if (empty) empty.style.display = anyVisible ? 'none' : 'block';
 }
 
 function attachHourlyHandlers() {
@@ -22299,8 +22301,8 @@ function attachStaffAcctBanner(root) {
   });
 }
 function payrollTabBar(canSal, canHr) {
-  const tab = (key, label) => `<button data-payroll-tab="${key}" style="padding:8px 16px;font-size:13px;font-weight:600;border:none;border-bottom:2.5px solid ${state.payrollTab === key ? 'var(--primary)' : 'transparent'};background:none;color:${state.payrollTab === key ? 'var(--text)' : 'var(--muted)'};cursor:pointer;">${label}</button>`;
-  return `<div style="display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:10px;">
+  const tab = (key, label) => `<button class="ptab${state.payrollTab === key ? ' on' : ''}" data-payroll-tab="${key}">${label}</button>`;
+  return `<div class="ptabs">
     ${canSal ? tab('salary', '💵 Сарын цалин') : ''}
     ${canHr ? tab('hourly', '⏱ Цагийн / өдрийн') : ''}
   </div>`;

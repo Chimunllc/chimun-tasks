@@ -47427,17 +47427,18 @@ function renderReports() {
         const w = Math.max(2, Math.round(v / maxV * 100));
         const col = PAL[i % PAL.length];
         const n = (txByCat[name] || []).length;
-        return `<div style="margin-bottom:9px;">
-          <div data-cat-toggle="${escapeHtml(name)}" style="display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;margin-bottom:3px;cursor:pointer;user-select:none;"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span data-cat-caret style="display:inline-block;width:12px;color:var(--muted);transition:transform .12s;">▸</span> ${escapeHtml(name)} <span style="color:var(--muted);">(${n})</span></span><span style="white-space:nowrap;color:var(--muted);"><b style="color:var(--text);">${fmtMoney(v)}</b> · ${pct}%</span></div>
-          <div style="height:8px;border-radius:4px;background:var(--panel-hover);overflow:hidden;"><div style="height:100%;width:${w}%;background:${col};border-radius:4px;"></div></div>
-          <div class="cat-detail" data-cat-detail="${escapeHtml(name)}" style="display:none;margin:6px 0 4px 14px;"></div>
+        /* ⚠ Барны өргөн/өнгө нь МӨР ТУС БҮРД ӨӨР тул inline хэвээр — бусад бүгд `.exp-cat-*` классаар. */
+        return `<div class="exp-cat">
+          <div class="exp-cat-head" data-cat-toggle="${escapeHtml(name)}"><span class="exp-cat-name"><span class="exp-cat-caret" data-cat-caret>▸</span> ${escapeHtml(name)} <span class="exp-cat-n">(${n})</span></span><span class="exp-cat-val"><b>${fmtMoney(v)}</b> · ${pct}%</span></div>
+          <div class="exp-cat-track"><div class="exp-cat-fill" style="width:${w}%;background:${col};"></div></div>
+          <div class="exp-cat-detail" data-cat-detail="${escapeHtml(name)}"></div>
         </div>`;
       }).join('')
-    : '<div style="color:var(--muted);font-size:12px;padding:8px 0;">Энэ сард батлагдсан зардал алга.</div>';
-  const expChart = `<div style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:14px;background:var(--panel);">
-    <div style="font-weight:800;font-size:13px;margin-bottom:12px;">📊 Зардлын задаргаа — ${month} <span style="color:var(--muted);font-weight:400;font-size:11px;">${escapeHtml(brLabel)} · батлагдсан</span></div>
+    : '<div class="exp-cat-empty">Энэ сард батлагдсан зардал алга.</div>';
+  const expChart = `<div class="exp-chart">
+    <div class="exp-chart-h">📊 Зардлын задаргаа — ${month} <span>${escapeHtml(brLabel)} · батлагдсан</span></div>
     ${bars}
-    ${catRows.length ? `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-top:10px;padding-top:8px;border-top:1px solid var(--border);"><span>Нийт зардал</span><span>${fmtSaya(expTotal)}</span></div>` : ''}
+    ${catRows.length ? `<div class="exp-chart-tot"><span>Нийт зардал</span><span>${fmtSaya(expTotal)}</span></div>` : ''}
   </div>`;
   // ── 🔁 Сар хооронд шилжсэн зардал (accrual reclass) — ил тод байдал ──
   // Зардал ноогдох сараар тоологддог тул төлсөн сараас зөрдөг.
@@ -47699,10 +47700,13 @@ function attachReportsHandlers() {
   document.querySelectorAll('[data-cat-toggle]').forEach(row => row.addEventListener('click', () => {
     const name = row.dataset.catToggle;
     const detail = document.querySelector(`[data-cat-detail="${CSS.escape(name)}"]`);
-    const caret = row.querySelector('[data-cat-caret]');
     if (!detail) return;
-    const open = detail.style.display !== 'none';
-    if (open) { detail.style.display = 'none'; if (caret) caret.style.transform = ''; return; }
+    /* ⚠ Нээлттэй төрх = `.open` класс (`style.display` БИШ): хаалттай төрх нь
+       `.exp-cat-detail`-ийн CSS-ээс ирдэг тул inline style уншиж «нээлттэй эсэх»-ийг
+       тогтоох нь эхний даралтыг чимээгүй иднэ (`.fsh-detail`-тэй ИЖИЛ).
+       Сум нь толгойн `.open` класаас эргэнэ. */
+    const open = detail.classList.contains('open');
+    if (open) { detail.classList.remove('open'); row.classList.remove('open'); return; }
     if (!detail.dataset.built) {
       const txs = (state._reportCatTx && state._reportCatTx[name] || []).slice().sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0));
       detail.innerHTML = txs.map(t => {
@@ -47717,8 +47721,8 @@ function attachReportsHandlers() {
       detail.querySelectorAll('[data-fin-open]').forEach(r => r.addEventListener('click', () => openExpenseModal(r.dataset.finOpen)));
       detail.dataset.built = '1';
     }
-    detail.style.display = '';
-    if (caret) caret.style.transform = 'rotate(90deg)';
+    detail.classList.add('open');
+    row.classList.add('open');
   }));
   // 🔁 Сар хооронд шилжсэн зардал — эвх/задал + мөр дээр дарж дэлгэрэнгүй
   /* ⚠ Эвх/задал нь `style.display`-ээр БИШ `.open` класаар — хаалттай төрх нь

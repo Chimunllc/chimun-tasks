@@ -205,6 +205,7 @@
     --ftc-sw: 11px;         /* тайлбарын өнгөт дөрвөлжин */
 
     /* ── РАДИУС ── */
+    --r-xs: 4px;            /* зураасан бар, жижиг шошго */
     --r-sm: 6px;
     --r-md: 8px;
     --r-lg: 12px;
@@ -10852,6 +10853,37 @@ select.no-asar-len {
 .modal .kt-from-lead { margin-bottom: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--r-md);
   font-size: var(--fs-sm); color: var(--text-soft); background: var(--info-soft); }
 .modal .fld[hidden] { display: none; }
+
+/* ═══ 📊 Зардлын задаргаа — ангилалын бар (Санхүү → Тайлан) ═══
+   Ангилал бүр = толгой (нэр ↔ дүн) + зураасан бар + эвхэгдэх гүйлгээний жагсаалт.
+   ⚠ Нээлттэй төрх = `.open` класс (`style.display` БИШ) — `.fsh-detail`-тэй ИЖИЛ шалтгаан:
+   хаалттай төрх нь эндээс ирдэг тул inline style-аар төлөв унших нь эхний даралтыг иднэ.
+   ⚠ Барны өргөн/өнгө нь мөр тус бүрд ӨӨР тул app.js-ээс inline-аар оногдоно. */
+.exp-chart { border: 1px solid var(--border); border-radius: var(--r-lg);
+  padding: var(--rep-pad); margin-top: var(--rep-pad); background: var(--panel); }
+.exp-chart-h { font-size: var(--fs-md); font-weight: 800; margin-bottom: var(--space-3); }
+.exp-chart-h span { color: var(--muted); font-weight: 400; font-size: var(--fs-xs); }
+.exp-chart-tot { display: flex; justify-content: space-between; font-size: var(--fs-sm);
+  font-weight: 700; margin-top: var(--space-2); padding-top: var(--space-2);
+  border-top: 1px solid var(--border); }
+.exp-cat { margin-bottom: var(--space-2); }
+/* Толгой: нэр л агшина (дүн/хувь тасрах ёсгүй). */
+.exp-cat-head { display: flex; justify-content: space-between; align-items: center;
+  gap: var(--space-2); font-size: var(--fs-sm); margin-bottom: var(--space-1);
+  cursor: pointer; user-select: none; }
+.exp-cat-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exp-cat-caret { display: inline-block; width: var(--caret-w); color: var(--muted);
+  transition: transform .12s; }
+.exp-cat-head.open .exp-cat-caret { transform: rotate(90deg); }
+.exp-cat-n { color: var(--muted); }
+.exp-cat-val { white-space: nowrap; color: var(--muted); }
+.exp-cat-val b { color: var(--text); }
+.exp-cat-track { height: var(--space-2); border-radius: var(--r-xs);
+  background: var(--panel-hover); overflow: hidden; }
+.exp-cat-fill { height: 100%; border-radius: var(--r-xs); }
+.exp-cat-detail { display: none; margin: var(--space-1) 0 var(--space-1) var(--space-4); }
+.exp-cat-detail.open { display: block; }
+.exp-cat-empty { color: var(--muted); font-size: var(--fs-sm); padding: var(--space-2) 0; }
 
 /* ═══ 🔁 Сар хооронд шилжсэн зардал (Санхүү → Тайлан) ═══
    Зардал ноогдох сараар тоологддог тул мөнгө гарсан сараас зөрнө — тэр шилжилтийг

@@ -43321,19 +43321,21 @@ function bqSeasonChart(bq) {
   (bq.monthly || []).filter(x => String(x.month) < _cur).forEach(x => { const mo = String(x.month).slice(5, 7); if (mo) (seas[mo] = seas[mo] || []).push(N(x.net_mnt)); });
   const arr = Array.from({ length: 12 }, (_, i) => { const mo = String(i + 1).padStart(2, '0'); const a = seas[mo] || []; return { n: i + 1, avg: a.length ? a.reduce((p, q) => p + q, 0) / a.length : 0, yrs: a.length }; });
   const max = Math.max(1, ...arr.map(x => x.avg));
+  // Баганын өндөр = ХУВЬ (эцгийн `.bqs-track` өндөр нь `--bqs-h` токеноор
+  // тогтсон) — JS-д px тоо үлдэхгүй. Доод хэмжээ = `--bqs-bar-min`:
+  // датагүй сар ч нимгэн зураасаар харагдана (хөрвүүлэхээс өмнөхтэй ижил).
   const bars = arr.map(x => {
-    const h = Math.max(3, Math.round(x.avg / max * 110));
     const peak = x.avg === max && max > 1;
-    return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;" title="${x.n}-р сар: дундаж ${fmtMoney(x.avg)} (${x.yrs} жилийн)">
-      <div style="font-size:8px;color:var(--muted);">${x.avg > 0 ? (x.avg / 1e6).toFixed(0) : ''}</div>
-      <div style="width:72%;height:${h}px;background:${peak ? 'var(--ok)' : 'var(--muted-soft)'};border-radius:3px 3px 0 0;"></div>
-      <div style="font-size:9px;color:${peak ? 'var(--ok)' : 'var(--muted)'};font-weight:${peak ? 700 : 400};">${x.n}</div>
+    return `<div class="bqs-col${peak ? ' peak' : ''}" title="${x.n}-р сар: дундаж ${fmtMoney(x.avg)} (${x.yrs} жилийн)">
+      <div class="bqs-v">${x.avg > 0 ? (x.avg / 1e6).toFixed(0) : ''}</div>
+      <div class="bqs-track"><div class="bqs-bar" style="--bqs-bh:${(x.avg / max * 100).toFixed(1)}%"></div></div>
+      <div class="bqs-m">${x.n}</div>
     </div>`;
   }).join('');
-  return `<div style="border:1px solid var(--border);border-radius:12px;background:var(--panel);padding:14px;margin-bottom:14px;">
-    <div style="font-weight:700;font-size:13px;">Улирлын хэв маяг (сарын дундаж, сая₮)</div>
-    <div style="font-size:10.5px;color:var(--muted);margin-bottom:10px;">Аль сард дунджаар их орлоготойг харуулна — бараа/ажилтан/маркетингаа урьдчилан төлөвлөх</div>
-    <div style="display:flex;align-items:flex-end;gap:4px;height:150px;">${bars}</div>
+  return `<div class="bqs">
+    <div class="bqs-t">Улирлын хэв маяг (сарын дундаж, сая₮)</div>
+    <div class="bqs-hint">Аль сард дунджаар их орлоготойг харуулна — бараа/ажилтан/маркетингаа урьдчилан төлөвлөх</div>
+    <div class="bqs-row">${bars}</div>
   </div>`;
 }
 

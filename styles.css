@@ -204,6 +204,14 @@
     --ftc-bar-min: 4px;     /* 0-ээс их дүн ҮРГЭЛЖ харагдана (нимгэн зураас) */
     --ftc-sw: 11px;         /* тайлбарын өнгөт дөрвөлжин */
 
+    /* 📅 Түүх → «Улирлын хэв маяг» график (`bqSeasonChart`) — `--ftc-*`-тэй ижил
+       загвар: баганын өндөр хувиар бодогдох тул эцгийн өндөр ЗААВАЛ
+       тодорхой байна (`--bqs-h` байхгүй бол 12 багана бүгд 0 болно). */
+    --bqs-h: 110px;         /* баганын бүтэн өндөр (100% = энэ) */
+    --bqs-row-pad: 40px;    /* багана дээрх сая₮ тоо + доорх сарын дугаарт үлдэх зай */
+    --bqs-bar-w: 72%;       /* баганын өргөн — 12 сар утсанд багтах тул хувиар */
+    --bqs-bar-min: 3px;     /* датагүй сар ч нимгэн зураасаар харагдана */
+
     /* ── РАДИУС ── */
     --r-xs: 4px;            /* зураасан бар, жижиг шошго */
     --r-sm: 6px;
@@ -11354,3 +11362,32 @@ select.no-asar-len {
 .ld-card.dw-st-canceled, .ld-card.dw-st-spam, .ld-card.dw-st-test { border-left-color: var(--border-strong); opacity: .8; }
 .modal .dw-paynote { font-size: var(--fs-sm); color: var(--text-soft); background: var(--panel-hover); border-radius: var(--r-md);
   padding: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+
+/* ═══ ТҮҮХ → УЛИРЛЫН ХЭВ МАЯГ (`bqSeasonChart`) ═════════════════
+   Дата тутамд өөрчлөгдөх ЗӨВХӨН зүйл = баганын өндөр, түүнийг ГАНЦ
+   токеноор (`--bqs-bh`, хувиар) дамжуулна — `.ftc` графиктай ИЖИЛ.
+   ⚠ JS-д px тоо БАЙХГҮЙ — масштаб өөрчлөх = `--bqs-h` токеныг засах.
+   ⚠ `max(--bqs-bar-min, …)` нь 0 дүнтэй сарыг ч нимгэн зураасаар үзүүлнэ
+     (хөрвүүлэхээс өмнөх `Math.max(3, …)`-тэй ижил зан чанар). */
+.bqs { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--panel);
+  padding: var(--rep-pad); margin-bottom: var(--rep-pad); }
+.bqs-t { font-weight: 700; font-size: var(--fs-md); }
+.bqs-hint { font-size: var(--fs-xs); color: var(--muted); margin-bottom: var(--space-2); }
+.bqs-row { display: flex; align-items: flex-end; gap: var(--space-1);
+  height: calc(var(--bqs-h) + var(--bqs-row-pad)); }
+.bqs-col { flex: 1; min-width: 0; display: flex; flex-direction: column;
+  align-items: center; gap: var(--space-1); }
+.bqs-v { font-size: var(--fs-xs); line-height: 1; color: var(--muted); }
+.bqs-track { width: var(--bqs-bar-w); height: var(--bqs-h); display: flex; align-items: flex-end; }
+.bqs-bar { width: 100%; height: max(var(--bqs-bar-min), var(--bqs-bh, 0));
+  background: var(--muted-soft); border-radius: var(--r-xs) var(--r-xs) 0 0; }
+.bqs-m { font-size: var(--fs-xs); line-height: 1; color: var(--muted); }
+/* Оргил сар — өнгө БА фонтын жин баганын `.peak` классаар (JS-д өнгө бичихгүй) */
+.bqs-col.peak .bqs-bar { background: var(--ok); }
+.bqs-col.peak .bqs-m { color: var(--ok); font-weight: 700; }
+@media (max-width: 720px) {
+  /* 12 багана утсанд: `--space-1` зай баганыг 18px болгож «145» (3 оронтой сая₮)
+     шошгыг 3px-ээр халиулж байв. Баганын зай 0 — бар нь 72% өргөнтэй тул
+     хоорондоо хэвээр ялгарна, шошго нь багтана. */
+  .bqs-row { gap: 0; }
+}

@@ -25047,6 +25047,95 @@ async function swFetchTests() {
   }
 });
 
+// ═══ DAYWELL ЗАХИАЛГА — Катеринг → «🥗 Daywell» (2026-12-03, CEO) ═══════════════════════════
+// daywell.mn маягт → `daywell_orders` (db/daywell_orders.sql). Бичих функцийг ҮНЭХЭЭР дуудаж илгээсэн биеийг шалгана.
+(globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {
+  const fs = require('fs'), path = require('path');
+  const appSrc = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const st = vm.runInContext('state', sandbox);
+  const saved = { fetch: sandbox.fetch, toast: sandbox.showToast, render: sandbox.render, view: st.view, tab: st.cateringTab,
+    dw: st.daywellOrders, at: st.daywellAt, err: st.daywellErr, ld: st._dwLoading, flt: st.dwFilter,
+    menu: st.cateringMenu, jobs: st.cateringJobs, nm: st.nomaadOrders, leads: st.maestroLeads, lat: st.maestroLeadsAt, cs: sandbox.canSeeCatering };
+  const toasts = [], calls = [];
+  const ord = (o) => Object.assign({ id: 1, ref: 'DW-0001', status: 'new', source: 'daywell-site', plan: 'trial', days: 3, price_day: 48000, amount: 144000,
+    start_date: '2027-01-05', dates: ['2027-01-07', '2027-01-05', '2027-01-06'], slot: 'Өглөө 07:00-08:30', kcal: 1500, name: 'Бат', phone: '99112233',
+    district: 'Баянгол', address: '3-р хороо, 12-р байр', allergies: 'самар', heard: 'fb_ad', utm: { utm_source: 'fb' },
+    assigned_to: '', handled_note: '', created_at: '2026-12-03T02:00:00Z' }, o || {});
+  try {
+    sandbox.showToast = (m) => { toasts.push(String(m)); }; sandbox.render = () => {};
+    const respond = (status, body) => Promise.resolve({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) });
+    let reply = () => respond(200, [ord({ id: 1 }), ord({ id: 2, ref: 'DW-0002', status: 'paid' }), ord({ id: 3, ref: 'DW-0003', status: 'test' }), ord({ id: 4, ref: 'DW-0004', status: 'done' })]);
+    sandbox.fetch = (url, opt) => { calls.push({ url: String(url), opt: opt || {} }); return reply(); };
+    st.daywellOrders = undefined; st.daywellAt = undefined; st._dwLoading = false; st.view = 'mine';
+    await F.loadDaywellOrders(true);
+    ok(/\/rest\/v1\/daywell_orders\?select=\*&order=created_at\.desc&limit=500$/.test(calls[0].url), 'daywell: уншилт зөв хаяг, шинэ нь эхэнд');
+    ok(/^Bearer /.test((calls[0].opt.headers || {}).Authorization || ''), 'daywell: уншилт нэвтэрсэн токеноор');
+    eq([F.daywellIn('open').length, F.daywellIn('new').length, F.daywellIn('test').length, F.daywellNewCount()], [2, 1, 1, 1], 'daywell: «Идэвхтэй» = төлбөр хүлээж буй+төлсөн+хүргэлт; тоо = зөвхөн шинэ');
+    reply = () => respond(500, {}); await F.loadDaywellOrders(true);
+    ok(/HTTP 500/.test(st.daywellErr) && st.daywellOrders.length === 4 && st._dwLoading === false, '⛔ daywell: уншилт унавал хуучин мөр үлдэж, алдаа ил');
+    ok(/ачаалж чадсангүй/.test(F.renderDaywellOrders()) && /data-dw-reload/.test(F.renderDaywellOrders()), 'daywell: алдаа «Дахин оролдох»-той харагдана');
+    st.daywellErr = '';
+
+    calls.length = 0; toasts.length = 0;
+    reply = () => respond(200, [ord({ id: 1, status: 'paid', assigned_to: 'Болд' })]);
+    const r1 = await F.saveDaywellOrder(1, { status: 'paid', assigned_to: 'Болд', handled_note: 'орсон', amount: 1, name: 'ХУУРМАГ', phone: '1', address: 'x', dates: [] });
+    ok(calls.length === 1 && /\/rest\/v1\/daywell_orders\?id=eq\.1$/.test(calls[0].url) && calls[0].opt.method === 'PATCH', '⛔ daywell: хадгалалт = НЭГ PATCH …?id=eq.1');
+    eq(JSON.parse(calls[0].opt.body), { status: 'paid', assigned_to: 'Болд', handled_note: 'орсон' }, '⛔ daywell: илгээсэн бие ЗӨВХӨН төлөв/хариуцсан/тэмдэглэл (дүн, захиалагчийн мэдээлэл засагдахгүй)');
+    eq((calls[0].opt.headers || {}).Prefer, 'return=representation', 'daywell: return=representation');
+    ok(r1 && st.daywellOrders.find(x => x.id === 1).status === 'paid', 'daywell: амжилттай бол локал төлөв шинэчлэгдэнэ');
+    toasts.length = 0; reply = () => respond(200, []);
+    ok((await F.saveDaywellOrder(2, { status: 'done' })) === null && toasts.some(t => /хадгалагдсангүй/.test(t)) && st.daywellOrders.find(x => x.id === 2).status === 'paid', '⛔ daywell: 0 мөр шинэчлэгдвэл амжилтгүй, локал төлөв хөдлөхгүй');
+    calls.length = 0;
+    ok((await F.saveDaywellOrder(2, { status: 'deleted' })) === null && calls.length === 0, '⛔ daywell: танигдаагүй төлөв сервер рүү явахгүй');
+    ok((await F.saveDaywellOrder(2, { amount: 5 })) === null && calls.length === 0, '⛔ daywell: зөвшөөрөгдөөгүй талбар ганцаараа бол юу ч явахгүй');
+
+    const evil = ord({ id: 9, name: '<img src=x onerror=alert(1)>', address: '<script>a</script>', allergies: '"><svg onload=1>', slot: '<b>x</b>', district: '<i>d</i>', phone: 'javascript:alert(1)', handled_note: '<s>n</s>' });
+    const card = F.daywellCardHtml(evil);
+    ok(!/<img |<script|<svg|<b>|<i>|<s>/.test(card) && !/href="javascript:/i.test(card), '⛔ daywell: зэрэмдэг бичвэр ESCAPE, javascript: холбоос үүсэхгүй');
+    const good = F.daywellCardHtml(ord({ id: 1 }));
+    ok(/DW-0001/.test(good) && /144,000|144 000/.test(good) && /01\/05–01\/07 · 3 өдөр/.test(good) && /Харшил: самар/.test(good) && /href="tel:99112233"/.test(good), 'daywell: карт дугаар, дүн, өдрүүд (эрэмбэлсэн), харшил, залгах холбоостой');
+    ok(/dw-st-new/.test(good) && /Төлбөр хүлээж буй/.test(good), 'daywell: шинэ захиалга «Төлбөр хүлээж буй»');
+    eq(F.daywellDatesLabel({ dates: [] }), '', 'daywell: өдөргүй бол хоосон');
+
+    st.cateringMenu = []; st.cateringJobs = []; st.nomaadOrders = []; st.maestroLeads = []; st.maestroLeadsAt = Date.now();
+    st.cateringTab = 'daywell'; st.dwFilter = 'open'; st.daywellAt = Date.now();
+    st.daywellOrders = [ord({ id: 1 }), ord({ id: 2, ref: 'DW-0002', status: 'paid', name: 'Дорж' }), ord({ id: 3, ref: 'DW-0003', status: 'test', name: 'Туршигч' })];
+    const page = F.renderCatering();
+    ok(/data-kt-tab="daywell"/.test(page) && /class="ld-tabn">1</.test(page) && /id="dw-refresh"/.test(page), 'daywell: Катерингт «🥗 Daywell» таб, шинэ захиалгын тоо, шинэчлэх товч');
+    ok(/Бат/.test(page) && /Дорж/.test(page) && !/Туршигч/.test(page), 'daywell: «Идэвхтэй» шүүлт туршилтын захиалгыг харуулахгүй');
+
+    sandbox.canSeeCatering = () => true;
+    eq([F.deepLinkView('#daywell'), F.deepViewTarget('daywell'), st.cateringTab], ['daywell', 'catering', 'daywell'], 'daywell: `#daywell` холбоос → Катеринг → Daywell таб');
+    sandbox.canSeeCatering = () => false;
+    eq(F.deepLinkView('#daywell'), '', '⛔ daywell: Катеринг харах эрхгүй хүнд холбоос ажиллахгүй');
+    ok(/ev\.data\.kind === 'daywell' && canSeeCatering\(\)\) loadDaywellOrders\(true\)/.test(appSrc), 'scan: daywell push ирэхэд нээлттэй апп жагсаалтаа шинэчилнэ');
+    const mod = appSrc.slice(appSrc.indexOf('const DAYWELL_STATUS'), appSrc.indexOf('function renderCatering()'));
+    ok(!/style="/.test(mod), 'scan: Daywell код inline style-гүй');
+    ok(!/price_day\)? *\*|\* *Number\(o\.days\)/.test(mod.replace("fmtMoney(Number(o.price_day) || 0) + ' × ' + Number(o.days)", '')), '⛔ scan: дүнг аппад ДАХИН БОДОХГҮЙ (серверийн amount)');
+
+    // DB ба скрипт
+    const sql = fs.readFileSync(path.join(__dirname, '..', 'db', 'daywell_orders.sql'), 'utf8');
+    ok(/v_price \* v_days/.test(sql) && !/p->>'amount'/.test(sql), '⛔ db: дүнг сервер бодно, сайтаас ирсэн amount-д итгэхгүй');
+    ok(/revoke all on daywell_orders from anon/.test(sql) && /revoke delete on daywell_orders from authenticated/.test(sql) && /revoke insert, truncate on daywell_orders from authenticated/.test(sql), '⛔ db: хүснэгт anon-д хаалттай, ажилтан шууд оруулах/устгах эрхгүй');
+    ok(/notify pgrst, 'reload schema'/.test(sql) && /notified_at\s+timestamptz/.test(sql), 'db: PostgREST кэш шинэчлэгдэнэ, notified_at багана бий');
+    const py = fs.readFileSync(path.join(__dirname, '..', 'tools', 'daywell_notify.py'), 'utf8');
+    try {
+      const out = require('child_process').execSync(`python3 ${JSON.stringify(path.join(__dirname, '..', 'tools', 'daywell_notify.py'))} --selftest`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      ok(/✅ DAYWELL NOTIFY OK/.test(out), 'daywell мэдэгдэл: Python өөрийн тест тэнцэв');
+    } catch (e) {
+      const msg = String((e.stdout || '') + (e.stderr || ''));
+      ok(/No such file|not found|ENOENT/.test(msg) || !msg, 'daywell мэдэгдэл: Python тест — ' + msg.trim().slice(0, 300));
+    }
+    ok(/body\['email'\]\s*=\s*phone/.test(py) && /status = 'new' and notified_at is null/.test(py), '⛔ daywell мэдэгдэл: хүлээн авагч үргэлж заагдана, зөвхөн шинэ + мэдэгдээгүй');
+    ok(/if okc:\s*\n\s*mark_notified\(/.test(py) && /cfg_json\('daywell_notify'\)/.test(py) && /from daywell_orders/.test(py), '⛔ daywell мэдэгдэл: push амжилттай явсны ДАРАА тэмдэглэнэ, тохиргоо daywell_notify');
+    eq((py.match(/'url': '(\.\/#[a-z]+)'/) || [])[1], './#daywell', 'daywell мэдэгдэл: холбоос аппын DEEP_VIEWS-тэй ижил');
+  } finally {
+    sandbox.fetch = saved.fetch; sandbox.showToast = saved.toast; sandbox.render = saved.render; sandbox.canSeeCatering = saved.cs;
+    Object.assign(st, { view: saved.view, cateringTab: saved.tab, daywellOrders: saved.dw, daywellAt: saved.at, daywellErr: saved.err, _dwLoading: saved.ld, dwFilter: saved.flt,
+      cateringMenu: saved.menu, cateringJobs: saved.jobs, nomaadOrders: saved.nm, maestroLeads: saved.leads, maestroLeadsAt: saved.lat });
+  }
+});
+
 // ═══ MAESTRO ХҮСЭЛТИЙН PUSH МЭДЭГДЭЛ (2026-11-01, CEO: «мэдэгдэл хий») ═══════════════════════
 // `tools/maestro_notify.py` (VPS cron, минут бүр): ШИНЭ хүсэлт ирмэгц хариуцсан хүмүүст push. Хүсэлт ирсэн ч хэн ч Катеринг →
 // «Хүсэлт»-ийг нээхгүй бол үйлчлүүлэгч хариугүй хүлээнэ. Апп: push дарахад `./#leads` → Катеринг → «📨 Хүсэлт» таб.

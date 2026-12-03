@@ -4878,6 +4878,7 @@ function renderSidebar() {
     refreshCateringBadge();
     // Шинэ хүсэлтийн тоо цэс дээр харагдахын тулд Катеринг нээгдээгүй ч 2 минут тутам татна.
     if (canSeeCatering() && !state._ldLoading && (!state.maestroLeadsAt || Date.now() - state.maestroLeadsAt > 120000)) setTimeout(() => loadMaestroLeads(true), 0);
+    if (canSeeCatering() && !state._dwLoading && (!state.daywellAt || Date.now() - state.daywellAt > 120000)) setTimeout(() => loadDaywellOrders(true), 0);
   }
   // Утасны салбар сонгогч — sidebar доторх чипс (header-ийн select утсанд нуугддаг).
   // Нэг салбарт түгжигдсэн хүнд сонголт байхгүй тул огт харуулахгүй.
@@ -19066,7 +19067,7 @@ function refreshCateringBadge() {
   const ktCnt = document.getElementById('cnt-catering');
   if (!ktCnt) return;
   const upcoming = (state.cateringJobs || []).filter(j => j.status !== 'cancelled' && j.status !== 'done').length;
-  const n = upcoming + maestroLeadsNewCount();
+  const n = upcoming + maestroLeadsNewCount() + daywellNewCount();
   ktCnt.textContent = String(n); ktCnt.style.display = n ? '' : 'none';
 }
 function maestroLeadCardHtml(l) {
@@ -19180,6 +19181,159 @@ function openMaestroLeadModal(id) {
   };
   modal.classList.add('open');
 }
+/* ═══ DAYWELL ЗАХИАЛГА (2026-12-03, CEO) ═══
+   daywell.mn «Захиалах» маягт → `daywell_orders` (db/daywell_orders.sql). Катеринг → «🥗 Daywell».
+   ⛔ Дүнг СЕРВЕР бодсон (`amount`) — энд ДАХИН БОДОХГҮЙ, catering_jobs / app_orders-д ӨӨРӨӨ ОРОХГҮЙ.
+   ⛔ Бичих = PATCH + `return=representation` ба БУЦСАН МӨРИЙГ ТООЛНО (RLS эрхгүй үед 0 мөр + 204).
+   ⛔ Нэр, хаяг, харшил = нийтийн сайтаас ирсэн бичвэр: ҮРГЭЛЖ escapeHtml; `tel:` зөвхөн шалгасны дараа.
+   ⛔ Бичиж болох талбар = status / assigned_to / handled_note ГУРАВ л (захиалагчийн мэдээллийг ЗАСАХГҮЙ). */
+const DAYWELL_STATUS = {
+  new: 'Төлбөр хүлээж буй', paid: 'Төлсөн', active: 'Хүргэлт явж буй', done: 'Дууссан', canceled: 'Цуцалсан', spam: 'Спам', test: 'Туршилт',
+};
+const DAYWELL_OPEN = ['new', 'paid', 'active'];
+const DAYWELL_FILTERS = [['open', 'Идэвхтэй'], ['new', 'Төлбөр хүлээж буй'], ['paid', 'Төлсөн'], ['active', 'Хүргэлт'], ['done', 'Дууссан'], ['canceled', 'Цуцалсан'], ['spam', 'Спам'], ['test', 'Туршилт']];
+const DAYWELL_PATCH_KEYS = ['status', 'assigned_to', 'handled_note'];
+const DAYWELL_PLAN = { trial: '3 өдрийн туршилт', month: 'Сарын багц' };
+const DAYWELL_HEARD = { fb_ad: 'Facebook зар', instagram: 'Instagram', friend: 'Найз, танил', work: 'Ажлын газар', other: 'Бусад' };
+function daywellIn(filter) {
+  const L = state.daywellOrders || [];
+  return filter === 'open' ? L.filter(o => DAYWELL_OPEN.includes(o.status)) : L.filter(o => o.status === filter);
+}
+function daywellNewCount() { return (state.daywellOrders || []).filter(o => o.status === 'new').length; }
+// Хүргэх өдрүүдийн хураангуй: «01/05–01/07 · 3 өдөр» (дараалал тасарвал эхний ба сүүлийн).
+function daywellDatesLabel(o) {
+  const ds = (Array.isArray(o && o.dates) ? o.dates : []).map(d => String(d).slice(0, 10)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  if (!ds.length) return '';
+  const md = d => d.slice(5, 7) + '/' + d.slice(8, 10);
+  return (ds.length === 1 ? md(ds[0]) : md(ds[0]) + '–' + md(ds[ds.length - 1])) + ' · ' + ds.length + ' өдөр';
+}
+async function loadDaywellOrders(force) {
+  if (!DB_ANON_KEY) return;
+  if (state.daywellOrders && !force) return;
+  if (state._dwLoading) return;
+  state._dwLoading = true; state.daywellErr = '';
+  try {
+    const r = await fetchWithTimeout(`${DB_URL}/rest/v1/daywell_orders?select=*&order=created_at.desc&limit=500`, { headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() } }, 15000);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const rows = await r.json();
+    state.daywellOrders = Array.isArray(rows) ? rows : [];
+  } catch (e) {
+    console.warn('loadDaywellOrders', e);
+    state.daywellOrders = state.daywellOrders || [];
+    state.daywellErr = String((e && e.message) || e);
+  } finally {
+    state._dwLoading = false;
+    state.daywellAt = Date.now();   // алдаатай ч цагийг тэмдэглэнэ — render бүрд дахин оролдож давталтад орохгүй
+  }
+  if (state.view === 'catering') render(); else refreshCateringBadge();
+}
+async function saveDaywellOrder(id, patch) {
+  if (!DB_ANON_KEY || id == null || id === '') return null;
+  const body = {};
+  DAYWELL_PATCH_KEYS.forEach(k => { if (patch && k in patch) body[k] = String(patch[k] == null ? '' : patch[k]); });
+  if (!Object.keys(body).length) return null;
+  if ('status' in body && !DAYWELL_STATUS[body.status]) { showToast('Төлөв буруу байна', 'error', 3500); return null; }
+  try {
+    const r = await fetchWithTimeout(`${DB_URL}/rest/v1/daywell_orders?id=eq.${encodeURIComponent(id)}`, {
+      method: 'PATCH', headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer(), 'Content-Type': 'application/json', Prefer: 'return=representation' },
+      body: JSON.stringify(body),
+    }, 15000);
+    if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + (await r.text()).slice(0, 100));
+    const rows = await r.json();
+    if (!Array.isArray(rows) || rows.length !== 1) throw new Error('хадгалагдсангүй (эрх хүрэхгүй байж болно)');
+    const i = (state.daywellOrders || []).findIndex(x => String(x.id) === String(id));
+    if (i >= 0) state.daywellOrders[i] = rows[0];
+    return rows[0];
+  } catch (e) { showToast('Захиалга хадгалах алдаа: ' + e.message, 'error', 4500); return null; }
+}
+function daywellCardHtml(o) {
+  const st = DAYWELL_STATUS[o.status] ? o.status : 'new';
+  const what = [DAYWELL_PLAN[o.plan] || o.plan, Number(o.kcal) > 0 ? Number(o.kcal) + ' ккал' : ''].filter(Boolean).map(escapeHtml).join(' · ');
+  const meta = [
+    daywellDatesLabel(o) ? '🗓 ' + escapeHtml(daywellDatesLabel(o)) : '',
+    o.slot ? '🕒 ' + escapeHtml(o.slot) : '',
+    o.district ? '📍 ' + escapeHtml(o.district) : '',
+    '💰 ' + fmtMoney(Number(o.amount) || 0),
+  ].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+  const tel = maestroLeadTel(o.phone);
+  return `<div class="ld-card dw-st-${st}" data-dw="${escapeHtml(o.id)}">
+    <div class="ld-top"><b class="ld-name">${escapeHtml(o.name)}</b><span class="ld-ref">${escapeHtml(o.ref || '')}</span><span class="ld-badge">${escapeHtml(DAYWELL_STATUS[st])}</span></div>
+    ${what ? `<div class="ld-what">${what}</div>` : ''}
+    <div class="ld-meta">${meta}</div>
+    ${o.allergies ? `<div class="ld-note">⚠ Харшил: ${escapeHtml(o.allergies)}</div>` : ''}
+    <div class="ld-contact">
+      ${tel ? `<a class="ld-tel" href="${escapeHtml(tel)}">📞 ${escapeHtml(o.phone)}</a>` : `<span>📞 ${escapeHtml(o.phone)}</span>`}
+      <span class="ld-when">${escapeHtml(fmtDateTimeUB(o.created_at))}</span>
+    </div>
+    ${(o.assigned_to || o.handled_note) ? `<div class="ld-handled">${o.assigned_to ? '👤 ' + escapeHtml(o.assigned_to) : ''}${o.assigned_to && o.handled_note ? ' · ' : ''}${o.handled_note ? escapeHtml(o.handled_note) : ''}</div>` : ''}
+  </div>`;
+}
+function renderDaywellOrders() {
+  const filter = DAYWELL_FILTERS.some(f => f[0] === state.dwFilter) ? state.dwFilter : 'open';
+  if (!state.daywellOrders) return '<div class="ld-empty">Ачаалж байна…</div>';
+  const chips = `<div class="ld-chips">${DAYWELL_FILTERS.map(([k, label]) => {
+    const n = daywellIn(k).length;
+    return `<button type="button" class="ld-chip${filter === k ? ' is-on' : ''}${n ? '' : ' is-empty'}" data-dw-filter="${k}">${escapeHtml(label)} <b>${n}</b></button>`;
+  }).join('')}</div>`;
+  const err = state.daywellErr ? `<div class="ld-err">Захиалга ачаалж чадсангүй (${escapeHtml(state.daywellErr)}). <button type="button" class="btn" data-dw-reload="1">↻ Дахин оролдох</button></div>` : '';
+  const list = daywellIn(filter);
+  const body = list.length ? list.map(daywellCardHtml).join('')
+    : `<div class="ld-empty">${filter === 'open' ? 'Идэвхтэй захиалга алга. daywell.mn-ээс ирмэгц энд гарна.' : 'Энэ төлөвт захиалга алга.'}</div>`;
+  return chips + err + body;
+}
+function openDaywellOrderModal(id) {
+  const o = (state.daywellOrders || []).find(x => String(x.id) === String(id));
+  if (!o) return;
+  const opts = Object.keys(DAYWELL_STATUS).filter(k => k !== 'test' || o.status === 'test')
+    .map(k => `<option value="${k}"${k === o.status ? ' selected' : ''}>${escapeHtml(DAYWELL_STATUS[k])}</option>`).join('');
+  const names = (typeof TEAM !== 'undefined' ? TEAM : []).filter(m => (m.status || 'идэвхтэй') !== 'гарсан' && m.worker_type !== 'daily').map(m => m.name).filter(Boolean);
+  const dl = names.map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
+  const tel = maestroLeadTel(o.phone);
+  const row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
+  const dates = (Array.isArray(o.dates) ? o.dates : []).map(d => String(d).slice(0, 10)).sort().join(', ');
+  const utm = o.utm && typeof o.utm === 'object' ? Object.entries(o.utm).map(([k, v]) => k + '=' + v).join(' · ') : '';
+  const modal = document.createElement('div'); modal.className = 'modal-bg';
+  modal.innerHTML = `<div class="modal ld-modal">
+    <h2>${escapeHtml(o.ref || '')} · ${escapeHtml(o.name)}</h2>
+    <dl class="ld-dl">
+      ${row('Утас', tel ? `<a href="${escapeHtml(tel)}">${escapeHtml(o.phone)}</a>` : escapeHtml(o.phone))}
+      ${row('Багц', escapeHtml(DAYWELL_PLAN[o.plan] || o.plan) + ' · ' + Number(o.days) + ' өдөр')}
+      ${row('Төлөх дүн', fmtMoney(Number(o.amount) || 0) + ' (' + fmtMoney(Number(o.price_day) || 0) + ' × ' + Number(o.days) + ')')}
+      ${row('Хүргэх өдрүүд', escapeHtml(dates))}
+      ${row('Цаг', escapeHtml(o.slot))}
+      ${row('Өдрийн хэмжээ', Number(o.kcal) > 0 ? Number(o.kcal) + ' ккал' : '')}
+      ${row('Дүүрэг', escapeHtml(o.district))}
+      ${row('Хаяг', escapeHtml(o.address))}
+      ${row('Харшил', escapeHtml(o.allergies))}
+      ${row('Хаанаас', escapeHtml(DAYWELL_HEARD[o.heard] || o.heard || ''))}
+      ${row('Холбоос', escapeHtml(utm))}
+      ${row('Ирсэн', escapeHtml(fmtDateTimeUB(o.created_at)) + (o.source === 'daywell-preview' ? ' · preview' : ''))}
+    </dl>
+    <div class="dw-paynote">Гүйлгээний утга: <b>${escapeHtml(o.ref || '')}</b> болон утас. Төлбөр орсныг банкнаас шалгаад «Төлсөн» болгоно.</div>
+    <label class="fld">Төлөв<select id="dw-status">${opts}</select></label>
+    <label class="fld">Хариуцсан<input id="dw-who" list="dw-who-list" value="${escapeHtml(o.assigned_to || '')}" maxlength="80" placeholder="нэр"><datalist id="dw-who-list">${dl}</datalist></label>
+    <label class="fld">Тэмдэглэл<textarea id="dw-note" maxlength="500" placeholder="юу ярьсан, дараагийн алхам">${escapeHtml(o.handled_note || '')}</textarea></label>
+    <div class="ld-foot"><button class="btn" id="dw-cancel">Болих</button><button class="btn btn-primary" id="dw-save">Хадгалах</button></div>
+  </div>`;
+  document.body.appendChild(modal);
+  const close = () => modal.remove();
+  modal.querySelector('#dw-cancel').onclick = close;
+  modal.addEventListener('click', e => { if (e.target === modal) close(); });
+  modal.querySelector('#dw-save').onclick = async () => {
+    const patch = {
+      status: modal.querySelector('#dw-status').value,
+      assigned_to: modal.querySelector('#dw-who').value.trim(),
+      handled_note: modal.querySelector('#dw-note').value.trim(),
+    };
+    if (patch.status === o.status && patch.assigned_to === (o.assigned_to || '') && patch.handled_note === (o.handled_note || '')) { close(); return; }
+    const btn = modal.querySelector('#dw-save'); btn.disabled = true;
+    const row2 = await saveDaywellOrder(o.id, patch);
+    if (!row2) { btn.disabled = false; return; }
+    close(); showToast('Захиалга хадгаллаа', 'success', 1800);
+    if (state.view === 'catering') render(); else refreshCateringBadge();
+  };
+  modal.classList.add('open');
+}
 function renderCatering() {
   if (!state.cateringMenu) loadCateringMenu();
   if (!state.cateringJobs) loadCateringJobs();
@@ -19191,16 +19345,21 @@ function renderCatering() {
   // Хүсэлтийн таб нээгдэх бүрд шинэ хүсэлт ирсэн эсэхийг шалгана (30 сек-ээс шинэ бол дахин татахгүй).
   if (tab === 'leads' && (!state.maestroLeadsAt || Date.now() - state.maestroLeadsAt > 30000)) loadMaestroLeads(true);
   const newLeads = maestroLeadsNewCount();
+  if (tab === 'daywell' && (!state.daywellAt || Date.now() - state.daywellAt > 30000)) loadDaywellOrders(true);
+  const newDw = daywellNewCount();
   // Гарчиг/дэд гарчиг нь дэлгэцийн толгойд (renderTitle → titles.catering) — энд давхардуулахгүй.
-  const header = `<div style="display:flex;gap:8px;margin:6px 0 14px;flex-wrap:wrap;">${tabBtn('jobs', '📋 Ажлууд')}${tabBtn('menu', '🍲 Цэс')}${tabBtn('leads', '📨 Хүсэлт' + (newLeads ? ` <b class="ld-tabn">${newLeads}</b>` : ''))}
+  const header = `<div style="display:flex;gap:8px;margin:6px 0 14px;flex-wrap:wrap;">${tabBtn('jobs', '📋 Ажлууд')}${tabBtn('menu', '🍲 Цэс')}${tabBtn('leads', '📨 Хүсэлт' + (newLeads ? ` <b class="ld-tabn">${newLeads}</b>` : ''))}${tabBtn('daywell', '🥗 Daywell' + (newDw ? ` <b class="ld-tabn">${newDw}</b>` : ''))}
       <div style="flex:1;"></div>
       ${tab === 'jobs' ? `<button class="btn btn-primary" id="kt-new-job" style="padding:6px 16px;font-size:13px;">+ Шинэ катеринг</button>`
         : tab === 'leads' ? `<button class="btn ld-refresh" id="ld-refresh">↻ Шинэчлэх</button>`
+        : tab === 'daywell' ? `<button class="btn ld-refresh" id="dw-refresh">↻ Шинэчлэх</button>`
         : `<button class="btn btn-primary" id="kt-new-dish" style="padding:6px 16px;font-size:13px;">+ Хоол нэмэх</button>`}
     </div>`;
   let body = '';
   if (tab === 'leads') {
     body = renderMaestroLeads();
+  } else if (tab === 'daywell') {
+    body = renderDaywellOrders();
   } else if (tab === 'menu') {
     if (!state.cateringMenu) body = '<div style="color:var(--muted);padding:20px;text-align:center;">Ачаалж байна…</div>';
     else {
@@ -19283,6 +19442,10 @@ function attachCateringHandlers() {
   document.querySelectorAll('[data-ld]').forEach(el => el.addEventListener('click', (e) => { if (e.target.closest('a')) return; openMaestroLeadModal(el.dataset.ld); }));
   document.querySelectorAll('[data-ld-reload]').forEach(b => b.addEventListener('click', () => loadMaestroLeads(true)));
   document.getElementById('ld-refresh')?.addEventListener('click', () => loadMaestroLeads(true));
+  document.querySelectorAll('[data-dw-filter]').forEach(b => b.addEventListener('click', () => { state.dwFilter = b.dataset.dwFilter; render(); }));
+  document.querySelectorAll('[data-dw]').forEach(el => el.addEventListener('click', (e) => { if (e.target.closest('a')) return; openDaywellOrderModal(el.dataset.dw); }));
+  document.querySelectorAll('[data-dw-reload]').forEach(b => b.addEventListener('click', () => loadDaywellOrders(true)));
+  document.getElementById('dw-refresh')?.addEventListener('click', () => loadDaywellOrders(true));
   document.getElementById('kt-new-job')?.addEventListener('click', () => openCateringJobModal());
   document.getElementById('kt-new-dish')?.addEventListener('click', () => openCateringMenuModal());
   document.querySelectorAll('[data-kt-dish]').forEach(el => el.addEventListener('click', () => {
@@ -53203,6 +53366,7 @@ async function bootApp() {
           refreshFromServer();
           // Шинэ хүсэлтийн push: апп нээлттэй байхад жагсаалт, цэсний тоо шууд шинэчлэгдэнэ.
           if (ev.data.kind === 'leads' && canSeeCatering()) loadMaestroLeads(true);
+          if (ev.data.kind === 'daywell' && canSeeCatering()) loadDaywellOrders(true);
         }
         // Мэдэгдэл дарахад апп аль хэдийн нээлттэй бол SW холбоосыг энд дамжуулна
         if (ev.data && ev.data.type === 'open-url' && state.me) {
@@ -53454,9 +53618,9 @@ function showApp() {
 }
 // Мэдэгдлээс нээх дэлгэц. ⛔ ЗӨВХӨН энэ жагсаалт, эрх шалгаад — дурын hash-аар
 // дэлгэц нээх нь эрхгүй хүнд хаалттай дэлгэцийг гаргах нүх болно.
-const DEEP_VIEWS = { plan: () => canSeePlan(), ideas: () => true, leads: () => canSeeCatering(), leaves: () => canEditAttendance(), myattend: () => true };
+const DEEP_VIEWS = { plan: () => canSeePlan(), ideas: () => true, leads: () => canSeeCatering(), daywell: () => canSeeCatering(), leaves: () => canEditAttendance(), myattend: () => true };
 // `./#leads` (tools/maestro_notify.py-ийн push-ийн холбоос) = Катеринг дэлгэцийн «📨 Хүсэлт» таб.
-function deepViewTarget(v) { if (v === 'leads') { state.cateringTab = 'leads'; return 'catering'; } if (v === 'leaves') return 'attendance'; return v; }
+function deepViewTarget(v) { if (v === 'leads' || v === 'daywell') { state.cateringTab = v; return 'catering'; } if (v === 'leaves') return 'attendance'; return v; }
 function deepLinkView(hash) {
   const m = String(hash || '').match(/^#([a-z]+)$/);
   const v = m ? m[1] : '';

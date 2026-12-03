@@ -1007,6 +1007,17 @@ NOMAAD-ийн бүх мөнгийг `income_date` сард, Орлогын та�
   Тест: `python3 tools/maestro_notify.py --selftest` (test/run.js дууддаг); `--dry` нь илгээхгүй зөвхөн юу явахыг хэлнэ.
 - Үлдсэн: хүсэлтээс катеринг ажил үүсгэх товч.
 
+### Daywell захиалга = `daywell_orders` (2026-12-03, CEO)
+
+daywell.mn (ТУСДАА репо `Chimunllc/daywell-website`, нэг файлын `index.html`) «Захиалах» маягт → `POST /rpc/submit_daywell_order`
+(`db/daywell_orders.sql`). Апп: Катеринг → «🥗 Daywell» таб (`renderDaywellOrders`, `openDaywellOrderModal`), push `tools/daywell_notify.py`.
+- ⛔ **Дүнг СЕРВЕР бодно** = `app_config['daywell'].price_day` (нөөц 48,000₮) × хоног (trial 3 / month 20). Сайтын `amount`-д итгэхгүй;
+  аппад ДАХИН БОДОХГҮЙ (`amount` баганаас уншина). Сайт ба функц хоёр хуулбартай (CONFIG.PRICE_DAY/PLANS) — нэгийг засвал нөгөөг.
+- ⛔ app_orders / catering_jobs-д ОРОХГҮЙ. Хүснэгт anon-д хаалттай, ажилтан шууд оруулах/устгах эрхгүй (зөвхөн функц).
+  Бичиж болох = status / assigned_to / handled_note (`saveDaywellOrder`, мөр тоолно). Төлөв: new (төлбөр хүлээж буй) → paid → active → done; canceled/spam/test.
+- Төлбөр = Чимун ХХК-ийн данс, гүйлгээний утга = DW-дугаар + утас; «Төлсөн» болгох нь гараар (банкнаас шалгаад).
+- `app_config['daywell'].open = false` бол функц захиалга авахгүй (яаралтай хаах). Push хүлээн авагч `app_config['daywell_notify']`.
+
 ### Сар хаах = `app_config['closed_months']` (2026-09-11)
 
 Хаасан сарын тоо ХӨДӨЛӨХГҮЙ. Алдаа гарвал **дараагийн сард залруулга** бичнэ —

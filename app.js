@@ -15108,18 +15108,19 @@ async function attReqReject(k) {
    хүсэлтгүй, QR-гүй хуваарьт өдөр өөрөө «Тасалсан» болно — ГАРААР тэмдэглэх зүйлгүй. Дата = `att_leaves` (db/att_leaves.sql).
    ⛔ ХЭЗЭЭНЭЭС = `app_config['att_leave'].from` (өдөр). ХООСОН бол БҮХЭЛДЭЭ унтраалттай — цалин, ирц хөндөгдөхгүй
       (олгочихсон цалин чимээгүй өөрчлөгдөхөөс хамгаална; `pay_rules`-тай ижил). Зөвхөн CEO бичнэ (RLS).
-   ⛔ МӨНГӨ = ЦАГААР (`monthPayBreakdown`): ЗӨВХӨН тасалсан өдөр ажилласан цагаар хасагдана. Энэ модуль ЗӨВХӨН
-      (а) амрах өдөр (`unpaid`)/цалинтай чөлөө/амралт/өвчтэй/баярын өдрийг НОРМД тооцуулж (`creditMins`) хасагдахаас хамгаална,
-      (б) хасалтыг «тасалсан N өдөр» гэж ТАЙЛБАРЛАНА. Тусдаа хоёр дахь суутгал БАЙХГҮЙ (давхар хасахгүй).
-   ⛔ «АМРАХ ӨДӨР» (`unpaid`, батлагдсан) ЦАЛИНГААС ХАСАГДАХГҮЙ, НЭМЭГДЭХГҮЙ (CEO 2026-11-17: «амрах хүсэлт баталсан үед юу ч нэмэгдэж хасагдахгүй»).
-      Өмнө нь `paid:false` тул нэг өдөр = суурь ÷ норм хасагддаг байв. Одоо цалинтай чөлөөтэй ИЖИЛ нормд тооцогдоно (илүү цагт ОРОХГҮЙ, суурьаас илүү олгохгүй).
-      ХАСАГДАХ ГАНЦ ТӨЛӨВ = «Тасалсан» (чөлөөгүй, эсвэл гар засвараар). DB-ийн төрөл `unpaid` нэр хэвээр (хуучин мөрүүд).
+   ⛔ МӨНГӨ = ЗӨВХӨН АЖИЛЛАСАН ЦАГ (`monthPayBreakdown`, CEO 2026-12-05: «95 цаг ажилласан бол 95 цагийн л мөнгө өгнө, өөр юм байхгүй»).
+      Ажиллаагүй өдөр (тасалсан, АМРАХ ӨДӨР, ӨВЧТЭЙ) нормоос дутуу цагаар өөрөө хасагдана. Энэ модуль ЗӨВХӨН
+      (а) удирдлагын ил тэмдэглэсэн «цалинтай чөлөө»/«ээлжийн амралт», засвар («ирсэн»), нөхөлтийг НОРМД тооцуулж (`creditMins`) хамгаална,
+      (б) хасалтыг «тасалсан N, амрах M өдөр» гэж ТАЙЛБАРЛАНА. Тусдаа хоёр дахь суутгал БАЙХГҮЙ (давхар хасахгүй).
+   ⛔ «АМРАХ ӨДӨР» (`unpaid`) ба «ӨВЧТЭЙ» (`sick`) ЦАЛИНГҮЙ (`paid:false`). 2026-11-17 – 12-05 хооронд амрах өдөр нормд тооцогдож
+      бүтэн цалин авдаг байсныг CEO буцаав. 11-р сараас (`att_leave.from`) хүчинтэй.
+      Бямба/нямын амрах өдөр норм биш тул хасалт ч, нэмэгдэл ч гарахгүй (`deductDays`-д тоологдохгүй). DB-ийн төрөл `unpaid` нэр хэвээр.
    ⛔ Тоолол/төлөв = `attDayStatus` ГАНЦ; сарын нэгтгэл = `attLeaveMonthSummary`; цалин, самбар, Excel бүгд эндээс. */
 const ATT_LEAVE_KINDS = {
-  unpaid:   { icon: '📝', label: 'Амрах өдөр',       paid: true,  req: true },   // ⚠ `paid` = «цалингаас хасагдахгүй»: нэр нь `unpaid` ч Амрах өдөр хасагдахгүй (дээрх ⛔)
+  unpaid:   { icon: '📝', label: 'Амрах өдөр',       paid: false, req: true },   // ⛔ цалингүй — ажилласан цагаар л (CEO 2026-12-05)
   paid:     { icon: '💼', label: 'Чөлөө (цалинтай)', paid: true,  req: true },
   vacation: { icon: '🏖', label: 'Ээлжийн амралт',   paid: true,  req: true },
-  sick:     { icon: '🤒', label: 'Өвчтэй',           paid: true,  req: true },
+  sick:     { icon: '🤒', label: 'Өвчтэй',           paid: false, req: true },   // ⛔ цалингүй — ажилласан цагаар л (CEO 2026-12-05)
   makeup:   { icon: '🔄', label: 'Нөхөж ажилласан',  paid: true,  req: false },
   present:  { icon: '✅', label: 'Ирсэн',            paid: true,  req: false },
   absent:   { icon: '❌', label: 'Тасалсан',         paid: false, req: false },
@@ -15224,7 +15225,7 @@ function attLeaveExpected(key, day, cfg) {
    Эрэмбэ: гар засвар → ирц байвал (ирсэн/хоцорсон) → амралт/баяр → батлагдсан чөлөө → нөхөлт → хүлээгдэж буй хүсэлт
            → ирээдүй/өнөөдөр → ТАСАЛСАН. Өнөөдөр 18:00 (`ATT_ABSENT_AT`) хүртэл ирээгүй бол «хүлээж байна»; 18:00 болоод ирц/чөлөө байхгүй бол «Тасалсан» (дараа нь ирц бүртгэгдвэл «Ирсэн» болж засагдана — факт давуу).
    st: na · off · holiday · present · late · unpaid · paid · vacation · sick · makeup · pending · absent · waiting · planned
-   deduct = цалингаас цагаар хасагдах өдөр (ЗӨВХӨН тасалсан); credit = НОРМД тооцогдох (амрах өдөр, цалинтай чөлөө, өвчтэй, баяр, нөхөлт, засвар). */
+   deduct = цалингаас цагаар хасагдах өдөр (тасалсан, амрах өдөр, өвчтэй); credit = НОРМД тооцогдох (цалинтай чөлөө, ээлжийн амралт, баяр, нөхөлт, засвар). */
 function attDayStatus(key, day, dayRecs, today, nowHM) {
   const k = attMarkKey(key); today = today || todayStr(); day = String(day || '');
   const closed = day < today || (day === today && attLeaveDailyOn(day) && attNowHM(today, nowHM) >= ATT_ABSENT_AT);   // өдөр «хаагдсан» = өнгөрсөн, эсвэл (өдөр бүр ажиллах дүрэмтэй өдөр) өнөөдрийн 18:00 болсон
@@ -15239,7 +15240,7 @@ function attDayStatus(key, day, dayRecs, today, nowHM) {
     const kind = ATT_LEAVE_KINDS[man.kind];
     if (man.kind === 'absent') return res('absent', { expected, deduct: true, row: man, manual: true });
     if (man.kind === 'present') return res('present', { expected, credit: !hasRec, row: man, manual: true });
-    return res(man.kind, { expected, deduct: !kind.paid, credit: kind.paid && !hasRec, row: man, manual: true });
+    return res(man.kind, { expected, deduct: !kind.paid && isWeekdayIso(day), credit: kind.paid && !hasRec, row: man, manual: true });   // бямба/нямын амрах өдөр норм биш → хасалтгүй
   }
   if (ins.length) {
     // Хоцролт: хуваарьтай бол хуваарийн цаг, үгүй бол ердийн «ажил эхлэх цаг» (ажлын өдөр) — `attDiscipline`-тай ИЖИЛ дүрэм
@@ -15249,25 +15250,26 @@ function attDayStatus(key, day, dayRecs, today, nowHM) {
     return res('present', { expected });
   }
   if (!expected) {
-    // Хуваарьгүй хүнийг «тасалсан» болгохгүй ч БАТЛАГДСАН чөлөөгөө авна: цалин ЦАГААР тул амрах өдөр/цалинтай чөлөө/өвчтэйг ажлын өдөр НОРМД тооцохгүй бол
-    // батлагдсан амралт нь цалингаас чимээгүй хасагдана. Баяр биш ямар ч өдөр (бямба/нямын чөлөө ч «Амрах өдөр» гэж харагдана — манайд амралтын өдөр байхгүй);
-    // НОРМД тооцох нь зөвхөн Да–Ня (норм = ажлын өдрүүд) — бямба/нямын чөлөө цалинд нөлөөлөхгүй (хасагдахгүй, нэмэгдэхгүй).
+    // Хуваарьгүй хүнийг «тасалсан» болгохгүй ч батлагдсан чөлөө нь өдрийн төлөвт харагдана. Баяр биш ямар ч өдөр (бямба/нямын чөлөө ч «Амрах өдөр»).
+    // Цалин = ажилласан цаг: амрах/өвчтэй өдөр нормд ТООЦОГДОХГҮЙ (CEO 2026-12-05); зөвхөн удирдлагын тэмдэглэсэн цалинтай чөлөө/ээлжийн амралт
+    // Да–Ня нормд тооцогдоно (норм = ажлын өдрүүд) — бямба/нямын чөлөө цалинд нөлөөлөхгүй.
     const rq = attLeaveCover(k, day, ['approved']);
     if (rq && ATT_LEAVE_KINDS[rq.kind] && ATT_LEAVE_KINDS[rq.kind].req && !attLeaveIsHoliday(day, cfg)) {
       const kd = ATT_LEAVE_KINDS[rq.kind];
-      return res(rq.kind, { expected, deduct: !kd.paid, credit: kd.paid && !hasRec && isWeekdayIso(day), row: rq });
+      return res(rq.kind, { expected, deduct: !kd.paid && isWeekdayIso(day), credit: kd.paid && !hasRec && isWeekdayIso(day), row: rq });
     }
     return res(attLeaveIsHoliday(day, cfg) ? 'holiday' : 'off', { credit: attLeaveIsHoliday(day, cfg) && isWeekdayIso(day) && !hasRec });
   }
   const req = attLeaveCover(k, day, ['approved']), mk = attLeaveMakeupOf(k, day, ['approved']);
-  // Амрах өдөр/цалинтай чөлөө нөхөлтөөс ӨНДӨР (нөхөх шаардлагагүй); зөвхөн тасалсан өдөр нөхөгдвөл «нөхсөн» болно
+  // Цалинтай чөлөө нөхөлтөөс ӨНДӨР (нөхөх шаардлагагүй); амрах/өвчтэй өдөр цалингүй — доор `deduct`; зөвхөн тасалсан өдөр нөхөгдвөл «нөхсөн» болно
   if (req && ATT_LEAVE_KINDS[req.kind].paid) return res(req.kind, { expected, credit: isWeekdayIso(day), row: req });   // бямба/ням норм биш → нормд тооцохгүй
+  // Батлагдсан амрах/өвчтэй өдөр нөхөлтөөс ӨНДӨР (нөхөлт зөвхөн тасалсан өдөрт) — цалингүй: Да–Ня цагаар хасагдана, бямба/ням норм биш
+  if (req) return res(req.kind, { expected, deduct: isWeekdayIso(day), row: req });
   if (mk) {
     // Нөхөлт: ТӨЛӨВ «нөхсөн». Нөхсөн өдөр нь ӨӨР САРД бол л НОРМД тооцно (ижил сард бол нөхсөн цаг өөрөө нормыг гүйцээнэ)
     const cross = String(mk.makeup_day || '').slice(0, 7) !== day.slice(0, 7);
     return res('makeup', { expected, credit: cross, row: mk });
   }
-  if (req) return res(req.kind, { expected, deduct: true, row: req });
   const pend = attLeaveCover(k, day, ['pending']);
   if (day > today) return res('planned', { expected, row: pend });
   if (!closed) return res('waiting', { expected, row: pend });   // өнөөдөр, 18:00 болоогүй
@@ -15299,7 +15301,7 @@ function attRecsByDay(key, recs) {
 // Нэг өдрийн жишиг цаг (норм ÷ ажлын өдөр = 480)
 function attLeaveDayMins(ym) { return Math.round(workNormMins(ym) / Math.max(1, workNormDays(ym))); }
 /* САРЫН НЭГТГЭЛ (ЦЭВЭР): хүн × сар → тоолол + цалинд нөлөөлөх хоёр тоо.
-   creditMins = нормд тооцогдох минут (цалинтай чөлөө/амралт/өвчтэй/баяр/нөхсөн/засвар) ӨНӨӨДРИЙГ ХҮРТЭЛ.
+   creditMins = нормд тооцогдох минут (цалинтай чөлөө/ээлжийн амралт/баяр/нөхсөн/засвар) ӨНӨӨДРИЙГ ХҮРТЭЛ.
    makeupOffsetMins = ӨӨР САРЫН тасалсан өдрийн нөхөлтөд зарцуулагдсан цаг — энэ сарын ИЛҮҮ ЦАГААС хасна (давхар төлөхгүй). */
 function attLeaveMonthSummary(key, ym, recs, today, nowHM) {
   today = today || todayStr();
@@ -15331,13 +15333,14 @@ function attLeaveMonthSummary(key, ym, recs, today, nowHM) {
   });
   return out;
 }
-/* Хасалтын ТАЙЛБАР (ЦЭВЭР): сарын суурь цалингаас «тасалсан» өдрийн хэмжээ (амрах өдөр ХАСАГДАХГҮЙ). ⛔ ТУСДАА ХАСАЛТ БИШ —
+/* Хасалтын ТАЙЛБАР (ЦЭВЭР): сарын суурь цалингаас ажиллаагүй өдрийн (тасалсан + амрах/өвчтэй) хэмжээ. ⛔ ТУСДАА ХАСАЛТ БИШ —
    `monthPayBreakdown`-ийн цагийн хасалт (`base − earned`)-д аль хэдийн багтсан; хэзээ ч бодит хасалтаас ИЛҮҮ гарахгүй. */
 function attLeaveDeductionInfo(base, ym, sum, shortAmt) {
   const days = sum ? sum.deductDays : 0;
   const nominal = Math.round(Math.max(0, Number(base) || 0) * days / Math.max(1, workNormDays(ym)));
   const real = Math.max(0, Math.round(Number(shortAmt) || 0));
-  return { days, absent: sum ? sum.n.absent : 0, amount: Math.min(nominal, real), nominal };
+  const absent = sum ? sum.n.absent : 0;
+  return { days, absent, rest: Math.max(0, days - absent), amount: Math.min(nominal, real), nominal };
 }
 /* ХҮСЭЛТИЙН ШАЛГАЛТ (ЦЭВЭР). p = { key, kind, from, to, reason, proof }.
    Хугацааны дүрэм: нэг өдрийн чөлөө → ӨМНӨХ ӨДӨР; 2+ өдөр (бямба/ням ч тоологдоно) / ээлжийн амралт → `notice_multi` (өгөгдмөл 2) хоногийн өмнө; өвчтэй → тухайн өдөр (баримттай).
@@ -15427,8 +15430,7 @@ function attLeavePayNoteHtml(ex, b, ym, base, today) {
   const s = ex && ex.leave; if (!s || !s.active) return '';
   const cur = ym >= String(today || todayStr()).slice(0, 7);   // явж буй сард суурь цалин цагаар хасагдаахгүй (сар дуусмагц)
   const info = attLeaveDeductionInfo(base, ym, s, b ? b.base - b.earned : 0);
-  const credit = s.n.paid + s.n.vacation + s.n.sick + s.n.holiday + s.n.makeup;
-  const leave = s.n.unpaid;   // «Амрах өдөр» — цалингаас хасагдахгүй, нэмэгдэхгүй
+  const credit = s.n.paid + s.n.vacation + s.n.holiday + s.n.makeup;
   const parts = [`ирсэн ${s.n.present + s.n.late}`];
   if (s.n.late) parts.push(`хоцорсон ${s.n.late}`);
   if (s.n.absent) parts.push(`тасалсан ${s.n.absent}`);
@@ -15439,10 +15441,10 @@ function attLeavePayNoteHtml(ex, b, ym, base, today) {
   if (s.n.makeup) parts.push(`нөхсөн ${s.n.makeup}`);
   const lines = [`🗓 ${parts.join(' · ')}`];
   if (info.days) {
-    lines.push(cur ? `📉 Ирцийн суутгал (тасалсан ${info.absent} өдөр): урьдчилсан −${fmtMoney(info.nominal)} — сар дуусмагц ажилласан цагаар хасагдана`
-                   : `📉 Ирцийн суутгал (тасалсан ${info.absent} өдөр): −${fmtMoney(info.amount)} — дээрх «нормоос дутуу» мөрөнд багтсан`);
+    const why = [info.absent ? `тасалсан ${info.absent}` : '', info.rest ? `амрах/өвчтэй ${info.rest}` : ''].filter(Boolean).join(', ');
+    lines.push(cur ? `📉 Ажиллаагүй өдөр (${why}): урьдчилсан −${fmtMoney(info.nominal)} — сар дуусмагц ажилласан цагаар хасагдана`
+                   : `📉 Ажиллаагүй өдөр (${why}): −${fmtMoney(info.amount)} — дээрх «нормоос дутуу» мөрөнд багтсан`);
   }
-  if (leave) lines.push(`📝 Амрах өдөр ${leave} — цалингаас хасагдахгүй, нэмэгдэхгүй`);
   if (credit) lines.push(`💼 Цалинтай өдөр ${credit} нормд тооцогдсон (цагаар хасагдахгүй)`);
   if (s.n.pending) lines.push(`⏳ ${s.n.pending} өдрийн хүсэлт шийдэгдээгүй — батлагдвал суутгал буурна`);
   return `<div class="alv-pay">${lines.map(escapeHtml).join('<br>')}</div>`;
@@ -15543,7 +15545,7 @@ function attTeamBoardHtml(open) {
   return `<div class="dash-card att-team"><div class="dash-card-title">👥 Өнөөдрийн баг</div>${sum}
     <details class="fin-more att-team-d"${open ? ' open' : ''}><summary>Нэрсийг харах</summary><div class="fin-more-in">${groups}${upc}</div></details></div>`;
 }
-/* ── НӨХӨЛТ: ТАСАЛСАН өдрийг нөхөж ажиллах · амрах өдөр хасагддаггүй тул нөхөхгүй (ҮАЗ 1 товчоор батална) ──────────────────────────────────
+/* ── НӨХӨЛТ: ТАСАЛСАН өдрийг нөхөж ажиллах (ҮАЗ 1 товчоор батална) ──────────────────────────────────
    «Аль өдрийг, хэзээ нөхсөн»: нөхсөн өдөр нь АМРАЛТЫН/БАЯРЫН өдөр (ажлын өдрийн илүү цаг цалинд өөрөө илүү цагаар тооцогддог) бөгөөд
    тэр өдөр ирц БОДИТООР бүртгэгдсэн байх ёстой. Батлагдвал тасалсан өдөр «🔄 нөхсөн» болж нормд тооцогдоно (суутгал буурна).
    ⛔ Ижил сард нөхвөл тусдаа тооцоо ХИЙХГҮЙ — нөхсөн цаг өөрөө нормыг гүйцээнэ; ӨӨР САРД нөхвөл тасалсан сар нормд тооцогдож, нөхсөн сарын
@@ -15586,7 +15588,7 @@ function attMakeupCheck(p, today, recsOf) {
   if (!Array.isArray(mR) || !Array.isArray(dR)) return { ok: false, err: 'Ирцийн мэдээлэл ачаалагдаагүй байна — түр хүлээгээд дахин оролдоно уу' };
   const st = attDayStatus(k, missed, attRecsByDay(k, mR)[missed], today).st;
   if (st === 'makeup') return { ok: false, err: 'Энэ өдрийг аль хэдийн нөхсөн байна' };
-  if (st !== 'absent') return { ok: false, err: 'Энэ өдөр «Тасалсан» биш — нөхөх шаардлагагүй (амрах өдөр цалингаас хасагддаггүй)' };
+  if (st !== 'absent') return { ok: false, err: 'Энэ өдөр «Тасалсан» биш — нөхөх шаардлагагүй' };
   if (attLeaveMakeupOf(k, missed, ['pending', 'approved'])) return { ok: false, err: 'Энэ өдрийн нөхөлтийн хүсэлт аль хэдийн байна' };
   if (attLeaveExpected(k, made, cfg)) return { ok: false, err: 'Нөхсөн өдөр амралтын/баярын өдөр байх ёстой — ажлын өдрийн илүү цаг цалинд өөрөө тооцогддог' };
   const taken = attLeaveRowsOf(k).find(r => r.kind === 'makeup' && (r.status === 'pending' || r.status === 'approved') && String(r.makeup_day) === made);
@@ -15812,7 +15814,7 @@ function attLeaveReportHtml(month, recs, today) {
     money ? `<td class="alv-rn${r.amount ? ' bad' : ''}">${r.amount === null ? '' : (r.amount ? '−' + fmtMoney(r.amount) + (r.est ? '*' : '') : '·')}</td>` : ''}<td class="alv-rn">${r.vacLeft}</td></tr>`).join('');
   return `<details class="fin-more alv-grid-d"><summary>📊 Сарын нэгтгэл · чөлөө, тасалсан, амралтын үлдэгдэл</summary><div class="fin-more-in">
     <div class="alv-grid-w"><table class="alv-grid alv-rep"><thead><tr><th class="alv-gn"></th><th class="alv-rh">Ирсэн</th><th class="alv-rh">Хоцорсон</th><th class="alv-rh">Тасалсан</th><th class="alv-rh">Амрах өдөр</th><th class="alv-rh">Чөлөө (цалинтай)</th><th class="alv-rh">Амралт</th><th class="alv-rh">Өвчтэй</th><th class="alv-rh">Нөхсөн</th>${money ? '<th class="alv-rh">Суутгал</th>' : ''}<th class="alv-rh">Амралт үлдсэн</th></tr></thead><tbody>${body}</tbody></table></div>
-    <div class="alv-legend">Өдрөөр. Суутгал = ЗӨВХӨН тасалсан — ажилласан цагаар хасагдсан дүнд багтсан (тусдаа хасалт БИШ). Амрах өдөр цалингаас хасагдахгүй.${rows.some(r => r.est) ? ' * явж буй сар — урьдчилсан, сар дуусмагц цагаар хасагдана.' : ''} Амралтын үлдэгдэл = жилийн ${attLeaveCfg().vacationDays} ажлын өдрөөс.</div>
+    <div class="alv-legend">Өдрөөр. Суутгал = ажиллаагүй өдөр (тасалсан, амрах, өвчтэй) — ажилласан цагаар хасагдсан дүнд багтсан (тусдаа хасалт БИШ). Цалин = зөвхөн ажилласан цаг.${rows.some(r => r.est) ? ' * явж буй сар — урьдчилсан, сар дуусмагц цагаар хасагдана.' : ''} Амралтын үлдэгдэл = жилийн ${attLeaveCfg().vacationDays} ажлын өдрөөс.</div>
     <button class="btn alv-xls" data-alv-xls="${escapeHtml(month)}">⬇ Excel татах</button>
   </div></details>`;
 }
@@ -16157,7 +16159,7 @@ function openAttLeaveCfgModal() {
     if (dly < today && dly !== c.dailyFrom) { errEl.textContent = '⚠ «Өдөр бүр ажиллах» өнгөрсөн өдрөөс эхлэхгүй — өнгөрсөн өдрүүд «тасалсан» болж цалин өөрчлөгдөнө'; errEl.hidden = false; return; }
     const val = { from, notice1: Number($('#alvc-n1').value) || 0, notice_multi: Number($('#alvc-nm').value) || 0, vacation_days: Number($('#alvc-vd').value) || 0, daily_from: $('#alvc-daily').value || c.dailyFrom, exempt: c.exempt };
     const ok = await showConfirm(from
-      ? `${from}-аас эхлэн цалинтай үндсэн ажилтан ӨДӨР БҮР ажиллана: хүсэлт батлагдаагүй өдөр 18:00 хүртэл QR-гүй бол «тасалсан» болж цалингаас хасагдана (Да–Ня цагаар, бямба/ням тусдаа мөрөөр); батлагдсан амрах өдөр хасагдахгүй.\n\nИдэвхжүүлэх үү?`
+      ? `${from}-аас эхлэн цалинтай үндсэн ажилтан ӨДӨР БҮР ажиллана: хүсэлт батлагдаагүй өдөр 18:00 хүртэл QR-гүй бол «тасалсан» болж цалингаас хасагдана (Да–Ня цагаар, бямба/ням тусдаа мөрөөр). Цалин = зөвхөн ажилласан цаг: батлагдсан амрах өдөр ч цалингүй.\n\nИдэвхжүүлэх үү?`
       : 'Чөлөөний бүртгэлийг УНТРААХ уу? Цалин хуучин дүрмээр бодогдоно.', { okText: from ? 'Идэвхжүүлэх' : 'Унтраах' });
     if (!ok) return;
     btn.disabled = true;

@@ -21736,14 +21736,14 @@ function openBankAccountModal(a, onSaved) {
   const _st = isNew ? null : acctSpendStats(a);
   const _recent = (_st && _st.recs) ? _st.recs.slice().sort((x, y) => String(y.executed_at || y.requested_at || '').localeCompare(String(x.executed_at || x.requested_at || ''))).slice(0, 6) : [];
   const _spendBlock = isNew ? '' : ((_st && _st.n) ? `
-    <div style="background:var(--panel-hover);border-radius:9px;padding:11px 13px;margin-top:12px;">
-      <div style="font-weight:700;font-size:12.5px;margin-bottom:7px;">📊 Энэ данснаас гарсан зардал</div>
-      <div style="display:flex;justify-content:space-between;font-size:12px;padding:2px 0;"><span>🏦 Шилжүүлэг</span><span><b>${_st.trN}</b> ширхэг · ${fmtMoney(_st.trSum)}</span></div>
-      ${_st.cdN ? `<div style="display:flex;justify-content:space-between;font-size:12px;padding:2px 0;"><span>💳 Картын зарлага</span><span><b>${_st.cdN}</b> ширхэг · ${fmtMoney(_st.cdSum)}</span></div>` : ''}
-      <div style="display:flex;justify-content:space-between;font-size:12.5px;padding:5px 0 2px;border-top:1px solid var(--border);margin-top:5px;"><b>Нийт (${_st.n})</b><b>${fmtMoney(_st.total)}</b></div>
-      ${_st.pendN ? `<div style="font-size:11px;color:var(--warn);margin-top:4px;">⏳ ${_st.pendN} ангилаагүй хүлээж буй</div>` : ''}
-      ${_recent.length ? `<div style="margin-top:9px;"><div style="font-size:10.5px;color:var(--muted);font-weight:700;margin-bottom:3px;">Сүүлийн гүйлгээ</div>${_recent.map(r => { const t = parseCardToken(r.justification); const pend = (t && t.pend) || String(r.category || '') === CARD_PEND_CAT; return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;padding:3px 0;border-top:1px solid var(--border);"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t && t.last4 ? '💳' : '🏦'} ${escapeHtml((r.executed_at || r.requested_at || '').slice(5, 10))} ${escapeHtml(r.purpose || r.beneficiary || '—')}</span><span style="white-space:nowrap;font-variant-numeric:tabular-nums;">${fmtMoney(r.amount)} ${pend ? '<span style="color:var(--warn);">⏳</span>' : '<span style="color:var(--ok);">✓</span>'}</span></div>`; }).join('')}</div>` : ''}
-    </div>` : `<div style="font-size:11.5px;color:var(--muted);margin-top:10px;">Энэ данснаас гарсан зардал бүртгэгдээгүй (хуулга оруулбал энд харагдана).</div>`);
+    <div class="ba-spend">
+      <div class="ba-spend-h">📊 Энэ данснаас гарсан зардал</div>
+      <div class="ba-spend-row"><span>🏦 Шилжүүлэг</span><span><b>${_st.trN}</b> ширхэг · ${fmtMoney(_st.trSum)}</span></div>
+      ${_st.cdN ? `<div class="ba-spend-row"><span>💳 Картын зарлага</span><span><b>${_st.cdN}</b> ширхэг · ${fmtMoney(_st.cdSum)}</span></div>` : ''}
+      <div class="ba-spend-row tot"><b>Нийт (${_st.n})</b><b>${fmtMoney(_st.total)}</b></div>
+      ${_st.pendN ? `<div class="ba-spend-pend">⏳ ${_st.pendN} ангилаагүй хүлээж буй</div>` : ''}
+      ${_recent.length ? `<div class="ba-spend-recent"><div class="ba-spend-cap">Сүүлийн гүйлгээ</div>${_recent.map(r => { const t = parseCardToken(r.justification); const pend = (t && t.pend) || String(r.category || '') === CARD_PEND_CAT; return `<div class="ba-spend-tx"><span class="ba-spend-tx-l">${t && t.last4 ? '💳' : '🏦'} ${escapeHtml((r.executed_at || r.requested_at || '').slice(5, 10))} ${escapeHtml(r.purpose || r.beneficiary || '—')}</span><span class="ba-spend-tx-v">${fmtMoney(r.amount)} ${pend ? '<span class="ba-spend-f warn">⏳</span>' : '<span class="ba-spend-f ok">✓</span>'}</span></div>`; }).join('')}</div>` : ''}
+    </div>` : `<div class="ba-spend-none">Энэ данснаас гарсан зардал бүртгэгдээгүй (хуулга оруулбал энд харагдана).</div>`);
   // ХУВИЙН данс — компани эзэнд хэдийг өртэй вэ (зардал − буцаан төлсөн).
   const _dbt = (!isNew && String(a.purpose || '') === 'хувийн') ? personalAcctDebt(a.account_no || a.id) : null;
   const _debtBlock = _dbt ? `<div class="stmt-prsn">

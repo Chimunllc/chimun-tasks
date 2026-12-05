@@ -7420,6 +7420,25 @@ details[open] .sc-adv-sum::before { content:'▾ '; }
 .ba-setup-h { font-weight: 700; font-size: var(--fs-md); margin-bottom: var(--space-1); }
 .ba-setup-row { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--fs-sm); padding: 2px 0; font-variant-numeric: tabular-nums; }
 .ba-setup-note { color: var(--muted); font-size: var(--fs-xs); margin: var(--space-1) 0 var(--space-2); }
+/* «Данс & Карт»: нэг данснаас гарсан зардлын задаргаа (`openBankAccountModal`).
+   `.stmt-prsn`-тай НЭГ гэр бүл — ижил цонхны хоёр хайрцаг нэг хэлээр харагдана. */
+.ba-spend { background: var(--panel-hover); border-radius: 9px;
+  padding: var(--space-2) var(--space-3); margin-top: var(--space-3); }
+.ba-spend-h { font-weight: 700; font-size: var(--fs-md); margin-bottom: var(--space-1); }
+.ba-spend-row { display: flex; justify-content: space-between; font-size: var(--fs-sm); padding: 2px 0; }
+.ba-spend-row.tot { font-size: var(--fs-md); padding: var(--space-1) 0 2px;
+  border-top: 1px solid var(--border); margin-top: var(--space-1); }
+.ba-spend-pend { font-size: var(--fs-xs); color: var(--warn); margin-top: var(--space-1); }
+.ba-spend-recent { margin-top: var(--space-2); }
+.ba-spend-cap { font-size: var(--fs-xs); color: var(--muted); font-weight: 700; margin-bottom: var(--space-1); }
+.ba-spend-tx { display: flex; justify-content: space-between; gap: var(--space-2);
+  font-size: var(--fs-xs); padding: 3px 0; border-top: 1px solid var(--border); }
+/* Урт тайлбар нэг эгнээнд таслагдана — дүн нь ХЭЗЭЭ Ч шахагдахгүй. */
+.ba-spend-tx-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ba-spend-tx-v { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ba-spend-f.warn { color: var(--warn); }
+.ba-spend-f.ok { color: var(--ok); }
+.ba-spend-none { font-size: var(--fs-xs); color: var(--muted); margin-top: var(--space-2); }
 
 /* ── Санхүүгийн жагсаалт: эвхэгддэг ангиллын бүлэг (2026-09-07) ───────────── */
 .fin-grp {

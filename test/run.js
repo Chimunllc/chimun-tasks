@@ -24170,6 +24170,19 @@ async function swFetchTests() {
     run(`state.me = '${K2}'; state.myPayRecs = { '${SEP}': state.attMonthRecs.filter(r => r.member_key === '${K2}') };`);
     const cardK2 = run(`myPayCardHtml(findMember('${K2}'))`);
     ok(/⚠ Торгууль · тасалсан 1/.test(cardK2) && /−45,455/.test(cardK2) && /Нормоос 8ц( 0м)? дутуу/.test(cardK2), '⛔ карт: хуваарьт өдөр ирээгүй ажилтан — 8ц дутуу хасагдсан (1×) БА −45,455₮ торгууль (0.5×) = нийт 1.5 өдөр');
+    // ⛔ НЭГ ЦАГИЙН ҮНЭ ИЛ (CEO 2026-12-05): «Нэг цагийн үнэ · суурь ÷ норм» мөр + дутуу/илүү цаг «N × үнэ» — самбар, карт хоёулаа
+    {
+      const sal = run(`(state.salaries || {})['${K2}']`), hr = Math.round(sal / 176);
+      const fm = v => run(`fmtMoney(${v})`);
+      ok(cardK2.includes(`Нэг цагийн үнэ · ${fm(sal)} ÷ 176ц`) && cardK2.includes(fm(hr)) && /Нормоос 8ц( 0м)? дутуу × /.test(cardK2) && cardK2.includes(`дутуу × ${fm(hr)}`),
+        '⛔ карт: «🕐 Нэг цагийн үнэ · суурь ÷ 176ц» мөр ба «Нормоос 8ц дутуу × цагийн үнэ» — бодолт ИЛ');
+      ok(cardK2.indexOf('Нэг цагийн үнэ') > cardK2.indexOf('Суурь цалин') && cardK2.indexOf('Нэг цагийн үнэ') < cardK2.indexOf('Нормоос'), 'карт: нэг цагийн үнэ суурь цалингийн ДАРАА, хасалтын ӨМНӨ');
+      ok(sHtml.includes('Нэг цагийн үнэ ·') && /дутуу × /.test(sHtml), '⛔ самбар: нэг цагийн үнийн мөр ба «дутуу × үнэ» гарна');
+      const B = run(`monthPayBreakdown(1680000, false, 184 * 60, 168 * 60, 0, 1, '2026-11', '2026-12-05', 0, 168 * 60)`), L = run(`payHourLabels(${JSON.stringify(B)})`);
+      eq([B.hourly, B.fullNormMins, B.otMins, B.otPay, L.show], [10000, 10080, 960, 160000, true], 'нэг цагийн үнэ: 1,680,000 ÷ 168ц = 10,000₮; 16ц илүү цаг = 160,000₮');
+      ok(L.hour.includes('1,680,000₮ ÷ 168ц') && L.ot.includes('16ц 0м × 10,000₮'), 'нэг цагийн үнэ: шошго «суурь ÷ норм», «илүү цаг × үнэ»');
+      eq(run(`payHourLabels(${JSON.stringify(run(`monthPayBreakdown(1680000, false, 168 * 60, 168 * 60, 0, 1, '2026-11', '2026-12-05', 0, 168 * 60)`))}).show`), false, 'нэг цагийн үнэ: норм ЯГ гүйцсэн (хасалт, илүү цаггүй) бол мөр гарахгүй');
+    }
     RULES(undefined);
     ok(!/⚠ Торгууль|🧾 Захиалгын бонус/.test(run(`myPayCardHtml(findMember('${K2}'))`)), '⛔ карт: дүрэмгүй үед торгууль/бонусын мөр ГАРАХГҮЙ — цалин өөрчлөгдөөгүй');
     TEAM_.length = 0; tsave.forEach(x => TEAM_.push(x));

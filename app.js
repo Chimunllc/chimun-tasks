@@ -16983,9 +16983,23 @@ function monthPayBreakdown(base, deduct, workedMins, normMins, deliveryAmt, rate
   const orderBonus = Math.max(0, Math.round(Number(ex.orderBonus) || 0));
   return {
     base, earned, shortMins, shortCut: base - earnedHrs, offDeduct, offAbsentDays: offDays, ndsh: d.ndsh, pit: d.pit, netBase: d.net,
-    normMins: norm, creditMins: credit + xCredit, leaveCreditMins: xCredit, makeupOffsetMins: makeupOff,
+    normMins: norm, fullNormMins: fullNorm, creditMins: credit + xCredit, leaveCreditMins: xCredit, makeupOffsetMins: makeupOff,
     otMins, hourly: Math.round(hourly), otRate: r, otPay,
     delivery, bonus, orderBonus, penalty, total: Math.max(0, d.net + otPay + delivery + bonus + orderBonus - penalty),
+  };
+}
+/* НЭГ ЦАГИЙН ҮНЭ ИЛ (2026-12-05, CEO: «нэг цагийн үнэлгээг хэрхэн бодож байгаа нь харагдах»). ЦЭВЭР.
+   Нэг цагийн үнэ = суурь ÷ тэр сарын бүтэн норм (ажлын өдөр × 8ц) — норм сар бүр өөр тул үнэ ч өөр. Нормоос дутуу цаг ба
+   илүү цаг хоёулаа энэ үнээр бодогдоно. Самбар (`renderSalary`) ба ажилтны карт (`myPayCardHtml`) ИЖИЛ шошго — дахин бичихгүй.
+   ⛔ Тоог ДАХИН БОДОХГҮЙ — `monthPayBreakdown`-ийн `hourly`/`fullNormMins`-ээс л уншина. */
+function payHourLabels(b) {
+  const normH = Math.round((Number(b && (b.fullNormMins || b.normMins)) || 0) / 60);
+  const rate = fmtMoney(b && b.hourly);
+  return {
+    show: !!(b && b.base > 0 && (b.shortMins > 0 || b.otMins > 0)),   // цагаар бодсон мөр байхгүй бол нэг цагийн үнэ утгагүй
+    hour: `🕐 Нэг цагийн үнэ · ${fmtMoney(b && b.base)} ÷ ${normH}ц`,
+    short: `⏱ Нормоос ${attHM(b && b.shortMins)} дутуу × ${rate}`,
+    ot: `⏱ Илүү цаг · ${attHM(b && b.otMins)} × ${rate}${b && b.otRate !== 1 ? ' × ' + b.otRate : ''}`,
   };
 }
 /* ⛔ ЦАЛИНГИЙН ТООЦОО 2026-09-ААС ЭХЭЛНЭ (2026-10-03, CEO шийдвэр) ───────────
@@ -17435,11 +17449,12 @@ function myPayCardHtml(me) {
     ? row('− НДШ', `−${fmtMoney(b.ndsh)}`, 'pay-minus') + row('− ХХОАТ', `−${fmtMoney(b.pit)}`, 'pay-minus')
     : row('Суутгал', 'суутгалгүй', 'pay-minus');
   // Нормоос дутуу бол суурь нь ажилласан цагаар буурна — ИЛ мөр болж харагдана
-  const shortRow = (b.shortMins > 0
-    ? row(`⏱ Нормоос ${attHM(b.shortMins)} дутуу · ажилласан цагаар`, `−${fmtMoney(b.shortCut)}`, 'pay-minus') : '')
+  const hl = payHourLabels(b);
+  const shortRow = (hl.show ? row(hl.hour, fmtMoney(b.hourly)) : '')
+    + (b.shortMins > 0 ? row(hl.short, `−${fmtMoney(b.shortCut)}`, 'pay-minus') : '')
     + (b.offDeduct > 0 ? row(`🚫 Бямба/нямын тасалсан · ${b.offAbsentDays} өдөр`, `−${fmtMoney(b.offDeduct)}`, 'pay-minus') : '');
   const otRow = b.otMins > 0
-    ? row(`⏱ Илүү цаг · ${attHM(b.otMins)}`, `+${fmtMoney(b.otPay)}`, 'pay-plus') : '';
+    ? row(hl.ot, `+${fmtMoney(b.otPay)}`, 'pay-plus') : '';
   const dlvRow = db.count
     ? row(`🚗 Хүргэлт · ${db.count} удаа`, `+${fmtMoney(b.delivery)}`, 'pay-plus')
     : '';
@@ -22715,6 +22730,7 @@ function renderSalary() {
     // ⛔ Утгагүй мөр БИЧИХГҮЙ: суутгалгүй бөгөөд нэмэгдэлгүй бол «цэвэр суурь» нь
     //   «нийт олгох»-той ЯГ ижил тоо — хоёуланг бичих нь нүдийг л төөрүүлнэ.
     const hasParts = (dOn && (b.ndsh || b.pit)) || b.otMins || b.delivery || b.shortMins || b.offDeduct || b.orderBonus || b.penalty;
+    const hl = payHourLabels(b);
     /* ⛔ ТҮҮХ САРД ЗӨВХӨН ОЛГОСОН МӨР. Бодолтын мөрүүд (суурь · суутгал · илүү
        цаг · нийт олгох · үлдэгдэл) ОГТ гарахгүй — тэр тоо хуучин сард худал. */
     const money = histOnly
@@ -22724,10 +22740,11 @@ function renderSalary() {
       : !c.amount ? `<div class="pb-nosal">⚠ Суурь цалин тохируулаагүй — илүү цаг тооцогдохгүй.</div>` : `
       <div class="pay-rows pb-rows">
         ${hasParts ? line('Суурь цалин', fmtMoney(b.base)) : ''}
-        ${b.shortMins ? line(`⏱ Нормоос ${attHM(b.shortMins)} дутуу · ажилласан цагаар`, `−${fmtMoney(b.shortCut)}`, 'pay-minus') : ''}
+        ${hl.show ? line(hl.hour, fmtMoney(b.hourly)) : ''}
+        ${b.shortMins ? line(hl.short, `−${fmtMoney(b.shortCut)}`, 'pay-minus') : ''}
         ${b.offDeduct ? line(`🚫 Бямба/нямын тасалсан · ${b.offAbsentDays} өдөр`, `−${fmtMoney(b.offDeduct)}`, 'pay-minus') : ''}
         ${(dOn && (b.ndsh || b.pit)) ? line('− НДШ · ХХОАТ', `−${fmtMoney(b.ndsh + b.pit)}`, 'pay-minus') : ''}
-        ${b.otMins ? line(`⏱ Илүү цаг · ${attHM(b.otMins)}`, `+${fmtMoney(b.otPay)}`, 'pay-plus') : ''}
+        ${b.otMins ? line(hl.ot, `+${fmtMoney(b.otPay)}`, 'pay-plus') : ''}
         ${b.delivery ? line(`🚗 Хүргэлт · ${db.count} удаа`, `+${fmtMoney(b.delivery)}`, 'pay-plus') : ''}
         ${/* ⛔ БОНУС НИЙЛБЭРЭЭС ӨМНӨ — доор нь тавибал мөрүүд нийлбэртэйгээ
              таарахгүй, хүн «дүн буруу» гэж уншина (2026-10-05, CEO барив). */''

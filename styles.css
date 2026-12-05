@@ -6079,6 +6079,22 @@ details.recon-fold[open] > summary::before { content: '▾'; }
 .rep-cmp-eq { color: var(--muted); }
 .rep-cmp-up { color: var(--ok); }
 .rep-cmp-dn { color: var(--danger); }
+
+/* 📊 Тайлангийн суурь солигч ба Excel эгнээ (`renderReports` → `bt` · `basisToggle` · `pnl`).
+   Өмнө app.js-д inline style-аар байв (дизайны гэрээ: класс).
+   ⚠ Товчны ТӨЛӨВ = `.on` класс, inline өнгө БИШ — `.pay-seg`-тэй ИЖИЛ загвар.
+     Ингэснээр харанхуй горимд дэвсгэр/бичвэр токеноор дагаж солигдоно. */
+.rep-center { display: flex; justify-content: center; }
+.rep-basis-row { margin-bottom: var(--space-2); }
+.rep-basis-seg { display: inline-flex; border-radius: var(--r-md); overflow: hidden; }
+.rep-basis-seg button { padding: var(--space-2) var(--space-4); font-size: var(--fs-sm); font-weight: 600;
+  border: 1px solid var(--border); background: var(--panel); color: var(--muted); cursor: pointer; }
+.rep-basis-seg button.on { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.rep-basis-note { text-align: center; font-size: var(--fs-xs); color: var(--muted);
+  margin-bottom: var(--space-3); line-height: 1.4; }
+.rep-xls-row { margin-top: var(--rep-pad); }
+/* `.btn`-ийн 7px/13px-ийг давах ёстой тул эцгийн классаар (specificity 0,2,0) */
+.rep-xls-row .btn { padding: var(--space-2) var(--space-4); font-size: var(--fs-sm); }
 .svc-unalloc { margin-top: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px dashed var(--border);
   border-radius: var(--r-sm); font-size: var(--fs-xs); color: var(--muted); line-height: 1.5; }
 .svc-det > summary { font-size: var(--fs-xs); color: var(--muted); cursor: pointer; padding: var(--space-1) 0; list-style: none; }

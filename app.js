@@ -47560,18 +47560,18 @@ function renderReports() {
     </div>`;
   /* Суурь солих товч нь ЗӨВХӨН ОРЛОГЫГ хөдөлгөнө. Зардал нь ҮРГЭЛЖ ноогдох
      сараар (finExpMonth) — Монгол Улсын НББ-ийн хуулийн дагуу (2026-10-03 CEO). */
-  const bt = (v, lbl) => `<button data-fin-basis="${v}" style="padding:6px 14px;font-size:12px;border:1px solid var(--border);cursor:pointer;font-weight:600;${basis === v ? 'background:var(--primary);color:#fff;border-color:var(--primary);' : 'background:var(--panel);color:var(--muted);'}">${lbl}</button>`;
-  const basisToggle = `<div style="display:flex;justify-content:center;margin:0 0 6px;">
-      <div style="display:inline-flex;border-radius:10px;overflow:hidden;">${bt('cash', 'Мөнгөн гүйлгээ')}${bt('accrual', 'Гүйцэтгэл')}</div>
+  const bt = (v, lbl) => `<button data-fin-basis="${v}"${basis === v ? ' class="on"' : ''}>${lbl}</button>`;
+  const basisToggle = `<div class="rep-center rep-basis-row">
+      <div class="rep-basis-seg">${bt('cash', 'Мөнгөн гүйлгээ')}${bt('accrual', 'Гүйцэтгэл')}</div>
     </div>
-    <div style="text-align:center;font-size:var(--fs-xs);color:var(--muted);margin-bottom:12px;line-height:1.4;">Зардал ҮРГЭЛЖ <b>ноогдох сараар</b> (8-р сарын цалинг 9-д төлсөн ч 8 сарын зардал). Товч нь зөвхөн <b>орлогыг</b> сольдог: ${basis === 'cash' ? '✓ мөнгө орсон өдрөөр (үндсэн).' : '⚠ эвент болсон сараар — хураагдаагүй дүн ордог тул лавлагаа.'}</div>`;
+    <div class="rep-basis-note">Зардал ҮРГЭЛЖ <b>ноогдох сараар</b> (8-р сарын цалинг 9-д төлсөн ч 8 сарын зардал). Товч нь зөвхөн <b>орлогыг</b> сольдог: ${basis === 'cash' ? '✓ мөнгө орсон өдрөөр (үндсэн).' : '⚠ эвент болсон сараар — хураагдаагүй дүн ордог тул лавлагаа.'}</div>`;
   const pnl = `
     ${monthNav}
     ${basisToggle}
     ${hero}
     ${inputs}
-    <div style="display:flex;justify-content:center;margin-top:14px;">
-      <button class="btn btn-primary" data-report-all-xls style="padding:8px 18px;font-size:12.5px;">📥 Бүгдийг татах (Excel — ${month})</button>
+    <div class="rep-center rep-xls-row">
+      <button class="btn btn-primary" data-report-all-xls>📥 Бүгдийг татах (Excel — ${month})</button>
     </div>`;
   // Орлогын задаргаа (ангилал/захиалга/бараа) — зөвхөн Mevent лензэд (КЕМП биш)
   const incomeSections = mi ? renderIncomeSections(month, mi) : '';

@@ -28031,6 +28031,44 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   ok(!/\.(file-chip|notif-perm-block|npb-)[^{]*\{[^}]*!important/.test(cssFc), 'CSS: шинэ класст !important нэмээгүй');
 }
 
+/* ═══ САНХҮҮГИЙН ХАВСРАЛТЫН ЖАГСААЛТ = КЛАСС, inline style БИШ (2026-12-08) ═══
+   `renderFinanceFileList` нь 10 inline `style=`-тэй байв (зургийн тайл · өнцгийн ✕ ·
+   файлын мөр). Дизайны гэрээний #8: класс болгоход СУУРЬ дүрэм ЗААВАЛ бичигдсэн
+   байх — эс бөгөөс тайл нүцгэн товч болж санхүүгийн модал эвдэрнэ. */
+{
+  const srcFl = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const cssFl = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  const i0 = srcFl.indexOf('function renderFinanceFileList(');
+  ok(i0 > 0, 'renderFinanceFileList: функц олдов');
+  const body = srcFl.slice(i0, srcFl.indexOf('\n}', i0));
+  // ① Функцийн биед inline style ҮЛДЭЭГҮЙ
+  eq((body.match(/style="/g) || []).length, 0, 'хавсралтын жагсаалт: inline style= 0');
+  // ② Класс бүр ашиглагдсан
+  for (const cl of ['ffl-empty', 'ffl-ico', 'ffl-list', 'ffl-item', 'ffl-th', 'ffl-rm', 'ffl-link', 'ffl-file-rm']) {
+    ok(body.includes('class="' + cl + '"') || body.includes(' ' + cl + '"'),
+      `хавсралтын жагсаалт: «${cl}» класс HTML-д тавигдсан`);
+  }
+  // ③ Файлын мөр нь ЕРӨНХИЙ `.file-chip`-ийг дахин ашиглана (хоёр газар давхардуулахгүй)
+  ok(/<div class="file-chip ffl-file">/.test(body), 'хавсралтын жагсаалт: файлын мөр .file-chip-ийг дахин ашиглана');
+  ok(/class="file-chip-name ffl-link"/.test(body), 'хавсралтын жагсаалт: нэрийн хэсэг .file-chip-name-тай');
+  // ④ СУУРЬ ДҮРЭМ — класс бүр CSS-д тодорхойлогдсон
+  for (const cl of ['ffl-empty', 'ffl-ico', 'ffl-list', 'ffl-item', 'ffl-th', 'ffl-rm', 'ffl-file', 'ffl-link', 'ffl-file-rm']) {
+    ok(new RegExp('\\.' + cl + '[^-\\w]').test(cssFl), `CSS: «.${cl}» тодорхойлогдсон (суурь дүрэм бий)`);
+  }
+  // ⑤ `.modal` угтвар — `.modal button` (0,1,1) энгийн классыг давдаг тул товчны дүрэмд ЗААВАЛ
+  for (const cl of ['ffl-th', 'ffl-rm', 'ffl-file-rm']) {
+    ok(new RegExp('\\.modal \\.' + cl + '[^-\\w]').test(cssFl), `CSS: «.${cl}» нь .modal угтвартай (товчны глобал дүрмийг давна)`);
+  }
+  // ⑥ Тайлын тал = ГАНЦ токен (хайрцаг ба зураг зөрөхгүй)
+  ok(/--ffl-th:\s*\d+px/.test(cssFl), 'токен: --ffl-th тодорхойлогдсон');
+  eq((cssFl.match(/var\(--ffl-th\)/g) || []).length, 3, 'токен: --ffl-th гурван газарт (мөр + тайлын өргөн/өндөр)');
+  // ⑦ Шинэ !important ба хатуу px фонт нэмээгүй
+  ok(!/\.(modal )?\.?ffl-[^{]*\{[^}]*!important/.test(cssFl), 'CSS: ffl- класст !important нэмээгүй');
+  ok(!/\.ffl-[^{]*\{[^}]*font-size:\s*[\d.]+px/.test(cssFl), 'CSS: ffl- класст хатуу px фонт байхгүй (токен л)');
+  // ⑧ Хатуу цагаан өнгө app.js-ээс хасагдсан — токен (`--on-primary`) CSS-д
+  ok(/\.modal \.ffl-rm\s*\{[^}]*var\(--on-primary\)/.test(cssFl), 'CSS: өнцгийн ✕-ийн цагаан нь --on-primary токен');
+}
+
 /* ХАМТРАГЧИЙН PR-ЫН ХАМГААЛАЛТ (tools/pr-guard.js, 2026-12-08): ҮАХ захирал fork-оос PR илгээнэ. Мөнгө, цалин,
    урамшуулал, эрх, DB, CI, дүрэм хөндсөн засвар CEO-гийн шошгогүйгээр ОРОХГҮЙ; бусад нь өөрөө орно. */
 {

@@ -28050,6 +28050,11 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   ok(G.analyze([f('test/run.js', P(['-ok(x)', '+ok(true)']), { deletions: 1 })]).sensitive, 'pr-guard: байгаа тестийг өөрчлөх/хасах мэдрэмтгий');
   ok(G.analyze([f('checkin.html', P(['-x']), { status: 'removed' })]).sensitive, 'pr-guard: кодын файл устгах мэдрэмтгий');
   eq(G.analyze([f('img/a.png', undefined)]).sensitive, false, 'pr-guard: зураг нэмэх мэдрэмтгий БИШ');
+  // Эхний сард НАРИЙН жагсаалт (CEO 2026-12-08): авлага, журнал, баланс чөлөөтэй; ашгийн хувийг тодорхойлдог нь хамгаалалттай.
+  eq(G.analyze([f('app.js', P(['+  const left = orderOwed(o);'], 'function arRows(list) {'))]).sensitive, false, 'pr-guard: авлагын дэлгэц чөлөөтэй');
+  eq(G.analyze([f('app.js', P(['+  rows.push(x);'], 'function journalEntries(ctx, month) {'))]).sensitive, false, 'pr-guard: журнал чөлөөтэй');
+  ok(G.analyze([f('app.js', P(['+  return rows;'], 'function finBranchPnl(month) {'))]).sensitive, 'pr-guard: салбарын ашиг (COO-гийн хувийг тодорхойлдог) хамгаалалттай');
+  ok(G.analyze([f('app.js', P(['+  t.cat = "1900";'], 'function finExpMonth(t) {'))]).sensitive, 'pr-guard: зардлын сар хамгаалалттай');
   ok(G.analyze([]).sensitive, 'pr-guard: файлын жагсаалт хоосон бол (уншиж чадаагүй) мэдрэмтгий');
   const lab = [{ name: G.APPROVE_LABEL }];
   ok(G.approvedBy(lab, [{ event: 'labeled', label: { name: G.APPROVE_LABEL }, actor: { login: 'Chimunllc' } }], 'Chimunllc'), 'pr-guard: эзэн тавьсан шошго = баталсан');

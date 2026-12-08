@@ -30,8 +30,10 @@ const ALWAYS = [
 ];
 // Тест: шинээр НЭМЭХ нь зөвшөөрөгдөнө (CLAUDE.md тест шаарддаг); байгаа тестийг хасах/өөрчлөх = хамгаалалт сулрах.
 const TEST_FILE = /^test\//;
-// Кодын засварт мөнгө/цалин/эрхийн нэр орсон эсэх (өөрчилсөн мөр БА засвар орсон функцийн нэр).
-const MONEY = /\b(coo[A-Z_]|COO_|coo_share|salar|Salar|SALAR|payroll|Payroll|PAYROLL|monthPay|payExtras|payBalance|payCarry|payProrate|payHourLabels|deprec|Deprec|DEPREC|stagePay|stagePoint|stageWeight|stageFee|STAGE_PT|STAGE_FEE|STAGE_LEAD|taskPts|TASK_PTS|bonus|Bonus|unifiedScore|PERF_WEIGHTS|eval360|objectiveMetrics|handoffQuality|pipelineThroughput|attDiscipline|attPenalty|pay_rules|attLeave|ATT_LEAVE|overtime|OVERTIME|driverBonus|finBranchPnl|finMonthIncome|finAddOrderIncome|orderRevenue|orderIncomeMonth|orderOwed|orderBilled|orderDeductions|orderExtra|finExpMonth|finAccrual|expenseLadder|pnlExtras|missingItemsCost|countShrinkCost|closed_?months|closedMonths|monthLocked|monthIsClosed|assertMonthOpen|journalEntries|incomeStatement|openingBalance|ownerCapital|warehouseCapital|vatByBranch|receivablesData|writeoffs)/;
+// Кодын засварт ӨӨРИЙНХ НЬ мөнгөнд хүрэх нэр орсон эсэх (өөрчилсөн мөр БА засвар орсон функцийн нэр).
+// CEO 2026-12-08: эхний сард зөвхөн эдгээр — COO-гийн ашгийн хувь ба түүнийг тодорхойлдог салбарын ашиг (орлого, зардлын
+// сар, элэгдэл, алдагдал, НӨАТ, суутгал), цалин, урамшуулал, оноо, сар хаах. Авлага, журнал, баланс, бусад дэлгэц ЧӨЛӨӨТЭЙ.
+const MONEY = /\b(coo[A-Z_]|COO_|coo_share|salar|Salar|SALAR|payroll|Payroll|PAYROLL|monthPay|payExtras|payBalance|payCarry|payProrate|payHourLabels|deprec|Deprec|DEPREC|stagePay|stagePoint|stageWeight|stageFee|STAGE_PT|STAGE_FEE|STAGE_LEAD|taskPts|TASK_PTS|bonus|Bonus|unifiedScore|PERF_WEIGHTS|eval360|objectiveMetrics|handoffQuality|pipelineThroughput|attDiscipline|attPenalty|pay_rules|attLeave|ATT_LEAVE|overtime|OVERTIME|driverBonus|finBranchPnl|finMonthIncome|finAddOrderIncome|orderRevenue|orderIncomeMonth|orderDeductions|orderDeductionIncome|orderHeldIncome|orderExtraIncome|finExpMonth|finAccrual|expenseLadder|pnlExtras|missingItemsCost|countShrinkCost|vatByBranch|closed_?months|closedMonths|monthLocked|monthIsClosed|assertMonthOpen)/;
 const PERM = /\b(PERM_MENUS|ROLE_PRESETS|DENY_DEFAULT|member_?perms|memberPerms|role_?perms|rolePerms|capValue|capResolved|canAccessView|branchFence|isCEO|pgrstBearer|DB_ANON_KEY|DB_URL|sessionToken|X-Session-Token|\bsec\.)/;
 const CODE = /\.(js|mjs|cjs|html|css|json|sql|py|sh|ya?ml)$/i;
 

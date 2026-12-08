@@ -28030,3 +28030,35 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   // ④ Шинэ !important нэмээгүй
   ok(!/\.(file-chip|notif-perm-block|npb-)[^{]*\{[^}]*!important/.test(cssFc), 'CSS: шинэ класст !important нэмээгүй');
 }
+
+/* ХАМТРАГЧИЙН PR-ЫН ХАМГААЛАЛТ (tools/pr-guard.js, 2026-12-08): ҮАХ захирал fork-оос PR илгээнэ. Мөнгө, цалин,
+   урамшуулал, эрх, DB, CI, дүрэм хөндсөн засвар CEO-гийн шошгогүйгээр ОРОХГҮЙ; бусад нь өөрөө орно. */
+{
+  const G = require('../tools/pr-guard.js');
+  const P = (lines, ctx) => '@@ -1,3 +1,4 @@ ' + (ctx || '') + '\n' + lines.join('\n');
+  const f = (filename, patch, extra) => Object.assign({ filename, status: 'modified', additions: 1, deletions: 0, patch }, extra || {});
+  eq(G.analyze([f('app.js', P(['+  const label = "Шинэ товч";'], 'function renderOrders(list) {'))]).sensitive, false, 'pr-guard: энгийн UI засвар мэдрэмтгий БИШ');
+  eq(G.analyze([f('styles.css', P(['+.x{color:var(--text)}']))]).sensitive, false, 'pr-guard: CSS засвар мэдрэмтгий БИШ');
+  ok(G.analyze([f('app.js', P(['+  return base * 1.3;'], 'function monthPayBreakdown(base, deduct) {'))]).sensitive, 'pr-guard: ЦАЛИНГИЙН функц дотор засвар (мөрөнд нэр байхгүй ч) мэдрэмтгий');
+  ok(G.analyze([f('app.js', P(['+  const x = cooNetForMonths(m);']))]).sensitive, 'pr-guard: COO-гийн ашгийн тооцоо мэдрэмтгий');
+  ok(G.analyze([f('app.js', P(['-  if (!state.isCEO) return;']))]).sensitive, 'pr-guard: эрхийн шалгалт ХАССАН мөр мэдрэмтгий');
+  ok(G.analyze([f('app.js', P(['+  deprecForProduct(p);']))]).sensitive, 'pr-guard: элэгдэл мэдрэмтгий');
+  ok(G.analyze([f('app.js', undefined)]).sensitive, 'pr-guard: засвар хэт том (patch алга) бол мэдрэмтгий');
+  for (const n of ['.github/workflows/lint.yml', 'db/rls.sql', 'tools/fb_pull.py', 'CLAUDE.md', 'package.json'])
+    ok(G.analyze([f(n, P(['+x']))]).sensitive, 'pr-guard: ' + n + ' үргэлж CEO батална');
+  eq(G.analyze([f('test/run.js', P(['+ok(true)']), { deletions: 0 })]).sensitive, false, 'pr-guard: тест НЭМЭХ нь зөвшөөрөгдөнө');
+  ok(G.analyze([f('test/run.js', P(['-ok(x)', '+ok(true)']), { deletions: 1 })]).sensitive, 'pr-guard: байгаа тестийг өөрчлөх/хасах мэдрэмтгий');
+  ok(G.analyze([f('checkin.html', P(['-x']), { status: 'removed' })]).sensitive, 'pr-guard: кодын файл устгах мэдрэмтгий');
+  eq(G.analyze([f('img/a.png', undefined)]).sensitive, false, 'pr-guard: зураг нэмэх мэдрэмтгий БИШ');
+  ok(G.analyze([]).sensitive, 'pr-guard: файлын жагсаалт хоосон бол (уншиж чадаагүй) мэдрэмтгий');
+  const lab = [{ name: G.APPROVE_LABEL }];
+  ok(G.approvedBy(lab, [{ event: 'labeled', label: { name: G.APPROVE_LABEL }, actor: { login: 'Chimunllc' } }], 'Chimunllc'), 'pr-guard: эзэн тавьсан шошго = баталсан');
+  ok(!G.approvedBy(lab, [{ event: 'labeled', label: { name: G.APPROVE_LABEL }, actor: { login: 'partner1' } }], 'Chimunllc'), 'pr-guard: өөр хүн тавьсан шошго баталгаа БИШ');
+  ok(!G.approvedBy([], [{ event: 'labeled', label: { name: G.APPROVE_LABEL }, actor: { login: 'Chimunllc' } }], 'Chimunllc'), 'pr-guard: шошго авагдсан бол баталгаа БИШ');
+  eq(G.partnerList(' Abc, def ghi '), ['abc', 'def', 'ghi'], 'pr-guard: хамтрагчийн жагсаалт');
+  ok(G.commentBody({ sensitive: true, reasons: ['app.js: x'] }, false).startsWith(G.MARK), 'pr-guard: тайлбар тэмдэгтэй (нэг сэтгэгдлийг шинэчилнэ)');
+  // Workflow: PR-ын кодыг ажиллуулахгүй, main-ын кодоор ажиллана.
+  const wf = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'pr-guard.yml'), 'utf8');
+  ok(/pull_request_target:/.test(wf), 'pr-guard.yml: pull_request_target (main-ын кодоор)');
+  ok(!/ref:\s*\$\{\{\s*github\.event\.pull_request\.(head|merge)|ref:\s*refs\/pull/.test(wf) && /ref:\s*\$\{\{\s*github\.event\.repository\.default_branch/.test(wf), 'pr-guard.yml: зөвхөн main-ыг checkout хийнэ (PR-ын код БИШ)');
+}

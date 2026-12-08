@@ -112,6 +112,10 @@
        хажууд мөрийн өндрийг тогтоох тул тусдаа токен (`--tap` 40-ээс том). */
     --file-chip-th: 48px;
 
+    /* Санхүүгийн хүсэлтийн зургийн хавсралтын тал (`.ffl-th`) — хайрцаг БА зураг
+       ижил байх ЁСТОЙ тул ганц токен (гурван газарт давтагдаж байв). */
+    --ffl-th: 180px;
+
     /* Цагийн ажилтны мөрийн зураг — `.staff-row`-гийн 36px-ээс том (нэр+банк 2 мөр) */
     --hw-av: 42px;
     /* Цагийн ажилтны идэвхийн таб ба хяналтын эгнээний ЖИЖИГ зай — `--space-1` (4)
@@ -11371,12 +11375,52 @@ select.no-asar-len {
 
 /* ═══ Хавсаргасан файлын «чип» мөр (2026-11-22) ══════════════════════════
    Санхүүгийн модалын шилжүүлгийн баримт сонгоход гарах урьдчилан харах мөр:
-   [зураглал] нэр. Ижил хэв маяг `renderFinanceFileList`-ийн файлын мөрөнд ч
-   байгаа тул ерөнхий нэртэй — тэр хэсэгт хүрэх үед дахин ашиглана. */
+   [зураглал] нэр. 2026-12-08-наас `renderFinanceFileList`-ийн файлын мөр ч ЭНЭ
+   классыг дахин ашиглана (`.ffl-file` зөвхөн `width`-ээр нэмнэ) — ижил чипийг хоёр газар тусад нь бичихгүй. */
 .file-chip { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2);
   background: var(--panel-hover); border-radius: var(--r-sm); font-size: var(--fs-md); }
 .file-chip-th { width: var(--file-chip-th); height: var(--file-chip-th); object-fit: cover; border-radius: var(--r-sm); }
 .file-chip-name { flex: 1; }
+
+/* ═══ САНХҮҮГИЙН ХҮСЭЛТИЙН ХАВСРАЛТЫН ЖАГСААЛТ (`renderFinanceFileList`, 2026-12-08) ═══
+   Зураг бол 180×180 тайл (дарвал lightbox-оор томорно), бусад файл бол дээрх
+   `.file-chip` мөр. Өмнө нь 10 inline `style=` байв.
+   ⚠ Товчнууд `ui-raw` БИШ — тиймээс `.modal button:not(.ui-raw)` flatten дүрэм
+     (хүчлэгдсэн padding/font-size/border) хуучнаараа давсаар байна. Inline загвар
+     ч тэр дүрмийг давдаггүй байсан тул харагдах байдал ХӨНДӨГДӨХГҮЙ. Тайлыг
+     flatten-аас чөлөөлөх нь ТУСДАА шийдвэр (тэр үед `ui-raw` нэмнэ).
+   ⚠ `.modal` угтвар ЗААВАЛ — `.modal button` (0,1,1) энгийн классыг (0,1,0) давна. */
+.ffl-empty { color: var(--muted); font-size: var(--fs-xs); }
+.ffl-ico { vertical-align: -2px; margin-right: var(--space-1); }
+.ffl-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.ffl-item { position: relative; width: var(--ffl-th); }
+.modal .ffl-th {
+  display: block; width: var(--ffl-th); height: var(--ffl-th);
+  border-radius: var(--r-md); overflow: hidden;
+  border: 1px solid var(--border); background: var(--panel-hover);
+  padding: 0; cursor: zoom-in;
+}
+.modal .ffl-th img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* Тайлын өнцөг дэх ✕ — `.rf-rm`/`.sa-rm`-тэй ижил хэв маяг, гэхдээ хайрцгийн
+   ГАДНА (top/right сөрөг) тул хэмжээ нь тусдаа. */
+.modal .ffl-rm {
+  position: absolute; top: -6px; right: -6px;
+  width: 22px; height: 22px;
+  border-radius: var(--r-full); border: 2px solid var(--panel);
+  background: var(--danger); color: var(--on-primary);
+  font-size: var(--fs-md); line-height: 1; padding: 0; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+/* Файлын мөр = дээрх `.file-chip` + бүтэн өргөн. ⚠ Хуучин inline загвар нь босоо
+   зай 6px байсан; чипийн нийтлэг `--space-2` (8px)-д НЭГТГЭВ — мөр 4px өндөр
+   болсон, бусад бүх тооцоолсон утга ЯГ ижил (390/1200px-д хэмжиж баталсан). */
+.ffl-file { width: 100%; }
+.ffl-link { color: var(--primary); text-decoration: underline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Файлын мөрийн ✕ — `.pm-bi-rm`-тэй ижил (нүцгэн, улаан бичвэр) */
+.modal .ffl-file-rm {
+  background: none; border: none; color: var(--danger);
+  font-size: var(--fs-lg); line-height: 1; cursor: pointer;
+}
 
 /* ═══ Тохиргоо → Push мэдэгдлийн эрхийн хайрцаг (`notif-perm-block`) ══════
    Товч нь `.btn.btn-primary`-гийн хэмжээг хэрэглэнэ — тусдаа дүрэм бичихгүй. */

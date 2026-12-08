@@ -28055,6 +28055,8 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   eq(G.analyze([f('app.js', P(['+  rows.push(x);'], 'function journalEntries(ctx, month) {'))]).sensitive, false, 'pr-guard: журнал чөлөөтэй');
   ok(G.analyze([f('app.js', P(['+  return rows;'], 'function finBranchPnl(month) {'))]).sensitive, 'pr-guard: салбарын ашиг (COO-гийн хувийг тодорхойлдог) хамгаалалттай');
   ok(G.analyze([f('app.js', P(['+  t.cat = "1900";'], 'function finExpMonth(t) {'))]).sensitive, 'pr-guard: зардлын сар хамгаалалттай');
+  ok(G.analyze([f('app.js', P(["+  { no: '5222003099', iban: 'MN670005005222003099' },"], 'const MEVENT_ACCTS = ['))]).sensitive, 'pr-guard: харилцагчид очих ДАНС өөрчлөх хамгаалалттай');
+  ok(G.analyze([f('app.js', P(['+  return MEVENT_PAY;'], 'function meventPayFor(o) {'))]).sensitive, 'pr-guard: аль дансыг харуулах дүрэм хамгаалалттай');
   ok(G.analyze([]).sensitive, 'pr-guard: файлын жагсаалт хоосон бол (уншиж чадаагүй) мэдрэмтгий');
   const lab = [{ name: G.APPROVE_LABEL }];
   ok(G.approvedBy(lab, [{ event: 'labeled', label: { name: G.APPROVE_LABEL }, actor: { login: 'Chimunllc' } }], 'Chimunllc'), 'pr-guard: эзэн тавьсан шошго = баталсан');

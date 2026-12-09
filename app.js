@@ -36292,6 +36292,90 @@ function stuckOrders(orders, today) {
   });
   return out.sort((a, b) => b.late - a.late || String(a.number).localeCompare(String(b.number)));
 }
+/* ═══ ГАЦСАН ЗАХИАЛГА: «🔍 Шалтгаан» + «📨 Менежерт илгээх» (2026-12-09, ҮАХ захирал) ═══
+   Шалтгааныг БАЙГАА өгөгдлөөс л гаргана (шинэ дата зам БАЙХГҮЙ): хүлээж буй алхам
+   (`stuckOrders`), тэр алхмын эрхтэй хүмүүс (`membersWithCap(PIPELINE.cap)`), хоцорсон
+   хоног, сүүлд бүртгэгдсэн дамжлага (`stage_meta[key].at/by`).
+   «Илгээх» = БАЙГАА ажлын зам (`saveTask` + `notifyTaskAssigned`) → захиалгын менежерт ажил.
+   ⛔ ОНОО/ХАСАЛТАД НӨЛӨӨЛӨХГҮЙ: `createdBy = 'SYSTEM'` — `taskPtsEligible` аль хэдийн
+     SYSTEM-ийн ажлыг хасдаг (мөнгөний кодыг ХӨНДӨӨГҮЙ). Илгээсэн хүний нэр тайлбарт.
+   ⛔ ДАВХАРДАЛГҮЙ: ижил захиалга + алхмын НЭЭЛТТЭЙ ажил байвал товч «Илгээсэн · нэр» болно
+     (гарчгийн эхлэлээр таньна — хоцорсон хоног нь өдөр бүр өөрчлөгддөг тул түлхүүрт ОРОХГҮЙ). */
+const STUCK_TASK_PREFIX = 'Гацсан захиалга #';
+const STUCK_TASK_CLOSED = ['done', 'deleted', 'declined'];
+function stuckLastAction(o) {
+  const sm = (o && o.stage_meta && typeof o.stage_meta === 'object') ? o.stage_meta : {};
+  let best = null;
+  PIPELINE.forEach(p => {
+    const e = sm[p.key];
+    if (!e || typeof e !== 'object' || !e.at || e.skipped) return;
+    if (!best || String(e.at) > String(best.at)) best = { key: p.key, label: stageLabel(p), by: String(e.driver || e.by || ''), at: String(e.at) };
+  });
+  return best;
+}
+function stuckManagerKey(o) {
+  const own = o && o.created_by ? findMember(o.created_by) : null;
+  if (own && (own.status || 'идэвхтэй') === 'идэвхтэй') return personKey(own);
+  const mgr = (typeof TEAM !== 'undefined' ? TEAM : []).find(t => t && (t.status || 'идэвхтэй') === 'идэвхтэй'
+    && /эвент|захиалг/i.test(String(t.role || '')) && (!memberBranchesOf(t).length || memberBranchesOf(t).includes('m-event')));
+  return mgr ? personKey(mgr) : getCEOEmail();
+}
+// Цэвэр функц — тестлэгдэнэ. r = `stuckOrders`-ийн мөр.
+function stuckDiagnosis(o, r) {
+  const row = pipelineRow(o && o.status, orderPipelineCtx(o));
+  const who = row && row.cap ? membersWithCap(row.cap).map(k => memberName(k)).filter(Boolean) : [];
+  return { number: r.number, label: r.label, late: r.late, due: r.due, who, last: stuckLastAction(o), mgr: stuckManagerKey(o) };
+}
+function stuckDiagLines(d) {
+  return [
+    `Хүлээж буй алхам: ${d.label}`,
+    `Хугацаа: ${d.due} · ${d.late} хоног хоцорсон`,
+    `Хариуцах: ${d.who.length ? d.who.slice(0, 4).join(', ') + (d.who.length > 4 ? ` +${d.who.length - 4}` : '') : 'энэ алхмын эрхтэй хүн тохируулаагүй'}`,
+    `Сүүлийн бүртгэл: ${d.last ? `${d.last.label} · ${memberName(d.last.by) || '—'} · ${d.last.at.slice(0, 16).replace('T', ' ')}` : 'дамжлага бүртгэгдээгүй'}`,
+  ];
+}
+function stuckTaskKey(r) { return `${STUCK_TASK_PREFIX}${r.number}: ${r.label} ·`; }
+function stuckTaskTitle(r) { return `${stuckTaskKey(r)} ${r.late} хоног`; }
+function stuckSentTask(tasks, r) {
+  const k = stuckTaskKey(r);
+  return (tasks || []).find(t => t && String(t.title || '').startsWith(k) && !STUCK_TASK_CLOSED.includes(t.status)) || null;
+}
+function stuckWhyHtml(orders, r) {
+  const o = (orders || []).find(x => x && String(x.id) === String(r.id));
+  if (!o) return '';
+  const d = stuckDiagnosis(o, r);
+  const sent = stuckSentTask(state.tasks, r);
+  const open = !!(state.stkWhy && state.stkWhy[r.id]);
+  const act = sent
+    ? `<span class="stk-sent">📨 Илгээсэн · ${escapeHtml(memberName(sent.assignee) || '—')}</span>`
+    : `<button type="button" class="btn ar-btn" data-stk-send="${escapeHtml(String(r.id))}">📨 Менежерт илгээх</button>`;
+  return `<details class="stk-why" data-stk-why="${escapeHtml(String(r.id))}"${open ? ' open' : ''}><summary class="stk-why-sum">🔍 Шалтгаан</summary>
+    <div class="stk-why-body">${stuckDiagLines(d).map(l => `<div>${escapeHtml(l)}</div>`).join('')}
+    <div class="stk-why-to">Менежер: ${escapeHtml(memberName(d.mgr) || '—')}</div>
+    <div class="rv-acts">${act}</div></div></details>`;
+}
+async function stuckSendToManager(orderId) {
+  if (!canSeeDashMgrBlocks()) return;
+  const o = (state.appOrders || []).find(x => x && String(x.id) === String(orderId));
+  const r = o ? stuckOrders([o], todayStr())[0] : null;
+  if (!r) { showToast('Энэ захиалга гацаагүй болсон байна', 'info', 2500); render(); return; }
+  if (stuckSentTask(state.tasks, r)) { showToast('Аль хэдийн илгээсэн', 'info', 2500); render(); return; }
+  const d = stuckDiagnosis(o, r);
+  if (!d.mgr) { showToast('⚠ Менежер олдсонгүй', 'error', 4000); return; }
+  const row = {
+    id: uid(), title: stuckTaskTitle(r),
+    desc: stuckDiagLines(d).join('\n') + `\nИлгээсэн: ${memberName(state.me) || state.me || ''}\n→ Захиалга #${r.number} (Захиалга цэсээс)`,
+    branch: 'm-event', project: '', assignee: d.mgr, due: todayStr(), priority: 'high', status: 'open',
+    requires_photo: false, createdBy: 'SYSTEM', created: Date.now(), comments: [], activity: [], auto_source: 'stuck',
+  };
+  if (!Array.isArray(state.tasks)) state.tasks = [];
+  state.tasks.unshift(row);
+  render();
+  try { await saveTask(row); }
+  catch (e) { showToast('⚠ Хадгалагдсангүй: ' + (e && e.message || e), 'error', 5000); return; }
+  notifyTaskAssigned(row, '⏳ Гацсан захиалга');
+  showToast('📨 ' + (memberName(d.mgr) || 'Менежер') + '-д илгээлээ', 'success', 2500);
+}
 /* ═══ БУЦАЖ ЗАЛГААГҮЙ ДУУДЛАГА — Тойм (2026-10-05, CEO) ═══════════════════
    «📵 Алдсан дуудлага» дэлгэцийн шийдэгдээгүй мөрүүд — ИЖИЛ дүрэм
    (`pbxFollowups` → `pbxOpenCalls`), тусад нь бодохгүй. Мөр дарахад тэр
@@ -36447,7 +36531,7 @@ function stuckBlockHtml(orders) {
   const rows = list.map(r => `<button type="button" class="stk-row ui-raw" data-rv-open="${escapeHtml(String(r.number ?? ''))}">
       <span class="stk-no">#${escapeHtml(String(r.number ?? ''))}</span>
       <span class="stk-main"><span class="stk-cust">${escapeHtml(r.customer || '—')}</span><span class="stk-step">хүлээж буй: ${escapeHtml(r.label)}</span></span>
-      <span class="stk-late">${r.late} хоног</span></button>`);
+      <span class="stk-late">${r.late} хоног</span></button>${stuckWhyHtml(orders, r)}`);
   return `<div class="rv-card stk-card">
     <div class="rv-head">⏳ Гацсан захиалга <span class="rv-sum">${list.length} · дараагийн алхам хугацаанаасаа хоцорсон</span></div>
     <div class="stk-list">${dashListHtml('stk', rows)}</div>
@@ -36515,6 +36599,13 @@ function attachReviewBlock(root) {
   }));
   (root || document).querySelectorAll('[data-ar-called]').forEach(el => el.addEventListener('click', (e) => {
     e.stopPropagation(); el.disabled = true; arMarkCalled(el.dataset.arCalled);
+  }));
+  // Гацсан захиалга: «🔍 Шалтгаан» нээлттэй төлөв render()-ийг давна; «📨 Менежерт илгээх» нэг л удаа
+  (root || document).querySelectorAll('[data-stk-why]').forEach(d => d.addEventListener('toggle', () => {
+    (state.stkWhy = state.stkWhy || {})[d.dataset.stkWhy] = d.open;
+  }));
+  (root || document).querySelectorAll('[data-stk-send]').forEach(el => el.addEventListener('click', (e) => {
+    e.stopPropagation(); el.disabled = true; stuckSendToManager(el.dataset.stkSend);
   }));
 }
 function reviewStats(orders) {

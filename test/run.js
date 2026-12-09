@@ -21499,6 +21499,103 @@ async function swFetchTests() {
   ok(/DASH_MGR_LEVEL = 55/.test(src), 'scan: менежерийн босго = 55 (байгууллагын бүтэцтэй ижил)');
 }
 
+// ═══ ГАЦСАН ЗАХИАЛГА: «🔍 Шалтгаан» + «📨 Менежерт илгээх» (2026-12-09, ҮАХ захирал) ═══
+{
+  const st = vm.runInContext('state', sandbox);
+  const T = vm.runInContext('TEAM', sandbox);
+  const keep = { me: st.me, ceo: st.isCEO, tasks: st.tasks, orders: st.appOrders, why: st.stkWhy, team: T.slice() };
+  const names = ['membersWithCap', 'memberName', 'findMember', 'canSeeOrders', 'canSeeDashMgrBlocks', 'saveTask', 'notifyTaskAssigned', 'showToast', 'render', 'getCEOEmail', 'memberBranchesOf'];
+  const own = {}; names.forEach(k => { own[k] = sandbox[k]; });
+  const people = { m1: { name: 'Менежер Нэг', email: 'm1', role: 'Эвент менежер', level: 60 }, m2: { name: 'Менежер Хоёр', email: 'm2', role: 'Эвент менежер', level: 60 },
+    gone: { name: 'Гарсан', email: 'gone', role: 'Эвент менежер', status: 'гарсан' }, w1: { name: 'Нярав', email: 'w1', role: 'Нярав' }, ceo: { name: 'CEO', email: 'ceo', level: 100 } };
+  const stubs = () => {
+    sandbox.membersWithCap = (cap) => cap === 'orders.dispatch' ? ['w1'] : [];
+    sandbox.memberName = (k) => (people[k] && people[k].name) || '';
+    sandbox.findMember = (k) => people[k] || null;
+    sandbox.canSeeOrders = () => true;
+    sandbox.canSeeDashMgrBlocks = () => true;
+    sandbox.getCEOEmail = () => 'ceo';
+    sandbox.memberBranchesOf = () => [];
+  };
+  const restore = () => {
+    names.forEach(k => { sandbox[k] = own[k]; });
+    T.length = 0; keep.team.forEach(x => T.push(x));
+    st.me = keep.me; st.isCEO = keep.ceo; st.tasks = keep.tasks; st.appOrders = keep.orders; st.stkWhy = keep.why;
+  };
+  // «ready» → хүлээж буй алхам = «Бүртгэж гаргасан» (dispatch), эвент 2026-11-01-нд эхэлсэн → хоцорсон
+  const ord = (id, num, by, sm) => ({ id, number: num, customer: 'Х' + num, status: 'ready', starts_at: '2026-11-01T10:00:00', stops_at: '2026-11-02T10:00:00',
+    created_by: by, stage_meta: sm || {} });
+  const o1 = ord('o1', 501, 'm1', { clean: { at: '2026-10-30T02:00:00Z', by: 'x' }, prepare: { at: '2026-10-31T03:30:00Z', by: 'w1' } });
+  stubs();
+  try {
+    const r = F.stuckOrders([o1], '2026-11-05')[0];
+    ok(!!r && r.key === 'dispatch', 'гацсан/шалтгаан: тест захиалга гацсан (dispatch)');
+    const d = F.stuckDiagnosis(o1, r);
+    eq(d.who, ['Нярав'], 'гацсан/шалтгаан: тэр алхмын эрхтэй хүн');
+    eq(d.last && d.last.key, 'prepare', 'гацсан/шалтгаан: сүүлд бүртгэгдсэн дамжлага (хамгийн сүүлийн цаг)');
+    eq(d.last && d.last.by, 'w1', 'гацсан/шалтгаан: сүүлийн бүртгэлийг хэн хийсэн');
+    eq(d.mgr, 'm1', 'гацсан/шалтгаан: менежер = захиалга үүсгэсэн хүн');
+    const lines = F.stuckDiagLines(d).join('\n');
+    ok(/Хүлээж буй алхам: /.test(lines) && /4 хоног хоцорсон/.test(lines) && /Хариуцах: Нярав/.test(lines) && /Сүүлийн бүртгэл: .*Нярав · 2026-10-31 03:30/.test(lines), 'гацсан/шалтгаан: алхам · хоног · хариуцагч · сүүлийн бүртгэл');
+    ok(/дамжлага бүртгэгдээгүй/.test(F.stuckDiagLines(F.stuckDiagnosis(ord('o2', 502, 'm1'), r)).join('\n')), 'гацсан/шалтгаан: бүртгэлгүй бол ил хэлнэ');
+    ok(/эрхтэй хүн тохируулаагүй/.test(F.stuckDiagLines(Object.assign({}, d, { who: [] })).join('\n')), 'гацсан/шалтгаан: эрхтэй хүнгүй бол ил хэлнэ');
+    // Менежер: үүсгэгч гарсан бол эвент менежер → тэр ч алга бол CEO
+    T.length = 0; T.push(people.gone, people.m2);
+    eq(F.stuckManagerKey(ord('o3', 503, 'gone')), 'm2', 'гацсан/менежер: үүсгэгч гарсан бол эхний эвент менежер');
+    T.length = 0;
+    eq(F.stuckManagerKey(ord('o4', 504, '')), 'ceo', 'гацсан/менежер: менежер огт алга бол CEO');
+    // Давхардал: ижил захиалга + алхмын НЭЭЛТТЭЙ ажил
+    const title = F.stuckTaskTitle(r);
+    ok(title.startsWith('Гацсан захиалга #501: ') && /· 4 хоног$/.test(title), 'гацсан/ажил: гарчиг «Гацсан захиалга #N: алхам · N хоног»');
+    eq(!!F.stuckSentTask([{ title: title.replace('4 хоног', '9 хоног'), status: 'open', assignee: 'm1' }], r), true, 'гацсан/давхардал: хоног өөрчлөгдсөн ч ижил ажил гэж таньна');
+    eq(F.stuckSentTask([{ title, status: 'done' }], r), null, 'гацсан/давхардал: дууссан ажил дахин илгээхийг хаахгүй');
+    eq(F.stuckSentTask([{ title: 'Гацсан захиалга #5011: x · 1 хоног', status: 'open' }], r), null, 'гацсан/давхардал: өөр дугаартай андуурахгүй');
+    // Блок: товч / «Илгээсэн», нээлттэй төлөв хадгалагдана
+    st.tasks = []; st.stkWhy = { o1: true };
+    const h = F.stuckBlockHtml([o1]);
+    ok(/<details class="stk-why" data-stk-why="o1" open>/.test(h) && /🔍 Шалтгаан/.test(h) && /data-stk-send="o1"/.test(h), 'гацсан/блок: «Шалтгаан» нугалаа (нээлттэй төлөв хадгалагдана) + «Менежерт илгээх»');
+    ok(/data-rv-open="501"/.test(h), 'гацсан/блок: мөр дарахад захиалга нээгдэх хэвээр');
+    st.tasks = [{ title, status: 'open', assignee: 'm1' }];
+    const h2 = F.stuckBlockHtml([o1]);
+    ok(!/data-stk-send=/.test(h2) && /📨 Илгээсэн · Менежер Нэг/.test(h2), 'гацсан/блок: илгээсэн бол товч биш «Илгээсэн · нэр»');
+    // ⛔ Оноонд нөлөөлөхгүй: SYSTEM-ийн ажлыг байгаа дүрэм хасна (хяналт: хүн үүсгэсэн бол тоологдоно)
+    const cfg = { from: '2026-01-01' };
+    const tk = { id: 't_x', title, assignee: 'm1', due: '2026-11-05', status: 'open', createdBy: 'SYSTEM', created: Date.parse('2026-11-05T01:00:00Z') };
+    eq(F.taskPtsEligible(tk, cfg), false, '⛔ гацсан/оноо: SYSTEM-ийн ажил оноо/хасалтад орохгүй');
+    eq(F.taskPtsEligible(Object.assign({}, tk, { createdBy: 'm2' }), cfg), true, 'гацсан/оноо: хяналт — хүн үүсгэсэн бол тоологдох байсан');
+  } finally { restore(); }
+
+  // «📨 Менежерт илгээх»-ийг ҮНЭХЭЭР дуудна: хадгалах бие, мэдэгдэл, давхардал
+  (globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {
+    stubs();
+    const saved = [], pushed = [];
+    sandbox.saveTask = async (row) => { saved.push(JSON.parse(JSON.stringify(row))); };
+    sandbox.notifyTaskAssigned = (t, ttl) => { pushed.push([t.assignee, ttl]); };
+    sandbox.showToast = () => {}; sandbox.render = () => {};
+    try {
+      const today = vm.runInContext('todayStr()', sandbox);
+      st.me = 'm2'; st.isCEO = false; st.tasks = [];
+      st.appOrders = [ord('o9', 509, 'm1', { prepare: { at: '2026-10-31T03:30:00Z', by: 'w1' } })];
+      await F.stuckSendToManager('o9');
+      eq(saved.length, 1, 'гацсан/илгээх: ажил хадгалагдана (байгаа saveTask зам)');
+      const s = saved[0] || {};
+      eq([s.assignee, s.createdBy, s.due, s.status, s.auto_source], ['m1', 'SYSTEM', today, 'open', 'stuck'], 'гацсан/илгээх: менежерт, SYSTEM нэрээр (оноогүй), өнөөдрийн хугацаатай');
+      ok(/^Гацсан захиалга #509: /.test(s.title || '') && /Хүлээж буй алхам/.test(s.desc || '') && /Илгээсэн: Менежер Хоёр/.test(s.desc || '') && /Захиалга #509/.test(s.desc || ''), 'гацсан/илгээх: гарчиг + шалтгаан + илгээсэн хүн + захиалгын дугаар');
+      eq(pushed, [['m1', '⏳ Гацсан захиалга']], 'гацсан/илгээх: менежерт push мэдэгдэл');
+      await F.stuckSendToManager('o9');
+      eq(saved.length, 1, '⛔ гацсан/илгээх: давхар дарахад ХОЁР ДАХЬ ажил үүсэхгүй');
+      sandbox.canSeeDashMgrBlocks = () => false;
+      st.tasks = [];
+      await F.stuckSendToManager('o9');
+      eq(saved.length, 1, '⛔ гацсан/илгээх: менежерээс доош эрхтэй хүн илгээж чадахгүй');
+    } finally { restore(); }
+  });
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  ok(/data-stk-send\]'\)\.forEach\(el => el\.addEventListener\('click', \(e\) => \{\s*e\.stopPropagation\(\); el\.disabled = true; stuckSendToManager\(/.test(src), 'scan: «Менежерт илгээх» товч холбогдсон (нэг удаа дарагдана)');
+  const f = src.slice(src.indexOf('async function stuckSendToManager'), src.indexOf('async function stuckSendToManager') + 2000);
+  ok(!/taskPts|stagePay/.test(f), 'scan: илгээх код оноо/бонусын кодод хүрэхгүй');
+}
+
 // ═══ ТОЙМЫН ЖАГСААЛТ: эхний N мөр, үлдсэн нь «бусад» (2026-10-09) ═══════
 // `max-height + overflow-y:auto` нь утсанд хуудас доторх хоёр дахь гүйлгэлт —
 // нэг муу өдөр гурван блок эхний дэлгэцийг бүхлээр эзэлж календарь хүрэхгүй болдог байв.

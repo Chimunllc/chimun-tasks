@@ -16352,6 +16352,9 @@ function renderAttReqPanel() {
 /* «Хэдэн хүн хэрэгтэй вэ» карт — Ирц дэлгэцийн дээд талд.
    ⛔ Өдрийн тоог ГОЛ тоо болгож БҮҮ харуул — нэг өдрийн нарийвчлал r=0.44 (худал
      нарийвчлал). 7 хоногийн дүн r=0.77 тул тэр нь гол тоо; өдрийн мөр нь чиглэл. */
+/* «Ирэх 7 хоногийн ачаалал» картыг ирцийн дэлгэцэд харуулах эсэх (2026-12-09: нуусан).
+   Карт ба `dayLoadForecast` устгагдаагүй — зөвхөн ирцийн дэлгэц рүү гаргахаа больсон. */
+const ATT_SHOW_DAY_LOAD = false;
 function dayLoadCardHtml() {
   const rows = dayLoadForecast(state.appOrders || [], todayStr(), 7);
   const tTouch = rows.reduce((t, r) => t + r.touches, 0);
@@ -16440,7 +16443,7 @@ function renderAttendance() {
     </div>`;
   const body = monthMode ? renderAttendanceMonth(day.slice(0, 7)) : renderAttendanceRows();
   return `<div class="att-wrap">
-    ${loadCard}${scanCard}${renderAttReqPanel()}${renderAttLeavePanel()}${dateBar}
+    ${ATT_SHOW_DAY_LOAD ? loadCard : ''}${scanCard}${renderAttReqPanel()}${renderAttLeavePanel()}${dateBar}
     <div id="att-list">${body}</div>
   </div>`;
 }

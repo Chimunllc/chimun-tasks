@@ -36292,17 +36292,18 @@ function stuckOrders(orders, today) {
   });
   return out.sort((a, b) => b.late - a.late || String(a.number).localeCompare(String(b.number)));
 }
-/* ═══ ГАЦСАН ЗАХИАЛГА: «🔍 Шалтгаан» + «📨 Менежерт илгээх» (2026-12-09, ҮАХ захирал) ═══
-   Шалтгааныг БАЙГАА өгөгдлөөс л гаргана (шинэ дата зам БАЙХГҮЙ): хүлээж буй алхам
-   (`stuckOrders`), тэр алхмын эрхтэй хүмүүс (`membersWithCap(PIPELINE.cap)`), хоцорсон
-   хоног, сүүлд бүртгэгдсэн дамжлага (`stage_meta[key].at/by`).
-   «Илгээх» = БАЙГАА ажлын зам (`saveTask` + `notifyTaskAssigned`) → захиалгын менежерт ажил.
-   ⛔ ОНОО/ХАСАЛТАД НӨЛӨӨЛӨХГҮЙ: `createdBy = 'SYSTEM'` — `taskPtsEligible` аль хэдийн
-     SYSTEM-ийн ажлыг хасдаг (мөнгөний кодыг ХӨНДӨӨГҮЙ). Илгээсэн хүний нэр тайлбарт.
-   ⛔ ДАВХАРДАЛГҮЙ: ижил захиалга + алхмын НЭЭЛТТЭЙ ажил байвал товч «Илгээсэн · нэр» болно
-     (гарчгийн эхлэлээр таньна — хоцорсон хоног нь өдөр бүр өөрчлөгддөг тул түлхүүрт ОРОХГҮЙ). */
-const STUCK_TASK_PREFIX = 'Гацсан захиалга #';
-const STUCK_TASK_CLOSED = ['done', 'deleted', 'declined'];
+/* ═══ ГАЦСАН ЗАХИАЛГА: «🔍 Шалтгаан» + «✍ Шалтгаан бичих» (2026-12-09, ҮАХ захирал) ═══
+   «Шалтгааныг бичээд цааш нь хийдэг болгох, менежерт илгээх шаардлагагүй, дуусаагүй
+   захиалга нь тэндээ үлддэг» — ҮАХ захирал. Тиймээс ажил/мэдэгдэл ҮҮСГЭХГҮЙ.
+   • Шалтгааныг БАЙГАА өгөгдлөөс л гаргана (шинэ дата зам БАЙХГҮЙ): хүлээж буй алхам
+     (`stuckOrders`), тэр алхмын эрхтэй хүмүүс (`membersWithCap(PIPELINE.cap)`), хоцорсон
+     хоног, сүүлд бүртгэгдсэн дамжлага (`stage_meta[key].at/by`).
+   • Бичсэн шалтгаан = `stage_meta.stuck` [{at, by, step, text}] — ЗӨВХӨН НЭМНЭ (append-only),
+     `stage_meta.ar`-тай ижил газар. ⛔ Серверийн ХАМГИЙН СҮҮЛИЙН stage_meta дээр нэмнэ
+     (`appendClaimInvoiceRef`-ийн загвар) — санах ойн хуучин хувилбараар бусдын дамжлагын
+     бүртгэлийг ДАРАХГҮЙ. `stage_meta` нь мөнгөн талбар биш тул хаасан сарын түгжээ хаахгүй.
+   • Шалтгаан бичсэн ч захиалга жагсаалтад ҮЛДЭНЭ — алхам үнэхээр хийгдэхэд л гарна. */
+const STUCK_REASON_MAX = 300;
 function stuckLastAction(o) {
   const sm = (o && o.stage_meta && typeof o.stage_meta === 'object') ? o.stage_meta : {};
   let best = null;
@@ -36313,18 +36314,18 @@ function stuckLastAction(o) {
   });
   return best;
 }
-function stuckManagerKey(o) {
-  const own = o && o.created_by ? findMember(o.created_by) : null;
-  if (own && (own.status || 'идэвхтэй') === 'идэвхтэй') return personKey(own);
-  const mgr = (typeof TEAM !== 'undefined' ? TEAM : []).find(t => t && (t.status || 'идэвхтэй') === 'идэвхтэй'
-    && /эвент|захиалг/i.test(String(t.role || '')) && (!memberBranchesOf(t).length || memberBranchesOf(t).includes('m-event')));
-  return mgr ? personKey(mgr) : getCEOEmail();
+// Бичсэн шалтгаанууд — ШИНЭ нь эхэнд. Цэвэр функц.
+function stuckReasons(o) {
+  const a = o && o.stage_meta && Array.isArray(o.stage_meta.stuck) ? o.stage_meta.stuck : [];
+  return a.filter(x => x && typeof x === 'object' && String(x.text || '').trim())
+    .map(x => ({ at: String(x.at || ''), by: String(x.by || ''), step: String(x.step || ''), text: String(x.text).trim() }))
+    .sort((a, b) => b.at.localeCompare(a.at));
 }
 // Цэвэр функц — тестлэгдэнэ. r = `stuckOrders`-ийн мөр.
 function stuckDiagnosis(o, r) {
   const row = pipelineRow(o && o.status, orderPipelineCtx(o));
   const who = row && row.cap ? membersWithCap(row.cap).map(k => memberName(k)).filter(Boolean) : [];
-  return { number: r.number, label: r.label, late: r.late, due: r.due, who, last: stuckLastAction(o), mgr: stuckManagerKey(o) };
+  return { number: r.number, label: r.label, late: r.late, due: r.due, who, last: stuckLastAction(o) };
 }
 function stuckDiagLines(d) {
   return [
@@ -36334,47 +36335,44 @@ function stuckDiagLines(d) {
     `Сүүлийн бүртгэл: ${d.last ? `${d.last.label} · ${memberName(d.last.by) || '—'} · ${d.last.at.slice(0, 16).replace('T', ' ')}` : 'дамжлага бүртгэгдээгүй'}`,
   ];
 }
-function stuckTaskKey(r) { return `${STUCK_TASK_PREFIX}${r.number}: ${r.label} ·`; }
-function stuckTaskTitle(r) { return `${stuckTaskKey(r)} ${r.late} хоног`; }
-function stuckSentTask(tasks, r) {
-  const k = stuckTaskKey(r);
-  return (tasks || []).find(t => t && String(t.title || '').startsWith(k) && !STUCK_TASK_CLOSED.includes(t.status)) || null;
+// «✍ текст · нэр · MM-DD HH:MM» — цагийг УБ-аар (UTC+8)
+function stuckReasonLine(x) {
+  const ms = Date.parse(x.at);
+  const when = isFinite(ms) ? ubDay(ms).slice(5) + ' ' + ubHM(ms) : '';
+  return `✍ ${x.text} · ${memberName(x.by) || '—'}${when ? ' · ' + when : ''}`;
 }
 function stuckWhyHtml(orders, r) {
   const o = (orders || []).find(x => x && String(x.id) === String(r.id));
   if (!o) return '';
   const d = stuckDiagnosis(o, r);
-  const sent = stuckSentTask(state.tasks, r);
+  const rs = stuckReasons(o);
   const open = !!(state.stkWhy && state.stkWhy[r.id]);
-  const act = sent
-    ? `<span class="stk-sent">📨 Илгээсэн · ${escapeHtml(memberName(sent.assignee) || '—')}</span>`
-    : `<button type="button" class="btn ar-btn" data-stk-send="${escapeHtml(String(r.id))}">📨 Менежерт илгээх</button>`;
-  return `<details class="stk-why" data-stk-why="${escapeHtml(String(r.id))}"${open ? ' open' : ''}><summary class="stk-why-sum">🔍 Шалтгаан</summary>
-    <div class="stk-why-body">${stuckDiagLines(d).map(l => `<div>${escapeHtml(l)}</div>`).join('')}
-    <div class="stk-why-to">Менежер: ${escapeHtml(memberName(d.mgr) || '—')}</div>
-    <div class="rv-acts">${act}</div></div></details>`;
+  const latest = rs.length ? `<div class="stk-reason">${escapeHtml(stuckReasonLine(rs[0]))}</div>` : '';
+  const older = rs.length > 1 ? `<div class="stk-why-old">${rs.slice(1).map(x => `<div>${escapeHtml(stuckReasonLine(x))}</div>`).join('')}</div>` : '';
+  return `${latest}<details class="stk-why" data-stk-why="${escapeHtml(String(r.id))}"${open ? ' open' : ''}><summary class="stk-why-sum">🔍 Шалтгаан</summary>
+    <div class="stk-why-body">${stuckDiagLines(d).map(l => `<div>${escapeHtml(l)}</div>`).join('')}${older}
+    <div class="rv-acts"><button type="button" class="btn ar-btn" data-stk-reason="${escapeHtml(String(r.id))}">✍ Шалтгаан бичих</button></div></div></details>`;
 }
-async function stuckSendToManager(orderId) {
+async function stuckWriteReason(orderId) {
   if (!canSeeDashMgrBlocks()) return;
   const o = (state.appOrders || []).find(x => x && String(x.id) === String(orderId));
   const r = o ? stuckOrders([o], todayStr())[0] : null;
   if (!r) { showToast('Энэ захиалга гацаагүй болсон байна', 'info', 2500); render(); return; }
-  if (stuckSentTask(state.tasks, r)) { showToast('Аль хэдийн илгээсэн', 'info', 2500); render(); return; }
-  const d = stuckDiagnosis(o, r);
-  if (!d.mgr) { showToast('⚠ Менежер олдсонгүй', 'error', 4000); return; }
-  const row = {
-    id: uid(), title: stuckTaskTitle(r),
-    desc: stuckDiagLines(d).join('\n') + `\nИлгээсэн: ${memberName(state.me) || state.me || ''}\n→ Захиалга #${r.number} (Захиалга цэсээс)`,
-    branch: 'm-event', project: '', assignee: d.mgr, due: todayStr(), priority: 'high', status: 'open',
-    requires_photo: false, createdBy: 'SYSTEM', created: Date.now(), comments: [], activity: [], auto_source: 'stuck',
-  };
-  if (!Array.isArray(state.tasks)) state.tasks = [];
-  state.tasks.unshift(row);
-  render();
-  try { await saveTask(row); }
+  const txt = await showPrompt(`#${r.number} · ${r.label} — яагаад гацсан бэ?`, { title: '✍ Шалтгаан бичих', placeholder: 'Жиш. үйлчлүүлэгч бараагаа буцааж өгөөгүй', okText: 'Хадгалах' });
+  const text = String(txt || '').replace(/\s+/g, ' ').trim().slice(0, STUCK_REASON_MAX);
+  if (!text) return;
+  let baseSm = o.stage_meta;
+  try {
+    const gr = await fetchWithTimeout(`${DB_URL}/rest/v1/app_orders?id=eq.${encodeURIComponent(o.id)}&select=stage_meta`,
+      { headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() } }, 8000);
+    if (gr.ok) { const rr = await gr.json(); if (rr && rr[0] && rr[0].stage_meta != null) baseSm = rr[0].stage_meta; }
+  } catch (_) { /* сүлжээ унавал санах ойн утгаар */ }
+  const sm = (baseSm && typeof baseSm === 'object' && !Array.isArray(baseSm)) ? { ...baseSm } : {};
+  sm.stuck = [...(Array.isArray(sm.stuck) ? sm.stuck : []), { at: new Date().toISOString(), by: state.me || '', step: r.key, text }];
+  try { await patchOrderFields(o, { stage_meta: sm }); }
   catch (e) { showToast('⚠ Хадгалагдсангүй: ' + (e && e.message || e), 'error', 5000); return; }
-  notifyTaskAssigned(row, '⏳ Гацсан захиалга');
-  showToast('📨 ' + (memberName(d.mgr) || 'Менежер') + '-д илгээлээ', 'success', 2500);
+  showToast('✍ Шалтгаан хадгалагдлаа', 'success', 2000);
+  render();
 }
 /* ═══ БУЦАЖ ЗАЛГААГҮЙ ДУУДЛАГА — Тойм (2026-10-05, CEO) ═══════════════════
    «📵 Алдсан дуудлага» дэлгэцийн шийдэгдээгүй мөрүүд — ИЖИЛ дүрэм
@@ -36600,12 +36598,12 @@ function attachReviewBlock(root) {
   (root || document).querySelectorAll('[data-ar-called]').forEach(el => el.addEventListener('click', (e) => {
     e.stopPropagation(); el.disabled = true; arMarkCalled(el.dataset.arCalled);
   }));
-  // Гацсан захиалга: «🔍 Шалтгаан» нээлттэй төлөв render()-ийг давна; «📨 Менежерт илгээх» нэг л удаа
+  // Гацсан захиалга: «🔍 Шалтгаан» нээлттэй төлөв render()-ийг давна; «✍ Шалтгаан бичих»
   (root || document).querySelectorAll('[data-stk-why]').forEach(d => d.addEventListener('toggle', () => {
     (state.stkWhy = state.stkWhy || {})[d.dataset.stkWhy] = d.open;
   }));
-  (root || document).querySelectorAll('[data-stk-send]').forEach(el => el.addEventListener('click', (e) => {
-    e.stopPropagation(); el.disabled = true; stuckSendToManager(el.dataset.stkSend);
+  (root || document).querySelectorAll('[data-stk-reason]').forEach(el => el.addEventListener('click', (e) => {
+    e.stopPropagation(); stuckWriteReason(el.dataset.stkReason);
   }));
 }
 function reviewStats(orders) {

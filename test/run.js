@@ -21499,33 +21499,29 @@ async function swFetchTests() {
   ok(/DASH_MGR_LEVEL = 55/.test(src), 'scan: менежерийн босго = 55 (байгууллагын бүтэцтэй ижил)');
 }
 
-// ═══ ГАЦСАН ЗАХИАЛГА: «🔍 Шалтгаан» + «📨 Менежерт илгээх» (2026-12-09, ҮАХ захирал) ═══
+// ═══ ГАЦСАН ЗАХИАЛГА: «🔍 Шалтгаан» + «✍ Шалтгаан бичих» (2026-12-09, ҮАХ захирал) ═══
 {
   const st = vm.runInContext('state', sandbox);
-  const T = vm.runInContext('TEAM', sandbox);
-  const keep = { me: st.me, ceo: st.isCEO, tasks: st.tasks, orders: st.appOrders, why: st.stkWhy, team: T.slice() };
-  const names = ['membersWithCap', 'memberName', 'findMember', 'canSeeOrders', 'canSeeDashMgrBlocks', 'saveTask', 'notifyTaskAssigned', 'showToast', 'render', 'getCEOEmail', 'memberBranchesOf'];
+  const keep = { me: st.me, ceo: st.isCEO, orders: st.appOrders, why: st.stkWhy };
+  const names = ['membersWithCap', 'memberName', 'canSeeOrders', 'canSeeDashMgrBlocks', 'showToast', 'render', 'showPrompt', 'fetchWithTimeout', 'saveTask', 'notifyTaskAssigned'];
   const own = {}; names.forEach(k => { own[k] = sandbox[k]; });
-  const people = { m1: { name: 'Менежер Нэг', email: 'm1', role: 'Эвент менежер', level: 60 }, m2: { name: 'Менежер Хоёр', email: 'm2', role: 'Эвент менежер', level: 60 },
-    gone: { name: 'Гарсан', email: 'gone', role: 'Эвент менежер', status: 'гарсан' }, w1: { name: 'Нярав', email: 'w1', role: 'Нярав' }, ceo: { name: 'CEO', email: 'ceo', level: 100 } };
+  const nm = { m1: 'Менежер Нэг', w1: 'Нярав', x: 'Цэвэрлэгч' };
   const stubs = () => {
     sandbox.membersWithCap = (cap) => cap === 'orders.dispatch' ? ['w1'] : [];
-    sandbox.memberName = (k) => (people[k] && people[k].name) || '';
-    sandbox.findMember = (k) => people[k] || null;
+    sandbox.memberName = (k) => nm[k] || '';
     sandbox.canSeeOrders = () => true;
     sandbox.canSeeDashMgrBlocks = () => true;
-    sandbox.getCEOEmail = () => 'ceo';
-    sandbox.memberBranchesOf = () => [];
   };
   const restore = () => {
     names.forEach(k => { sandbox[k] = own[k]; });
-    T.length = 0; keep.team.forEach(x => T.push(x));
-    st.me = keep.me; st.isCEO = keep.ceo; st.tasks = keep.tasks; st.appOrders = keep.orders; st.stkWhy = keep.why;
+    st.me = keep.me; st.isCEO = keep.ceo; st.appOrders = keep.orders; st.stkWhy = keep.why;
   };
   // «ready» → хүлээж буй алхам = «Бүртгэж гаргасан» (dispatch), эвент 2026-11-01-нд эхэлсэн → хоцорсон
-  const ord = (id, num, by, sm) => ({ id, number: num, customer: 'Х' + num, status: 'ready', starts_at: '2026-11-01T10:00:00', stops_at: '2026-11-02T10:00:00',
-    created_by: by, stage_meta: sm || {} });
-  const o1 = ord('o1', 501, 'm1', { clean: { at: '2026-10-30T02:00:00Z', by: 'x' }, prepare: { at: '2026-10-31T03:30:00Z', by: 'w1' } });
+  const ord = (id, num, sm) => ({ id, number: num, customer: 'Х' + num, status: 'ready', starts_at: '2026-11-01T10:00:00', stops_at: '2026-11-02T10:00:00',
+    created_by: 'm1', stage_meta: sm || {} });
+  const o1 = ord('o1', 501, { clean: { at: '2026-10-30T02:00:00Z', by: 'x' }, prepare: { at: '2026-10-31T03:30:00Z', by: 'w1' },
+    stuck: [{ at: '2026-11-03T01:00:00Z', by: 'm1', step: 'dispatch', text: 'Үйлчлүүлэгч утсаа авахгүй' },
+            { at: '2026-11-04T02:05:00Z', by: 'w1', step: 'dispatch', text: 'Машин эвдэрсэн' }, { at: 'x', by: 'm1', text: '   ' }] });
   stubs();
   try {
     const r = F.stuckOrders([o1], '2026-11-05')[0];
@@ -21534,66 +21530,81 @@ async function swFetchTests() {
     eq(d.who, ['Нярав'], 'гацсан/шалтгаан: тэр алхмын эрхтэй хүн');
     eq(d.last && d.last.key, 'prepare', 'гацсан/шалтгаан: сүүлд бүртгэгдсэн дамжлага (хамгийн сүүлийн цаг)');
     eq(d.last && d.last.by, 'w1', 'гацсан/шалтгаан: сүүлийн бүртгэлийг хэн хийсэн');
-    eq(d.mgr, 'm1', 'гацсан/шалтгаан: менежер = захиалга үүсгэсэн хүн');
     const lines = F.stuckDiagLines(d).join('\n');
     ok(/Хүлээж буй алхам: /.test(lines) && /4 хоног хоцорсон/.test(lines) && /Хариуцах: Нярав/.test(lines) && /Сүүлийн бүртгэл: .*Нярав · 2026-10-31 03:30/.test(lines), 'гацсан/шалтгаан: алхам · хоног · хариуцагч · сүүлийн бүртгэл');
-    ok(/дамжлага бүртгэгдээгүй/.test(F.stuckDiagLines(F.stuckDiagnosis(ord('o2', 502, 'm1'), r)).join('\n')), 'гацсан/шалтгаан: бүртгэлгүй бол ил хэлнэ');
+    ok(/дамжлага бүртгэгдээгүй/.test(F.stuckDiagLines(F.stuckDiagnosis(ord('o2', 502), r)).join('\n')), 'гацсан/шалтгаан: бүртгэлгүй бол ил хэлнэ');
     ok(/эрхтэй хүн тохируулаагүй/.test(F.stuckDiagLines(Object.assign({}, d, { who: [] })).join('\n')), 'гацсан/шалтгаан: эрхтэй хүнгүй бол ил хэлнэ');
-    // Менежер: үүсгэгч гарсан бол эвент менежер → тэр ч алга бол CEO
-    T.length = 0; T.push(people.gone, people.m2);
-    eq(F.stuckManagerKey(ord('o3', 503, 'gone')), 'm2', 'гацсан/менежер: үүсгэгч гарсан бол эхний эвент менежер');
-    T.length = 0;
-    eq(F.stuckManagerKey(ord('o4', 504, '')), 'ceo', 'гацсан/менежер: менежер огт алга бол CEO');
-    // Давхардал: ижил захиалга + алхмын НЭЭЛТТЭЙ ажил
-    const title = F.stuckTaskTitle(r);
-    ok(title.startsWith('Гацсан захиалга #501: ') && /· 4 хоног$/.test(title), 'гацсан/ажил: гарчиг «Гацсан захиалга #N: алхам · N хоног»');
-    eq(!!F.stuckSentTask([{ title: title.replace('4 хоног', '9 хоног'), status: 'open', assignee: 'm1' }], r), true, 'гацсан/давхардал: хоног өөрчлөгдсөн ч ижил ажил гэж таньна');
-    eq(F.stuckSentTask([{ title, status: 'done' }], r), null, 'гацсан/давхардал: дууссан ажил дахин илгээхийг хаахгүй');
-    eq(F.stuckSentTask([{ title: 'Гацсан захиалга #5011: x · 1 хоног', status: 'open' }], r), null, 'гацсан/давхардал: өөр дугаартай андуурахгүй');
-    // Блок: товч / «Илгээсэн», нээлттэй төлөв хадгалагдана
-    st.tasks = []; st.stkWhy = { o1: true };
+    // Бичсэн шалтгаан: шинэ нь эхэнд, хоосон нь хасагдана
+    const rs = F.stuckReasons(o1);
+    eq(rs.map(x => x.text), ['Машин эвдэрсэн', 'Үйлчлүүлэгч утсаа авахгүй'], 'гацсан/бичсэн: шинэ нь эхэнд, хоосон текст хасагдана');
+    eq(F.stuckReasonLine(rs[0]), '✍ Машин эвдэрсэн · Нярав · 11-04 10:05', 'гацсан/бичсэн: «✍ текст · нэр · MM-DD HH:MM» (УБ цаг)');
+    eq(F.stuckReasons(ord('o3', 503)).length, 0, 'гацсан/бичсэн: шалтгаангүй бол хоосон');
+    eq(F.stuckReasons({ stage_meta: { stuck: 'эвдэрсэн' } }).length, 0, 'гацсан/бичсэн: буруу хэлбэр → унахгүй');
+    // Блок: сүүлийн шалтгаан мөрөнд, хуучин нь нугалаа дотор, захиалга ЖАГСААЛТАД ҮЛДЭНЭ
+    st.stkWhy = { o1: true };
     const h = F.stuckBlockHtml([o1]);
-    ok(/<details class="stk-why" data-stk-why="o1" open>/.test(h) && /🔍 Шалтгаан/.test(h) && /data-stk-send="o1"/.test(h), 'гацсан/блок: «Шалтгаан» нугалаа (нээлттэй төлөв хадгалагдана) + «Менежерт илгээх»');
-    ok(/data-rv-open="501"/.test(h), 'гацсан/блок: мөр дарахад захиалга нээгдэх хэвээр');
-    st.tasks = [{ title, status: 'open', assignee: 'm1' }];
-    const h2 = F.stuckBlockHtml([o1]);
-    ok(!/data-stk-send=/.test(h2) && /📨 Илгээсэн · Менежер Нэг/.test(h2), 'гацсан/блок: илгээсэн бол товч биш «Илгээсэн · нэр»');
-    // ⛔ Оноонд нөлөөлөхгүй: SYSTEM-ийн ажлыг байгаа дүрэм хасна (хяналт: хүн үүсгэсэн бол тоологдоно)
-    const cfg = { from: '2026-01-01' };
-    const tk = { id: 't_x', title, assignee: 'm1', due: '2026-11-05', status: 'open', createdBy: 'SYSTEM', created: Date.parse('2026-11-05T01:00:00Z') };
-    eq(F.taskPtsEligible(tk, cfg), false, '⛔ гацсан/оноо: SYSTEM-ийн ажил оноо/хасалтад орохгүй');
-    eq(F.taskPtsEligible(Object.assign({}, tk, { createdBy: 'm2' }), cfg), true, 'гацсан/оноо: хяналт — хүн үүсгэсэн бол тоологдох байсан');
+    ok(/data-rv-open="501"/.test(h), '⛔ гацсан/блок: шалтгаан бичсэн ч захиалга жагсаалтад ҮЛДЭНЭ');
+    const iLatest = h.indexOf('class="stk-reason"'), iDet = h.indexOf('<details class="stk-why"');
+    ok(iLatest > 0 && iLatest < iDet && /✍ Машин эвдэрсэн · Нярав/.test(h.slice(iLatest, iDet)), 'гацсан/блок: сүүлийн шалтгаан мөрөнд ил');
+    ok(/stk-why-old/.test(h) && h.indexOf('Үйлчлүүлэгч утсаа авахгүй') > iDet, 'гацсан/блок: хуучин шалтгаан «Шалтгаан» дотор');
+    ok(/<details class="stk-why" data-stk-why="o1" open>/.test(h) && /data-stk-reason="o1"/.test(h) && /✍ Шалтгаан бичих/.test(h), 'гацсан/блок: нугалаа (нээлттэй төлөв хадгалагдана) + «Шалтгаан бичих»');
+    ok(!/data-stk-send|Менежерт илгээх/.test(h), 'гацсан/блок: «Менежерт илгээх» БАЙХГҮЙ (ҮАХ захирал: шаардлагагүй)');
+    ok(!/class="stk-reason"/.test(F.stuckBlockHtml([ord('o4', 504)])), 'гацсан/блок: шалтгаангүй бол мөр нэмэгдэхгүй');
   } finally { restore(); }
 
-  // «📨 Менежерт илгээх»-ийг ҮНЭХЭЭР дуудна: хадгалах бие, мэдэгдэл, давхардал
+  // «✍ Шалтгаан бичих»-ийг ҮНЭХЭЭР дуудна: серверийн хамгийн сүүлийн stage_meta дээр НЭМНЭ, бусдыг дарахгүй
   (globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {
     stubs();
-    const saved = [], pushed = [];
-    sandbox.saveTask = async (row) => { saved.push(JSON.parse(JSON.stringify(row))); };
-    sandbox.notifyTaskAssigned = (t, ttl) => { pushed.push([t.assignee, ttl]); };
+    const calls = [], tasks = [];
+    let server = { prepare: { at: '2026-10-31T03:30:00Z', by: 'w1' }, dispatch_claim_by_other: { by: 'w2' }, stuck: [{ at: '2026-11-03T01:00:00Z', by: 'm1', step: 'dispatch', text: 'Хуучин' }] };
+    sandbox.fetchWithTimeout = async (url, opt) => {
+      calls.push({ url: String(url), method: (opt && opt.method) || 'GET', body: opt && opt.body ? JSON.parse(opt.body) : null });
+      if ((opt && opt.method) === 'PATCH') return { ok: true, status: 204, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => [{ stage_meta: server }] };
+    };
+    sandbox.saveTask = async (t) => { tasks.push(t); };
+    sandbox.notifyTaskAssigned = (t) => { tasks.push(t); };
     sandbox.showToast = () => {}; sandbox.render = () => {};
+    let answer = '  Нярав   өвчтэй  ';
+    sandbox.showPrompt = async () => answer;
     try {
-      const today = vm.runInContext('todayStr()', sandbox);
-      st.me = 'm2'; st.isCEO = false; st.tasks = [];
-      st.appOrders = [ord('o9', 509, 'm1', { prepare: { at: '2026-10-31T03:30:00Z', by: 'w1' } })];
-      await F.stuckSendToManager('o9');
-      eq(saved.length, 1, 'гацсан/илгээх: ажил хадгалагдана (байгаа saveTask зам)');
-      const s = saved[0] || {};
-      eq([s.assignee, s.createdBy, s.due, s.status, s.auto_source], ['m1', 'SYSTEM', today, 'open', 'stuck'], 'гацсан/илгээх: менежерт, SYSTEM нэрээр (оноогүй), өнөөдрийн хугацаатай');
-      ok(/^Гацсан захиалга #509: /.test(s.title || '') && /Хүлээж буй алхам/.test(s.desc || '') && /Илгээсэн: Менежер Хоёр/.test(s.desc || '') && /Захиалга #509/.test(s.desc || ''), 'гацсан/илгээх: гарчиг + шалтгаан + илгээсэн хүн + захиалгын дугаар');
-      eq(pushed, [['m1', '⏳ Гацсан захиалга']], 'гацсан/илгээх: менежерт push мэдэгдэл');
-      await F.stuckSendToManager('o9');
-      eq(saved.length, 1, '⛔ гацсан/илгээх: давхар дарахад ХОЁР ДАХЬ ажил үүсэхгүй');
+      st.me = 'm1'; st.isCEO = false;
+      // Санах ойд ХУУЧИН stage_meta (серверт өөр хүний бүртгэл нэмэгдсэн)
+      const o = ord('o9', 509, { prepare: { at: '2026-10-31T03:30:00Z', by: 'w1' } });
+      st.appOrders = [o];
+      await F.stuckWriteReason('o9');
+      const p = calls.find(c => c.method === 'PATCH');
+      ok(!!p && /app_orders\?id=eq\.o9/.test(p.url), 'гацсан/бичих: захиалгыг байгаа PATCH замаар хадгална');
+      const sm = (p && p.body && p.body.stage_meta) || {};
+      ok(sm.dispatch_claim_by_other && sm.dispatch_claim_by_other.by === 'w2', '⛔ гацсан/бичих: серверт нэмэгдсэн бусдын бүртгэлийг ДАРАХГҮЙ (сүүлийн stage_meta дээр нэмнэ)');
+      eq((sm.stuck || []).map(x => x.text), ['Хуучин', 'Нярав өвчтэй'], 'гацсан/бичих: зөвхөн НЭМНЭ (хуучин шалтгаан үлдэнэ), зай цэвэрлэгдэнэ');
+      const last = (sm.stuck || [])[1] || {};
+      eq([last.by, last.step], ['m1', 'dispatch'], 'гацсан/бичих: хэн, аль алхам');
+      ok(/^\d{4}-\d{2}-\d{2}T/.test(String(last.at || '')), 'гацсан/бичих: цаг ISO');
+      ok(!Object.prototype.hasOwnProperty.call(p.body, 'status') && !Object.prototype.hasOwnProperty.call(p.body, 'note'), '⛔ гацсан/бичих: төлөв, тэмдэглэлд хүрэхгүй (захиалга жагсаалтад үлдэнэ)');
+      eq(tasks.length, 0, '⛔ гацсан/бичих: ажил/мэдэгдэл ҮҮСГЭХГҮЙ');
+      eq(F.stuckOrders([o], '2026-11-05').length, 1, '⛔ гацсан/бичих: хадгалсны дараа ч гацсан жагсаалтад үлдэнэ');
+      // Хоосон / болих → бичихгүй
+      const n0 = calls.length;
+      answer = '   '; await F.stuckWriteReason('o9');
+      answer = null; await F.stuckWriteReason('o9');
+      eq(calls.length, n0, 'гацсан/бичих: хоосон эсвэл болих бол юу ч бичихгүй');
+      // Урт текст таслагдана
+      answer = 'а'.repeat(500); server = {}; await F.stuckWriteReason('o9');
+      const p2 = calls.filter(c => c.method === 'PATCH').pop();
+      eq(((p2.body.stage_meta.stuck || [])[0] || {}).text.length, 300, 'гацсан/бичих: 300 тэмдэгтээр таслагдана');
+      // Менежерээс доош эрх → бичихгүй
       sandbox.canSeeDashMgrBlocks = () => false;
-      st.tasks = [];
-      await F.stuckSendToManager('o9');
-      eq(saved.length, 1, '⛔ гацсан/илгээх: менежерээс доош эрхтэй хүн илгээж чадахгүй');
+      const n1 = calls.length; answer = 'x'; await F.stuckWriteReason('o9');
+      eq(calls.length, n1, '⛔ гацсан/бичих: менежерээс доош эрхтэй хүн бичиж чадахгүй');
     } finally { restore(); }
   });
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
-  ok(/data-stk-send\]'\)\.forEach\(el => el\.addEventListener\('click', \(e\) => \{\s*e\.stopPropagation\(\); el\.disabled = true; stuckSendToManager\(/.test(src), 'scan: «Менежерт илгээх» товч холбогдсон (нэг удаа дарагдана)');
-  const f = src.slice(src.indexOf('async function stuckSendToManager'), src.indexOf('async function stuckSendToManager') + 2000);
-  ok(!/taskPts|stagePay/.test(f), 'scan: илгээх код оноо/бонусын кодод хүрэхгүй');
+  ok(/data-stk-reason\]'\)\.forEach\(el => el\.addEventListener\('click', \(e\) => \{\s*e\.stopPropagation\(\); stuckWriteReason\(/.test(src), 'scan: «Шалтгаан бичих» товч холбогдсон');
+  ok(!/stuckSendToManager|data-stk-send/.test(src), 'scan: «Менежерт илгээх» буцаж ирэхгүй');
+  // ⛔ Шалтгаан stage_meta-д — захиалгын засварт (`_FORM_TOKEN_RE`) note-ийн токен шиг хасагдах эрсдэлгүй
+  const f = src.slice(src.indexOf('async function stuckWriteReason'), src.indexOf('async function stuckWriteReason') + 2500);
+  ok(/sm\.stuck = \[\.\.\.\(Array\.isArray\(sm\.stuck\)/.test(f) && /select=stage_meta/.test(f) && !/note:/.test(f), 'scan: шалтгаан stage_meta.stuck-д, серверийн сүүлийн утга дээр, note-д БИШ');
 }
 
 // ═══ ТОЙМЫН ЖАГСААЛТ: эхний N мөр, үлдсэн нь «бусад» (2026-10-09) ═══════

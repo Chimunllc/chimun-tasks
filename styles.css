@@ -10288,8 +10288,8 @@ select.no-asar-len {
 .stk-why-sum::-webkit-details-marker { display: none; }
 .stk-why-body { font-size: var(--fs-sm); color: var(--text-soft); line-height: 1.5; padding-left: var(--space-2);
   border-left: 2px solid var(--border); }
-.stk-why-to { margin-top: var(--space-1); font-weight: 700; color: var(--text); }
-.stk-sent { font-size: var(--fs-xs); color: var(--ok); font-weight: 700; }
+.stk-reason { font-size: var(--fs-xs); color: var(--text); padding: 0 0 var(--space-1); overflow-wrap: anywhere; }
+.stk-why-old { margin-top: var(--space-1); color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 
 /* Алдсан дуудлага — дугаарын дуудлагын түүх (2026-10-05) */
 .mc-tl { margin-top: var(--space-2); border-left: 2px solid var(--border); padding-left: var(--space-2); }

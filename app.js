@@ -26695,10 +26695,18 @@ function meventContractHtml(o, opts) {
   // Хавсралтын нэр харилцагчид харагдана — «Түрээсийн гэрээ Б.Ариун 1700» (цэг хадгална: «Б.Ариун» → «БАриун» болохгүй)
   const fname = ('Түрээсийн гэрээ ' + (o.customer || '') + ' ' + (o.number || '')).replace(/[^0-9A-Za-zА-Яа-яӨҮЁөүё .\-]/g, '').replace(/\s+/g, ' ').trim();
   // Мөр бүр бодит түрээсийн дүн — үнийн саналын "Дүн" баганатай яг таарна.
+  // «Нэгжийн үнэ» = 1 ширхэг, 1 хоногийн үнэ (хөнгөлөлтгүй; хөнгөлөлт доорх «Хөнгөлөлт» мөрөнд).
+  // Хадгалсан өдрийн үнэ мөрийн дүнтэй таарвал ШУУД (хуваалтгүй); багц/гар дүн бол Нийт ÷ Тоо ÷ Хоног (₮-д бүхэлтгэнэ).
+  // ⚠ Зөвхөн ХАРУУЛАХ багана — «Нийт» ба доорх дүнгүүд lineOf/orderMoneyBreakdown-оос, өөрчлөгдөхгүй.
+  const unitOf = (it, line) => {
+    const p = uPrice(it), q = qty(it);
+    if (!itemBundleDays(it) && p > 0 && itemRentLine(it, days) === line) return p;
+    return q > 0 && days > 0 ? Math.round(line / q / days) : p;
+  };
   const itemRows = items.length ? items.map((it, i) => {
     const line = lineOf(it);
-    return `<tr><td class="ctr">${i + 1}</td><td>${escapeHtml(it.name || '')}${qty(it) > 1 ? ` <span class="muted">(${qty(it)}ш)</span>` : ''}${itemBundleDays(it) ? ` <span class="muted">(${bundleDaysLabel(it)})</span>` : ''}</td><td class="ctr">${days} хоног</td><td class="rt">${fmtMoney(line)}</td><td class="rt">${fmtMoney(line)}</td></tr>`;
-  }).join('') : `<tr><td colspan="5" class="ctr muted">(Захиалгад бараа оруулаагүй)</td></tr>`;
+    return `<tr><td class="ctr">${i + 1}</td><td>${escapeHtml(it.name || '')}${itemBundleDays(it) ? ` <span class="muted">(${bundleDaysLabel(it)})</span>` : ''}</td><td class="ctr">${qty(it)} ш</td><td class="ctr">${days} хоног</td><td class="rt">${fmtMoney(unitOf(it, line))}</td><td class="rt">${fmtMoney(line)}</td></tr>`;
+  }).join('') : `<tr><td colspan="6" class="ctr muted">(Захиалгад бараа оруулаагүй)</td></tr>`;
   // Нөхөн төлбөрийн үнэлгээ — products.market_value-аас. Заалт 7.3 ҮҮНИЙГ иш татна.
   // Үнэлгээгүй бараа мөрөнд «—» гарна: юу дутуу байгаа нь гэрээнээс шууд харагдана.
   // ⛔ Багц нь өөрөө үнэлгээгүй — нөхөн төлбөр БҮРЭЛДЭХҮҮН бүр дээр (`expandOrderLines`).
@@ -26722,7 +26730,7 @@ function meventContractHtml(o, opts) {
     ${mvTotal > 0 ? `<tr><td colspan="4" class="rt sum">Нийт үнэлгээ:</td><td class="rt sum">${fmtMoney(mvTotal)}</td></tr>` : ''}</table>
     ${mvMissing ? '<p class="mv-note">«—» тэмдэгтэй бараанд заалт 7.3-ын дагуу тухайн үеийн зах зээлийн ханшаар тооцно.</p>' : ''}` : '';
 
-  const itemTable = `<table class="svc"><tr><th class="ctr">№</th><th>Бараа / Тодорхойлолт</th><th class="ctr">Хугацаа</th><th class="rt">Үнэ</th><th class="rt">Нийт</th></tr>${itemRows}</table>
+  const itemTable = `<table class="svc"><tr><th class="ctr">№</th><th>Бараа / Тодорхойлолт</th><th class="ctr">Тоо</th><th class="ctr">Хугацаа</th><th class="rt">Нэгжийн үнэ</th><th class="rt">Нийт</th></tr>${itemRows}</table>
     <table class="totb"><tbody>
       <tr><td>Түрээсийн дүн:</td><td class="rt">${fmtMoney(subtotal)}</td></tr>
       ${discount > 0 ? `<tr><td>Хөнгөлөлт:</td><td class="rt">−${fmtMoney(discount)}</td></tr>` : ''}

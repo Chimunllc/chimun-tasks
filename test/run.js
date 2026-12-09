@@ -4043,6 +4043,44 @@ function finish() {
   ok(!/НӨАТ|VAT/i.test(legacyCt.replace(/<style[\s\S]*?<\/style>/g, '')), 'гэрээ/НӨАТ-гүй: хуучин ⟦VAT⟧ бууралттай ч НӨАТ гэсэн үг гарахгүй');
 }
 
+// 23b) Гэрээний барааны хүснэгт — «Тоо» багана, «Нэгжийн үнэ» = 1 ш · 1 хоног (2026-12-09)
+// Регресс: «Үнэ» баганад мөрийн нийт дүн гарч «Нийт»-тэй ижил байв (#1817: Шилэн сандал 90ш → 792,000₮).
+{
+  const rowsOf = (h) => {
+    const t = h.slice(h.indexOf('Бараа / Тодорхойлолт'));
+    return t.slice(0, t.indexOf('</table>')).split('<tr>').slice(1).map(r => (r.match(/<td[^>]*>([\s\S]*?)<\/td>/g) || []).map(c => c.replace(/<[^>]+>/g, '').trim()));
+  };
+  const num = (x) => Number(String(x).replace(/[^0-9]/g, '')) || 0;
+  const mk = (stops, items) => ({ number: 1817, customer: 'Тест', order_no: 'ME-1817', starts_at: '2026-12-10', stops_at: stops,
+    total_mnt: 0, deposit_mnt: 0, items, note: F.encodeOrderTimes(9, 9) });
+  const its = [
+    { name: 'Шилэн сандал', qty: 90, price: 8800 },
+    { name: 'Босоо дугуй ширээ', qty: 8, price: 27500 },
+    { name: 'Босоо ширээ углаа Хар', qty: 8, price: 5500 },
+    { name: 'Ширээний бүтээлэг 120 см', qty: 6, price: 5500 },
+  ];
+  const h = F.meventContractHtml(mk('2026-12-10', its));
+  ok(/<th class="ctr">Тоо<\/th><th class="ctr">Хугацаа<\/th><th class="rt">Нэгжийн үнэ<\/th><th class="rt">Нийт<\/th>/.test(h), 'гэрээ/нэгж үнэ: толгой Тоо · Хугацаа · Нэгжийн үнэ · Нийт');
+  const r1 = rowsOf(h);
+  const d1 = F.orderRentalDays(mk('2026-12-10', its));
+  eq(d1, 1, 'гэрээ/нэгж үнэ: #1817 шиг 1 хоног');
+  eq(r1.map(r => [r[1], r[2], num(r[4]), num(r[5])]), [
+    ['Шилэн сандал', '90 ш', 8800, 8800 * 90 * d1], ['Босоо дугуй ширээ', '8 ш', 27500, 27500 * 8 * d1],
+    ['Босоо ширээ углаа Хар', '8 ш', 5500, 5500 * 8 * d1], ['Ширээний бүтээлэг 120 см', '6 ш', 5500, 5500 * 6 * d1]],
+    'гэрээ/нэгж үнэ: #1817 — нэрэнд «(90ш)» байхгүй, Тоо тусдаа, Нэгжийн үнэ ≠ Нийт');
+  ok(h.includes('Түрээсийн дүн:</td><td class="rt">' + F.fmtMoney(1089000 * d1)), 'гэрээ/нэгж үнэ: Түрээсийн дүн өөрчлөгдөөгүй');
+  // Олон хоног (3+) + гар дүн (total) + багц — мөр бүрт Нэгжийн үнэ × Тоо × Хоног = Нийт
+  const o3 = mk('2026-12-13', [...its, { name: 'Гар дүнтэй', qty: 3, price: 1000, total: 9300 }]);
+  const d3 = F.orderRentalDays(o3);
+  eq(d3, 3, 'гэрээ/нэгж үнэ: олон хоногийн тест захиалга');
+  rowsOf(F.meventContractHtml(o3)).forEach(r => {
+    const q = num(r[2]), u = num(r[4]), tot = num(r[5]);
+    ok(Math.abs(u * q * d3 - tot) <= q * d3, 'гэрээ/нэгж үнэ: ' + r[1] + ' — ' + u + '×' + q + '×' + d3 + ' ≈ ' + tot);
+  });
+  eq(num(rowsOf(F.meventContractHtml(o3))[0][4]), 8800, 'гэрээ/нэгж үнэ: олон хоногт ч 1 хоногийн үнэ (хоногоор үржигдээгүй)');
+  ok(F.meventContractHtml(mk('2026-12-10', [])).includes('colspan="6"'), 'гэрээ/нэгж үнэ: хоосон мөр 6 баганыг хамарна');
+}
+
 // 24) Гэрээний шинэ найруулга — бүтэц, динамик тариф, батлагдсан цуцлалт
 {
   const mk = (vatOff) => ({

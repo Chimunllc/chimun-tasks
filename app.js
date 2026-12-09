@@ -36361,8 +36361,19 @@ function arRows(items, orders, today) {
     })
     .sort((a, b) => (a.snoozed === b.snoozed ? Number(b.balance) - Number(a.balance) : (a.snoozed ? 1 : -1)));
 }
+/* ⛔ «Гацсан захиалга», «Авлага нэхэх» = МЕНЕЖЕР БА ТҮҮНЭЭС ДЭЭШ (2026-12-09, ҮАХ захирал).
+   Энгийн ажилтанд (<55, өдрийн ажилтан) «✓ алга» карт ч ГАРАХГҮЙ. Босго = байгууллагын
+   бүтцийн түвшин (`_orgTier`: ≥80 удирдлага, 55–79 менежер). Захиалга/Авлага дэлгэц өөрчлөгдөөгүй.
+   ⚠ Түвшин хоосон бол `_orgLevel` албан тушаалын нэрээс таана (менежер/нярав/ахлах = 60, бусад 40). */
+const DASH_MGR_LEVEL = 55;
+function canSeeDashMgrBlocks() {
+  if (state.isCEO) return true;
+  const m = findMember(state.me);
+  if (!m || m.worker_type === 'daily') return false;
+  return _orgLevel(m) >= DASH_MGR_LEVEL;
+}
 function arBlockHtml(orders) {
-  if (!canSeeOrders()) return '';
+  if (!canSeeOrders() || !canSeeDashMgrBlocks()) return '';
   const rows = arRows(receivablesData().items, orders, todayStr());
   if (!rows.length) return `<div class="rv-card stk-card stk-ok">✓ Хугацаа хэтэрсэн авлага алга</div>`;
   const open = rows.filter(r => !r.snoozed);
@@ -36394,15 +36405,28 @@ async function arMarkCalled(id) {
 /* ━━━ ХҮЛЭЭН АВААГҮЙ БАРАА — Тойм (2026-10-27, CEO) ━━━━━━━━━━━━━━━━━━━━━━━
    «Худалдан авсан» боловч бүрэн ирээгүй бараа хүлээн авагчийн ажил болж гарна (өөрөө үүсдэг — гараар бичих зүйлгүй).
    Харагдах: хүлээн авагч (товчтой) БА CEO (мэдээлэл). ⛔ Тоог ДАХИН БОДОХГҮЙ — `poOutstanding` (= `poLineLeft`). */
+/* Харагдах (2026-12-09): хүлээн авагч (нярав) · захирал (≥80) · CEO — БҮГДИЙГ; захиалга үүсгэсэн
+   хүн — ЗӨВХӨН ӨӨРИЙНХИЙГ (`created_by`). ⚠ DB (`purchases_rw`) = `canSeePurchases`-ийн толь —
+   тэр эрхгүй хүн уншиж чадахгүй тул захирал/үүсгэгч ч тэр эрхтэй үед л. Үүсгэгчид өөрийнх нь
+   хүлээгдэж буй бараа байхгүй бол карт ГАРАХГҮЙ («алга» ч биш). */
+function poRecvScope() {
+  if (canReceivePurchases() || state.isCEO) return 'all';
+  if (!canSeePurchases()) return '';
+  const m = findMember(state.me);
+  return (m && _orgLevel(m) >= 80) ? 'all' : 'own';
+}
 function poRecvBlockHtml() {
   const mine = canReceivePurchases();
-  if (!mine && !state.isCEO) return '';
+  const scope = poRecvScope();
+  if (!scope) return '';
   if (!Array.isArray(state.purchases)) {
     if (!state._poDashReq) { state._poDashReq = 'wait'; loadPurchases(true).then(() => { state._poDashReq = 'done'; render(); }); }
+    if (scope === 'own') return '';   // үүсгэгчид ачаалж байна/алдааны карт харуулахгүй — өөрийнх нь байвал л гарна
     return `<div class="rv-card stk-card"><div class="rv-head">📦 Хүлээн аваагүй бараа</div><div class="mcd-sub">${state._poDashReq === 'done' ? 'Ачаалагдсангүй — дахин нээнэ үү' : 'Ачаалж байна…'}</div></div>`;
   }
-  const list = poOutstanding(state.purchases, todayStr());
-  if (!list.length) return `<div class="rv-card stk-card stk-ok">✓ Хүлээн аваагүй бараа алга</div>`;
+  const pos = scope === 'own' ? state.purchases.filter(p => p && String(p.created_by || '') === String(state.me || '')) : state.purchases;
+  const list = poOutstanding(pos, todayStr());
+  if (!list.length) return scope === 'own' ? '' : `<div class="rv-card stk-card stk-ok">✓ Хүлээн аваагүй бараа алга</div>`;
   const pcs = list.reduce((n, r) => n + r.pcs, 0);
   const rows = list.map(r => `<div class="por-row">
       <button type="button" class="ui-raw por-main" data-po-go="1">
@@ -36417,7 +36441,7 @@ function poRecvBlockHtml() {
   </div>`;
 }
 function stuckBlockHtml(orders) {
-  if (!canSeeOrders()) return '';
+  if (!canSeeOrders() || !canSeeDashMgrBlocks()) return '';
   const list = stuckOrders(orders, todayStr());
   if (!list.length) return `<div class="rv-card stk-card stk-ok">✓ Гацсан захиалга алга — бүх дамжлага хугацаандаа</div>`;
   const rows = list.map(r => `<button type="button" class="stk-row ui-raw" data-rv-open="${escapeHtml(String(r.number ?? ''))}">

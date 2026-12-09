@@ -21427,6 +21427,78 @@ async function swFetchTests() {
      'Тойм: гацсан → буцаж залгах → календарь → цагтаа хүрсэн → үнэлгээ → шилдэг гүйцэтгэгч дараалал');
 }
 
+// ═══ ТОЙМ: ГАЦСАН / АВЛАГА = МЕНЕЖЕР+, ХҮЛЭЭН АВААГҮЙ БАРАА = НЯРАВ·ЗАХИРАЛ·ҮҮСГЭГЧ (2026-12-09, ҮАХ захирал) ═══
+{
+  const st = vm.runInContext('state', sandbox);
+  const keep = { me: st.me, ceo: st.isCEO, pur: st.purchases, req: st._poDashReq };
+  const own = {};
+  ['canSeeOrders', 'findMember', 'canReceivePurchases', 'canSeePurchases', 'receivablesData', 'loadPurchases'].forEach(k => { own[k] = sandbox[k]; });
+  const people = {
+    ceo: { name: 'CEO', level: 100 }, dir: { name: 'Захирал', level: 80 }, mgr: { name: 'Менежер', level: 55 },
+    emp: { name: 'Ажилтан', level: 40 }, noLvlMgr: { name: 'Л', role: 'Эвент менежер' }, noLvl: { name: 'Т', role: 'Туслах' },
+    daily: { name: 'Өдөр', level: 60, worker_type: 'daily' },
+  };
+  let recv = false, seePo = false;
+  sandbox.canSeeOrders = () => true;
+  sandbox.findMember = (k) => people[k] || null;
+  sandbox.canReceivePurchases = () => recv;
+  sandbox.canSeePurchases = () => seePo || recv;
+  sandbox.receivablesData = () => ({ items: [] });
+  sandbox.loadPurchases = () => Promise.resolve();
+  const as = (me, fn, ceo) => { st.me = me; st.isCEO = !!ceo; try { return fn(); } finally { st.me = keep.me; st.isCEO = keep.ceo; } };
+  try {
+    eq(as('ceo', () => F.canSeeDashMgrBlocks(), true), true, 'Тойм эрх: CEO харна');
+    eq(as('dir', () => F.canSeeDashMgrBlocks()), true, 'Тойм эрх: захирал (≥80) харна');
+    eq(as('mgr', () => F.canSeeDashMgrBlocks()), true, 'Тойм эрх: менежер (55) харна');
+    eq(as('emp', () => F.canSeeDashMgrBlocks()), false, '⛔ Тойм эрх: энгийн ажилтан (<55) харахгүй');
+    eq(as('noLvlMgr', () => F.canSeeDashMgrBlocks()), true, 'Тойм эрх: түвшин хоосон менежерийг албан тушаалаар таана');
+    eq(as('noLvl', () => F.canSeeDashMgrBlocks()), false, 'Тойм эрх: түвшин хоосон туслах харахгүй');
+    eq(as('daily', () => F.canSeeDashMgrBlocks()), false, '⛔ Тойм эрх: өдрийн ажилтан түвшингээс үл хамааран харахгүй');
+    eq(as('nobody', () => F.canSeeDashMgrBlocks()), false, 'Тойм эрх: танигдахгүй хүн харахгүй');
+    // Блокууд: ажилтанд «✓ алга» карт ч ГАРАХГҮЙ, менежерт гарна
+    eq(as('emp', () => F.stuckBlockHtml([])), '', '⛔ Гацсан захиалга: ажилтанд огт гарахгүй («алга» ч биш)');
+    eq(as('emp', () => F.arBlockHtml([])), '', '⛔ Авлага нэхэх: ажилтанд огт гарахгүй («алга» ч биш)');
+    ok(/Гацсан захиалга алга/.test(as('mgr', () => F.stuckBlockHtml([]))), 'Гацсан захиалга: менежерт гарна');
+    ok(/авлага алга/.test(as('mgr', () => F.arBlockHtml([]))), 'Авлага нэхэх: менежерт гарна');
+    sandbox.canSeeOrders = () => false;
+    eq(as('dir', () => F.stuckBlockHtml([])), '', 'Гацсан захиалга: захиалга харах эрхгүй бол захиралд ч гарахгүй (хуучин хаалга хэвээр)');
+    eq(as('dir', () => F.arBlockHtml([])), '', 'Авлага нэхэх: захиалга харах эрхгүй бол гарахгүй (хуучин хаалга хэвээр)');
+    sandbox.canSeeOrders = () => true;
+
+    // Хүлээн аваагүй бараа
+    const mkPo = (id, no, by) => F.poNormalize({ id, no, status: 'ordered', supplier: 'S' + no, fx: 540, created_by: by,
+      lines: [{ id: 'l' + id, name: 'Бараа' + no, q: 4, c: 1, rcv: 0 }], history: [{ to: 'ordered', at: '2026-10-20T04:00:00Z' }] });
+    st.purchases = [mkPo('p1', 1, 'emp'), mkPo('p2', 2, 'mgr'), mkPo('p3', 3, 'emp')];
+    st._poDashReq = 'done';
+    recv = false; seePo = false;
+    eq(as('emp', () => F.poRecvScope()), '', '⛔ Хүлээн аваагүй: худалдан авалтын эрхгүй ажилтанд гарахгүй');
+    eq(as('dir', () => F.poRecvBlockHtml()), '', '⛔ Хүлээн аваагүй: DB-ээс уншиж чадахгүй захиралд гарахгүй (ачаалах алдааны карт гаргахгүй)');
+    recv = true;
+    ok(/3 захиалга/.test(as('emp', () => F.poRecvBlockHtml())) && /data-po-recv=/.test(as('emp', () => F.poRecvBlockHtml())), 'Хүлээн аваагүй: нярав бүгдийг товчтой харна');
+    recv = false;
+    ok(/3 захиалга/.test(as('x', () => F.poRecvBlockHtml(), true)), 'Хүлээн аваагүй: CEO бүгдийг харна');
+    seePo = true;
+    eq(as('dir', () => F.poRecvScope()), 'all', 'Хүлээн аваагүй: захирал бүгдийг');
+    const hD = as('dir', () => F.poRecvBlockHtml());
+    ok(/3 захиалга/.test(hD) && !/data-po-recv=/.test(hD), 'Хүлээн аваагүй: захирал бүгдийг харна, «Хүлээн авах» товчгүй');
+    eq(as('emp', () => F.poRecvScope()), 'own', 'Хүлээн аваагүй: үүсгэгч зөвхөн өөрийнхийг');
+    const hE = as('emp', () => F.poRecvBlockHtml());
+    ok(/2 захиалга/.test(hE) && /S1/.test(hE) && /S3/.test(hE) && !/S2/.test(hE), '⛔ Хүлээн аваагүй: үүсгэгч ЗӨВХӨН өөрийн захиалгыг харна');
+    eq(as('noLvl', () => F.poRecvBlockHtml()), '', 'Хүлээн аваагүй: өөрийн захиалгагүй бол карт гарахгүй («алга» ч биш)');
+    st.purchases = undefined; st._poDashReq = 'wait';
+    eq(as('emp', () => F.poRecvBlockHtml()), '', 'Хүлээн аваагүй: үүсгэгчид «ачаалж байна» карт гарахгүй');
+  } finally {
+    Object.keys(own).forEach(k => { sandbox[k] = own[k]; });
+    st.me = keep.me; st.isCEO = keep.ceo; st.purchases = keep.pur; st._poDashReq = keep.req;
+  }
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  ['function stuckBlockHtml', 'function arBlockHtml'].forEach(k => {
+    const b = src.slice(src.indexOf(k), src.indexOf(k) + 200);
+    ok(/if \(!canSeeOrders\(\) \|\| !canSeeDashMgrBlocks\(\)\) return '';/.test(b), `scan: ${k} — захиалгын эрх + менежер+ хаалга`);
+  });
+  ok(/DASH_MGR_LEVEL = 55/.test(src), 'scan: менежерийн босго = 55 (байгууллагын бүтэцтэй ижил)');
+}
+
 // ═══ ТОЙМЫН ЖАГСААЛТ: эхний N мөр, үлдсэн нь «бусад» (2026-10-09) ═══════
 // `max-height + overflow-y:auto` нь утсанд хуудас доторх хоёр дахь гүйлгэлт —
 // нэг муу өдөр гурван блок эхний дэлгэцийг бүхлээр эзэлж календарь хүрэхгүй болдог байв.

@@ -28138,14 +28138,61 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   ok(G.analyze([f('app.js', P(["+  { no: '5222003099', iban: 'MN670005005222003099' },"], 'const MEVENT_ACCTS = ['))]).sensitive, 'pr-guard: харилцагчид очих ДАНС өөрчлөх хамгаалалттай');
   ok(G.analyze([f('app.js', P(['+  return MEVENT_PAY;'], 'function meventPayFor(o) {'))]).sensitive, 'pr-guard: аль дансыг харуулах дүрэм хамгаалалттай');
   ok(G.analyze([]).sensitive, 'pr-guard: файлын жагсаалт хоосон бол (уншиж чадаагүй) мэдрэмтгий');
-  const lab = [{ name: G.APPROVE_LABEL }];
-  ok(G.approvedBy(lab, [{ event: 'labeled', label: { name: G.APPROVE_LABEL }, actor: { login: 'Chimunllc' } }], 'Chimunllc'), 'pr-guard: эзэн тавьсан шошго = баталсан');
-  ok(!G.approvedBy(lab, [{ event: 'labeled', label: { name: G.APPROVE_LABEL }, actor: { login: 'partner1' } }], 'Chimunllc'), 'pr-guard: өөр хүн тавьсан шошго баталгаа БИШ');
-  ok(!G.approvedBy([], [{ event: 'labeled', label: { name: G.APPROVE_LABEL }, actor: { login: 'Chimunllc' } }], 'Chimunllc'), 'pr-guard: шошго авагдсан бол баталгаа БИШ');
+  const SHA = 'abc1234def5678abc1234def5678abc1234def56';
+  const cm = (login, body) => ({ user: { login }, body });
+  ok(G.approvedBy([cm('Chimunllc', 'CEO-баталсан abc1234')], 'Chimunllc', SHA), 'pr-guard: эзэн тухайн commit-ыг баталсан');
+  ok(!G.approvedBy([cm('coo-stack', 'CEO-баталсан abc1234')], 'Chimunllc', SHA), 'pr-guard: өөр хүний «баталсан» сэтгэгдэл баталгаа БИШ');
+  ok(!G.approvedBy([cm('Chimunllc', 'CEO-баталсан 9999999')], 'Chimunllc', SHA), 'pr-guard: ӨӨР commit-ын баталгаа (шинэ commit ирсэн) хүчингүй');
+  ok(!G.approvedBy([cm('Chimunllc', 'баталлаа')], 'Chimunllc', SHA), 'pr-guard: commit заагаагүй баталгаа хүчингүй');
   eq(G.partnerList(' Abc, def ghi '), ['abc', 'def', 'ghi'], 'pr-guard: хамтрагчийн жагсаалт');
-  ok(G.commentBody({ sensitive: true, reasons: ['app.js: x'] }, false).startsWith(G.MARK), 'pr-guard: тайлбар тэмдэгтэй (нэг сэтгэгдлийг шинэчилнэ)');
+  const cb = G.commentBody({ sensitive: true, reasons: ['app.js: x'] }, false, SHA);
+  ok(cb.startsWith(G.MARK) && cb.includes('CEO-баталсан abc1234'), 'pr-guard: тайлбар тэмдэгтэй, CEO юу бичихийг (commit-тай) заана');
   // Workflow: PR-ын кодыг ажиллуулахгүй, main-ын кодоор ажиллана.
   const wf = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'pr-guard.yml'), 'utf8');
-  ok(/pull_request_target:/.test(wf), 'pr-guard.yml: pull_request_target (main-ын кодоор)');
-  ok(!/ref:\s*\$\{\{\s*github\.event\.pull_request\.(head|merge)|ref:\s*refs\/pull/.test(wf) && /ref:\s*\$\{\{\s*github\.event\.repository\.default_branch/.test(wf), 'pr-guard.yml: зөвхөн main-ыг checkout хийнэ (PR-ын код БИШ)');
+  ok(!/pull_request_target|pull_request:/.test(wf.replace(/^\s*#.*$/gm, '')), 'pr-guard.yml: PR-ын үйл явдлаар АЖИЛЛАХГҮЙ (GitHub pull_request_target-ыг хаасан; PR-ын код нууцад хүрэхгүй)');
+  ok(/schedule:/.test(wf) && /workflow_dispatch:/.test(wf), 'pr-guard.yml: 10 минут тутам + гараар');
+  ok(!/ref:\s*\$\{\{\s*github\.event\.pull_request|refs\/pull/.test(wf), 'pr-guard.yml: PR-ын кодыг checkout ХИЙХГҮЙ');
 }
+
+/* pr-guard-ийг ҮНЭХЭЭР ажиллуулна (хуурамч GitHub API): энгийн PR → CI зөвшөөрч auto-merge (тэр commit-д);
+   мэдрэмтгий PR → auto-merge унтарч CI зөвшөөрөгдөхгүй; хамтрагч биш хүний PR-д хүрэхгүй. */
+(globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {
+  const G = require('../tools/pr-guard.js');
+  const calls = [];
+  const pr = (number, login, sha) => ({ number, user: { login }, head: { sha }, node_id: 'N' + number, draft: false });
+  const S1 = '1111111aaaaaaa', S2 = '2222222bbbbbbb';
+  const files = {
+    1: [{ filename: 'app.js', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1 @@ function renderAttendance() {\n+  const x = 1;' }],
+    2: [{ filename: 'app.js', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1 @@ function monthPayBreakdown(b) {\n+  return b * 2;' }],
+  };
+  const route = (m, u, body) => {
+    calls.push(m + ' ' + u + (body && body.query ? ' ' + (body.query.match(/(enable|disable)PullRequestAutoMerge/) || [''])[0] + ' ' + JSON.stringify(body.variables) : ''));
+    if (m === 'GET' && /\/pulls\?state=open/.test(u)) return [pr(1, 'coo-stack', S1), pr(2, 'COO-STACK', S2), pr(3, 'stranger', '333')];
+    let mm = u.match(/\/pulls\/(\d+)\/files\?per_page=100&page=(\d+)/); if (mm) return mm[2] === '1' ? files[mm[1]] : [];
+    if (/\/comments\?per_page/.test(u)) return [];
+    if (/\/actions\/workflows\?per_page/.test(u)) return { workflows: [{ id: 7, state: 'active' }] };
+    mm = u.match(/\/workflows\/7\/runs\?head_sha=(\w+)/); if (mm) return { workflow_runs: mm[1] === S1 ? [{ id: 99, conclusion: 'action_required' }] : [] };
+    if (/\/graphql$/.test(u)) return { data: {} };
+    return {};
+  };
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, o) => {
+    const body = o && o.body ? JSON.parse(o.body) : null;
+    const res = route((o && o.method) || 'GET', String(url).replace('https://api.github.com', ''), body);
+    return { ok: true, status: 200, text: async () => JSON.stringify(res) };
+  };
+  const prevLog = console.log; console.log = () => {};
+  try {
+    await (async () => {
+      const env = { REPO: 'o/r', OWNER_LOGIN: 'Chimunllc', GH_TOKEN: 't', PAT: 'p', PARTNER_LOGINS: 'coo-stack' };
+      // run() нь module-ийн дотоод функц: CLI-ээр биш, шууд дуудна.
+      const mod = require('../tools/pr-guard.js');
+      await mod.run(env, false);
+    })();
+  } finally { globalThis.fetch = prevFetch; console.log = prevLog; }
+  ok(calls.includes('POST /repos/o/r/actions/runs/99/approve'), 'pr-guard ажиллагаа: энгийн PR-ын CI-г зөвшөөрнө');
+  ok(calls.some(c => /enablePullRequestAutoMerge.*"id":"N1".*"sha":"1111111aaaaaaa"/.test(c)), 'pr-guard ажиллагаа: энгийн PR-д auto-merge ЗӨВХӨН тэр commit-д');
+  ok(calls.some(c => /disablePullRequestAutoMerge.*"id":"N2"/.test(c)) && !calls.some(c => /enablePullRequestAutoMerge.*"N2"/.test(c)), 'pr-guard ажиллагаа: мэдрэмтгий PR-д auto-merge унтарна');
+  ok(!calls.some(c => /\/pulls\/3\/|issues\/3\//.test(c)), 'pr-guard ажиллагаа: хамтрагч биш хүний PR-д хүрэхгүй');
+  ok(calls.filter(c => /^POST \/repos\/o\/r\/issues\/[12]\/comments$/.test(c)).length === 2, 'pr-guard ажиллагаа: PR бүрт тайлбар бичнэ');
+});

@@ -8283,6 +8283,16 @@ select.no-asar-len {
 .rv-tx { color:var(--text-soft); min-width:0; font-size:var(--fs-sm); line-height:1.5;
   padding:var(--space-2) 0 0; }
 .rv-at { color:var(--muted); font-size:var(--fs-xs); white-space:nowrap; }
+/* Үнэлгээ САРААР (2026-12-09): сар сонгогч баруун талд, өмнөх сартай харьцуулалт, хоосон сар */
+.rv-ym { margin-left:auto; }
+.rv-cmp { margin-top:var(--space-1); font-size:var(--fs-sm); color:var(--muted); }
+.rv-cmp.up { color:var(--ok); }
+.rv-cmp.down { color:var(--danger); }
+.rv-empty { padding:var(--space-2) 0; border-top:1px solid var(--border); margin-top:var(--space-2);
+  font-size:var(--fs-sm); color:var(--muted); }
+/* Тоймын дээд «💡 Санал хүсэлт» товч — бүх ажилтанд */
+.dash-idea { display:flex; margin-bottom:var(--space-3); }
+.dash-idea-go { min-height:var(--tap-sm); font-size:var(--fs-sm); padding:var(--space-1) var(--space-3); }
 /* «Цагтаа гарсан» — сараар, нэг мөр (2026-10-05). Картыг бүхэлд нь дарахад задаргаа. */
 .dsp-card { cursor:pointer; }
 .dsp-top { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); }

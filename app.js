@@ -5058,6 +5058,7 @@ function renderTaskList() {
     wrap.querySelectorAll('[data-po-recv]').forEach(el => el.addEventListener('click', (e) => { e.stopPropagation(); openPoReceiveModal(el.dataset.poRecv); }));
     wrap.querySelectorAll('[data-ic-write]').forEach(el => el.addEventListener('click', () => { state.view = 'ideas'; render(); }));
     document.getElementById('dash-top-ym')?.addEventListener('change', (e) => { state.dashTopYm = e.target.value || ''; render(); });
+    document.getElementById('dash-rv-ym')?.addEventListener('change', (e) => { state.dashRvYm = e.target.value || ''; render(); });
     return;
   } else if (state.view === 'orders') {
     if (tableHead) tableHead.style.display = 'none';
@@ -36175,10 +36176,16 @@ const REVIEW_BAD_MAX = 2;
 // Тоймын блок. ⛔ ЗӨВХӨН ЗАХИАЛГЫН КАРТАД харуулах нь ХАНГАЛТГҮЙ байв: 1★
 //   гомдол 6 хоног хэн ч хардаггүй нэг картан дээр хэвтсэн (амьд систем,
 //   захиалга дугаар 1526). Муу үнэлгээ бол ажил — Тойм дээр эхэнд гарна.
+/* ⛔ САРААР (2026-12-09, COO): Тойм дээр сонгосон САРЫН үнэлгээ л гарна —
+   сар сонгогч «Шилдэг гүйцэтгэгч»-тэй ижил (`state.dashRvYm`, өгөгдмөл = энэ сар).
+   Сонгосон сарыг `renderDashboard` нь `state.dashRvShow`-д тавьдаг; тавиагүй
+   (Тоймоос бус) дуудалт бүх үнэлгээг харуулна. Сард үнэлгээгүй бол карт
+   НУУГДАХГҮЙ — «алга» гэж ил хэлнэ (нуувал «блок эвдэрсэн үү» гэж ойлгоно). */
 function reviewBlockHtml(orders) {
   if (!canSeeOrders()) return '';
-  const st = reviewStats(orders);
-  if (!st.n) return '';
+  const ym = state.dashRvShow || '';
+  const st = ym ? reviewMonthStats(orders, ym) : reviewStats(orders);
+  if (!st.n && !ym) return '';
   /* ⛔ БҮХ ҮНЭЛГЭЭ, ГЭХДЭЭ НЭГ МӨРӨӨР (2026-10-05, CEO). Өмнө нь сэтгэгдлийн
      бүтэн бичвэр мөрөнд наалддаг тул НЭГ үнэлгээ дэлгэцийн тал хувийг эзэлж,
      үлдсэнийг нь харахын тулд гүйлгэх ч шаардлагагүй — ердөө 3-ыг л гаргадаг
@@ -36197,11 +36204,17 @@ function reviewBlockHtml(orders) {
     : `<div class="rv-row rv-plain" data-rv-open="${escapeHtml(String(r.number ?? ''))}">${head(r)}<span class="rv-more" aria-hidden="true"></span></div>`;
   // Муу үнэлгээ нь АЖИЛ — эхэнд. Бусад нь шинээр нь.
   const show = [...st.bad, ...st.rows.filter(r => r.stars > REVIEW_BAD_MAX)];
+  const picker = ym ? `<input type="month" class="ui-raw dash-top-ym rv-ym" id="dash-rv-ym" value="${escapeHtml(ym)}" max="${todayStr().slice(0, 7)}" aria-label="Үнэлгээний сар">` : '';
+  // Өмнөх сартай харьцуулалт — өмнөх сард REVIEW_CMP_MIN_N-ээс цөөн бол ГАРАХГҮЙ (1 хариулт = утгагүй дундаж)
+  const cmp = (ym && st.delta !== null)
+    ? `<div class="rv-cmp ${st.delta > 0 ? 'up' : st.delta < 0 ? 'down' : ''}">${st.delta > 0 ? '▲ ' + st.delta : st.delta < 0 ? '▼ ' + Math.abs(st.delta) : 'өөрчлөлтгүй'} · ${escapeHtml(dspMonthLabel(st.prevYm, ym))}: ${st.prevAvg}★ (${st.prevN} хариулт)</div>`
+    : '';
   return `<div class="rv-card">
     <div class="rv-head">★ Хэрэглэгчийн үнэлгээ
-      <span class="rv-sum">${st.avg} дундаж · ${st.n} хариулт</span></div>
+      <span class="rv-sum">${st.n ? `${st.avg} дундаж · ${st.n} хариулт` : ''}</span>${picker}</div>
+    ${cmp}
     ${st.bad.length ? `<div class="rv-warn">${st.bad.length} хүн сэтгэл дундуур байна — залгаж уучлал хүс.</div>` : ''}
-    ${dashListHtml('rv', show.map(row), Math.max(5, st.bad.length))}
+    ${st.n ? dashListHtml('rv', show.map(row), Math.max(5, st.bad.length)) : '<div class="rv-empty">Энэ сард үнэлгээ алга</div>'}
   </div>`;
 }
 // Сарын өдөр бүрийн задаргаа. Цэвэр функц — тестлэгдэнэ.
@@ -36622,6 +36635,28 @@ function reviewStats(orders) {
     avg: n ? Math.round((sum / n) * 10) / 10 : null,   // ⚠ хариултгүй бол null, 0 БИШ
     bad: rows.filter(x => x.stars <= REVIEW_BAD_MAX),
     rows,
+  };
+}
+/* Сонгосон САРЫН үнэлгээ + өмнөх сартай харьцуулалт. Цэвэр функц — тестлэгдэнэ.
+   ⛔ Дүрмийг ДАХИН БОДОХГҮЙ — `reviewStats`-ийн мөрөөс огноогоор (`at`) шүүнэ.
+   ⚠ Огноогүй (`at` хоосон) үнэлгээ аль ч сард орохгүй.
+   ⚠ Өмнөх сард REVIEW_CMP_MIN_N-ээс цөөн хариулт бол prevAvg/delta = null. */
+const REVIEW_CMP_MIN_N = 2;
+function reviewMonthStats(orders, ym) {
+  const all = reviewStats(orders).rows;
+  const prevYm = dspMonthShift(ym, -1);
+  const avgOf = rs => rs.length ? Math.round((rs.reduce((t, x) => t + x.stars, 0) / rs.length) * 10) / 10 : null;
+  const rows = all.filter(r => String(r.at || '').slice(0, 7) === ym);
+  const prev = all.filter(r => String(r.at || '').slice(0, 7) === prevYm);
+  const avg = avgOf(rows);
+  const prevAvg = prev.length >= REVIEW_CMP_MIN_N ? avgOf(prev) : null;
+  return {
+    ym, prevYm,
+    n: rows.length, avg,
+    bad: rows.filter(x => x.stars <= REVIEW_BAD_MAX),
+    rows,
+    prevN: prev.length, prevAvg,
+    delta: (avg !== null && prevAvg !== null) ? Math.round((avg - prevAvg) * 10) / 10 : null,
   };
 }
 function orderReviewHtml(o) {
@@ -49830,10 +49865,15 @@ function renderDashboard() {
   const _topLens = effectiveBranchLens() || 'all';
   const topRoster = TEAM.filter(m => (m.status || 'идэвхтэй') === 'идэвхтэй' && m.worker_type !== 'daily' && _inHubBranch(m, _topLens)).map(personKey).filter(Boolean);
   const topPerformers = stageTopPerformers(state.appOrders || [], topYm, topRoster);
+  // Үнэлгээний блокийн сар — сонгоогүй бол энэ сар (dashTopYm-тэй ижил: сар солигдоход өөрөө шилжинэ)
+  state.dashRvShow = state.dashRvYm || todayStr().slice(0, 7);
 
   return `
     <div class="dashboard">
       ${sessionExpiredBannerHtml()}
+      ${/* «💡 Санал хүсэлт» — БҮХ ажилтанд, хамгийн дээр (2026-12-09, COO). Шинэ маягт БИШ —
+          «✍ Санал бичих»-тэй ИЖИЛ `data-ic-write` → санал санаачлагын дэлгэц. */ ''}
+      <div class="dash-idea"><button type="button" class="btn dash-idea-go" data-ic-write>💡 Санал хүсэлт</button></div>
       ${/* ⛔ ДАРААЛАЛ = CEO-гийн шийдвэр (2026-10-05): ① гацсан захиалга ② буцаж залгаагүй дуудлага ③ календарь
           ④ цагтаа хүрсэн % ⑤ үнэлгээ (муу нь дээр) ⑥ шилдэг гүйцэтгэгч. Scan-тест хаана. */ ''}
       ${stuckBlockHtml(state.appOrders || [])}

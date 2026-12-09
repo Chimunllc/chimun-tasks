@@ -21747,6 +21747,201 @@ async function swFetchTests() {
   ok(/data-me-go\]'\)\.forEach\(el => el\.addEventListener\('click', \(\) => \{ state\.view = 'mine'; render\(\); \}\)\)/.test(src), 'scan: «Миний өнөөдөр» дарахад Миний ажил');
 }
 
+// ═══ АЖИЛТНЫ МЕССЕЖ / ДУУДЛАГА / ХҮСЭЛТ (2026-12-09, ҮАХ захирал) ═══
+{
+  const st = vm.runInContext('state', sandbox);
+  const T = vm.runInContext('TEAM', sandbox); const Tsave = T.slice();
+  const keep = { me: st.me, ceo: st.isCEO, rows: st.smsgRows, reads: st.smsgReads, off: st.smsgOff, local: st._smsgLocalRead, view: st.view, ov: st.orgOverrides };
+  const names = ['fetchWithTimeout', 'pgrstTokenValid', 'pushBroadcast', 'render', 'effectiveBranchLens', 'showToast'];
+  const own = {}; names.forEach(k => { own[k] = sandbox[k]; });
+  const restore = () => {
+    names.forEach(k => { sandbox[k] = own[k]; });
+    T.length = 0; Tsave.forEach(x => T.push(x));
+    st.me = keep.me; st.isCEO = keep.ceo; st.smsgRows = keep.rows; st.smsgReads = keep.reads; st.smsgOff = keep.off;
+    st._smsgLocalRead = keep.local; st.view = keep.view; st.orgOverrides = keep.ov;
+  };
+  const people = [
+    { name: 'CEO', phone: '99000100', level: 100, status: 'идэвхтэй' },
+    { name: 'Захирал', phone: '99000080', level: 80, status: 'идэвхтэй' },
+    { name: 'Менежер', phone: '99000060', level: 60, status: 'идэвхтэй' },
+    { name: 'Ажилтан А', phone: '99000041', level: 40, status: 'идэвхтэй' },
+    { name: 'Ажилтан Б', phone: '99000042', level: 40, status: 'идэвхтэй' },
+    { name: 'Цагийн', phone: '99000001', level: 40, worker_type: 'daily', status: 'идэвхтэй' },
+    { name: 'Гарсан', phone: '99000002', level: 40, status: 'гарсан' },
+  ];
+  try {
+    T.length = 0; people.forEach(p => T.push(Object.assign({}, p)));
+    sandbox.effectiveBranchLens = () => 'all';
+    st.orgOverrides = {};
+    const tree = () => vm.runInContext('buildOrgTree()', sandbox);
+    const keys = (list) => list.map(m => m.phone).sort();
+
+    // Эрх — DB-ийн `staff_messages_ins`-тэй ТОЛЬ
+    st.isCEO = false;
+    st.me = '99000041'; eq([F.smsgCanSend(), F.smsgCanAll()], [false, false], 'мессеж/эрх: ажилтан — мессеж/зарлал илгээхгүй');
+    st.me = '99000060'; eq([F.smsgCanSend(), F.smsgCanAll()], [true, false], 'мессеж/эрх: менежер — ажилтандаа бичнэ, бүгдэд БИШ');
+    st.me = '99000080'; eq([F.smsgCanSend(), F.smsgCanAll()], [true, true], 'мессеж/эрх: захирал — бүгдэд зарлана');
+    st.me = '99000001'; eq([F.smsgCanSend(), F.smsgMyLevel()], [false, 0], '⛔ мессеж/эрх: цагийн ажилтан түвшин 0 (бүтэцэд ордоггүй)');
+
+    // Доод / дээд хүмүүс байгууллагын модноос
+    st.me = '99000060';
+    eq(keys(F.smsgSubordinates('99000060', tree())), ['99000041', '99000042'], 'мессеж/мод: менежерийн доод ажилтан (цагийн, гарсан орохгүй)');
+    eq(F.smsgSuperiors('99000060', tree()).map(m => m.phone), ['99000080', '99000100'], 'мессеж/мод: менежерийн дээд удирдлага (ойрынх нь эхэнд)');
+    st.me = '99000041';
+    eq(F.smsgSuperiors('99000041', tree()).map(m => m.phone)[0], '99000060', 'мессеж/мод: ажилтны хүсэлт эхлээд менежерт');
+    eq(F.smsgSubordinates('99000041', tree()).length, 0, 'мессеж/мод: ажилтанд доод хүн алга');
+    const tA = F.smsgTargets('99000041', tree());
+    ok(tA.length > 0 && tA.every(t => t.kind === 'request_up'), '⛔ мессеж/хэнд: ажилтан зөвхөн ДЭЭШ хүсэлт илгээнэ');
+    st.me = '99000001';
+    eq(F.smsgTargets('99000001', tree()).length, 0, '⛔ мессеж/хэнд: цагийн ажилтан илгээхгүй (DB ч зөвшөөрөхгүй)');
+    st.me = '99000060';
+    const tM = F.smsgTargets('99000060', tree());
+    ok(tM.some(t => t.v === '__subs' && t.kind === 'direct' && t.keys.length === 2), 'мессеж/хэнд: менежер «Миний бүх ажилтан»');
+    ok(!tM.some(t => t.kind === 'broadcast'), '⛔ мессеж/хэнд: менежерт «Бүх ажилтан» БАЙХГҮЙ');
+    ok(tM.some(t => t.v === '99000080' && t.kind === 'request_up'), 'мессеж/хэнд: менежер дээшээ хүсэлт илгээнэ');
+    st.me = '99000100'; st.isCEO = true;
+    const tC = F.smsgTargets('99000100', tree());
+    ok(tC[0].kind === 'broadcast' && !tC.some(t => t.kind === 'request_up') && !tC.some(t => t.v === '__subs'), 'мессеж/хэнд: CEO — бүгдэд + хүн бүр, дээш хүсэлтгүй');
+    st.isCEO = false;
+
+    // Ирсэн / уншсан / илгээсэн
+    const me = '99000041';
+    const rows = [
+      { id: 'm1', from_key: '99000060', to_key: me, kind: 'direct', body: 'Сайн уу', created_at: '2026-12-09T02:00:00Z' },
+      { id: 'm2', from_key: '99000080', to_key: null, kind: 'broadcast', body: 'Хурал 3 цагт', created_at: '2026-12-09T01:00:00Z' },
+      { id: 'm3', from_key: '99000060', to_key: '99000042', kind: 'call', body: 'Нөгөө хүнд', created_at: '2026-12-09T03:00:00Z' },
+      { id: 'm4', from_key: me, to_key: '99000060', kind: 'request_up', body: 'Чөлөө', created_at: '2026-12-09T04:00:00Z' },
+    ];
+    eq(F.smsgInbox(rows, me).map(x => x.id), ['m1', 'm2'], 'мессеж/ирсэн: надад + бүгдэд (бусдын, өөрийн илгээсэн биш)');
+    eq(F.smsgUnread(rows, [], me, {}).map(x => x.id), ['m2', 'm1'], 'мессеж/popup: уншаагүйг ХУУЧНААС нь нэг нэгээр');
+    eq(F.smsgUnread(rows, [{ message_id: 'm2', member_key: me, read_at: 'x' }], me, {}).map(x => x.id), ['m1'], 'мессеж/popup: уншсан дахин гарахгүй');
+    eq(F.smsgUnread(rows, [{ message_id: 'm2', member_key: 'other', read_at: 'x' }], me, { m1: true }).map(x => x.id), ['m2'], 'мессеж/popup: бусдын уншсан намайг тооцохгүй; сүлжээ унасан ч орон нутгийн тэмдэг');
+    const sent = [
+      { id: 's1', from_key: '99000060', to_key: '99000041', kind: 'direct', grp: 'g1', body: 'a' },
+      { id: 's2', from_key: '99000060', to_key: '99000042', kind: 'direct', grp: 'g1', body: 'a' },
+      { id: 's3', from_key: '99000060', to_key: null, kind: 'broadcast', body: 'b' },
+    ];
+    const sum = F.smsgSentSummary(sent, [{ message_id: 's1', member_key: '99000041', read_at: 'x' }, { message_id: 's3', member_key: '99000041', read_at: 'x' },
+      { message_id: 's3', member_key: '99000042', read_at: 'x' }, { message_id: 's3', member_key: '99000060', read_at: 'x' }], '99000060', 5);
+    eq(sum.map(s => [s.n, s.m]), [[1, 2], [2, 5]], 'мессеж/илгээсэн: бүлгээр «1/2 уншсан», бүгдэд «2/5» (өөрийгөө тоолохгүй)');
+    eq(F.smsgSentSummary(null, null, 'x', 0), [], 'мессеж/илгээсэн: null → унахгүй');
+    ok(F.smsgMissingTable(404, '') && F.smsgMissingTable(400, '{"code":"42P01"}') && F.smsgMissingTable(404, 'PGRST205') && !F.smsgMissingTable(403, 'row-level security') && !F.smsgMissingTable(0, ''),
+       'мессеж/хүснэгтгүй: 404 · 42P01 · PGRST205-г таньна (403 бол биш)');
+
+    // Тоймын карт
+    st.me = me; st.smsgOff = false; st.smsgRows = rows; st.smsgReads = []; st._smsgLocalRead = {};
+    let h = F.smsgBlockHtml();
+    ok(/smsg-card/.test(h) && /2 шинэ/.test(h) && /data-smsg-open="m1"/.test(h) && /data-smsg-write/.test(h) && /📨 Хүсэлт илгээх/.test(h), 'мессеж/карт: шинэ тоо + мөр + ажилтанд «Хүсэлт илгээх»');
+    ok(/📤 Илгээсэн \(1\)/.test(h) && /0\/1 уншсан/.test(h), 'мессеж/карт: илгээсэн «N/M уншсан»');
+    st.smsgOff = true;
+    eq(F.smsgBlockHtml().replace(/<[^>]+>/g, ''), '✉ Мессеж алга', '⛔ мессеж/хүснэгтгүй: Тоймд зөвхөн «Мессеж алга» (товчгүй)');
+    st.smsgOff = false; st.me = '99000001';
+    ok(!/data-smsg-write/.test(F.smsgBlockHtml()), 'мессеж/карт: цагийн ажилтанд бичих товчгүй');
+    // Popup
+    const ph = F.smsgPopupHtml(Object.assign({}, rows[2], { body: '<b>яв</b>' }));
+    ok(/is-call/.test(ph) && /📣 Дуудаж байна/.test(ph) && /data-smsg-ok/.test(ph) && /Ойлголоо/.test(ph) && /&lt;b&gt;яв/.test(ph), 'мессеж/popup: дуудлага улаан, «Ойлголоо», бичвэр escape');
+    ok(!/data-smsg-go/.test(ph), 'мессеж/popup: ref_view байхгүй бол «Нээх →» гарахгүй');
+    ok(!/data-smsg-go/.test(F.smsgPopupHtml({ id: 'x', kind: 'direct', from_key: '1', body: 'a', ref_view: 'javascript' })), '⛔ мессеж/popup: мэдэгдэхгүй дэлгэц рүү «Нээх» гарахгүй');
+  } finally { restore(); }
+
+  // Татах / илгээх / уншсан — ҮНЭХЭЭР дуудна
+  (globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {
+    const calls = [], pushes = [];
+    let mode = 'ok';
+    T.length = 0; people.forEach(p => T.push(Object.assign({}, p)));
+    sandbox.effectiveBranchLens = () => 'all';
+    sandbox.pgrstTokenValid = () => true;
+    sandbox.render = () => {}; sandbox.showToast = () => {};
+    sandbox.pushBroadcast = (k, p) => pushes.push([k, p]);
+    sandbox.fetchWithTimeout = async (url, opt) => {
+      const method = (opt && opt.method) || 'GET';
+      calls.push({ url: String(url), method, body: opt && opt.body ? JSON.parse(opt.body) : null, headers: opt && opt.headers });
+      if (mode === 'missing') return { ok: false, status: 404, text: async () => '{"code":"PGRST205"}', json: async () => ({}) };
+      if (mode === 'rls') return { ok: false, status: 403, text: async () => 'new row violates row-level security policy', json: async () => ({}) };
+      if (method === 'POST' && /staff_messages$/.test(String(url))) { const b = JSON.parse(opt.body); return { ok: true, status: 201, json: async () => b.map((r, i) => Object.assign({ id: 'n' + i, from_key: st.me }, r)) }; }
+      if (/staff_message_reads/.test(String(url)) && method === 'GET') return { ok: true, status: 200, json: async () => [{ message_id: 'r1', member_key: st.me, read_at: 'x' }] };
+      if (/staff_messages\?/.test(String(url))) return { ok: true, status: 200, json: async () => [{ id: 'r1', from_key: '99000060', to_key: st.me, kind: 'direct', body: 'a' }] };
+      return { ok: true, status: 201, json: async () => ({}), text: async () => '' };
+    };
+    try {
+      st.isCEO = false; st.me = '99000041'; st.smsgOff = false; st.smsgRows = []; st.smsgReads = []; st._smsgLocalRead = {}; st.orgOverrides = {};
+      await F.loadStaffMessages();
+      const g = calls[0] || { url: '' };
+      ok(/staff_messages\?select=/.test(g.url) && g.url.includes('or=(to_key.eq.' + encodeURIComponent('"99000041"')) && /to_key\.is\.null/.test(g.url), 'мессеж/татах: надад + миний + бүгдэд (серверийн шүүлт)');
+      ok(/Bearer /.test(String(g.headers && g.headers.Authorization)), 'мессеж/татах: нэвтэрсэн токеноор (RLS)');
+      eq([st.smsgRows.length, st.smsgReads.length], [1, 1], 'мессеж/татах: мессеж + уншсан тэмдэг');
+
+      // Хүснэгтгүй → чимээгүй унтарна, дахин оролдохгүй
+      mode = 'missing'; st.smsgOff = false; calls.length = 0;
+      let err = '';
+      try { await F.loadStaffMessages(); } catch (e) { err = String(e); }
+      eq([err, st.smsgOff], ['', true], '⛔ мессеж/хүснэгтгүй: алдаа шидэхгүй, унтарна');
+      const n0 = calls.length; await F.loadStaffMessages();
+      eq(calls.length, n0, 'мессеж/хүснэгтгүй: дахин сервер дуудахгүй');
+      st.smsgOff = false; mode = 'ok';
+
+      // Менежер «Миний бүх ажилтан» — нэг бүлэг, хүн бүрд push
+      st.me = '99000060'; calls.length = 0; pushes.length = 0;
+      const tg = F.smsgTargets('99000060', vm.runInContext('buildOrgTree()', sandbox)).find(t => t.v === '__subs');
+      await F.smsgSend(tg, '  Маргааш 9-д ирээрэй  ', true);
+      const p = calls.find(c => c.method === 'POST' && /staff_messages$/.test(c.url));
+      ok(!!p && Array.isArray(p.body) && p.body.length === 2 && p.body.every(r => r.kind === 'call' && r.grp && r.body === 'Маргааш 9-д ирээрэй'), 'мессеж/илгээх: доод ажилтан бүрд мөр, нэг бүлэг, «Дуудах» = call');
+      ok(p.body.every(r => !('from_key' in r)), '⛔ мессеж/илгээх: илгээгчийг клиент бичихгүй (DB trigger JWT-ээс)');
+      eq(pushes.map(x => x[0]).sort(), ['99000041', '99000042'], 'мессеж/push: хүлээн авагч бүрд тус тусад нь');
+      ok(pushes.every(x => /дуудаж байна/.test(x[1].title)), 'мессеж/push: дуудлагын гарчиг');
+
+      // Захирал → бүх ажилтан: нэг мөр (to_key null), push идэвхтэй ҮНДСЭН ажилтан бүрд, хоосон түлхүүргүй
+      st.me = '99000080'; calls.length = 0; pushes.length = 0;
+      await F.smsgSend({ v: '__all', kind: 'broadcast', keys: [] }, 'Баярын мэнд', false);
+      const pb = calls.find(c => c.method === 'POST');
+      ok(pb.body.length === 1 && pb.body[0].to_key === null && pb.body[0].kind === 'broadcast', 'мессеж/бүгдэд: нэг мөр, to_key NULL');
+      await new Promise(r => setTimeout(r, 1600));
+      const pk = pushes.map(x => x[0]);
+      ok(pk.length === 4 && pk.every(Boolean) && !pk.includes('99000080') && !pk.includes('99000001') && !pk.includes('99000002'),
+         '⛔ мессеж/бүгдэд push: идэвхтэй үндсэн ажилтан БҮРД, өөртөө/цагийн/гарсан биш, хоосон түлхүүргүй');
+
+      // Богино бичвэр / эрхгүй (RLS 403) → ойлгомжтой алдаа
+      let e1 = ''; try { await F.smsgSend(tg, ' a ', false); } catch (e) { e1 = e.message; }
+      eq(e1, 'Бичвэр хэт богино', 'мессеж/илгээх: хэт богино бичвэр');
+      mode = 'rls'; let e2 = ''; try { await F.smsgSend(tg, 'Сайн уу', false); } catch (e) { e2 = e.message; }
+      eq(e2, 'Энэ хүнд илгээх эрхгүй байна', 'мессеж/илгээх: DB татгалзвал ойлгомжтой');
+      mode = 'ok';
+
+      // Уншсан тэмдэг — өөрийн мөр, upsert
+      st.me = '99000041'; calls.length = 0;
+      await F.smsgMark('r1', true);
+      const m = calls.find(c => c.method === 'POST') || { url: '', body: {} };
+      ok(/staff_message_reads\?on_conflict=message_id,member_key/.test(m.url) && m.body.message_id === 'r1' && m.body.read_at && m.body.acted_at, 'мессеж/уншсан: upsert, «Нээх» = acted_at');
+      ok(/merge-duplicates/.test(String(m.headers && m.headers.Prefer)), 'мессеж/уншсан: давхар дарвал алдаагүй (merge)');
+      eq(st._smsgLocalRead.r1, true, 'мессеж/уншсан: popup дахин гарахгүй');
+    } finally { restore(); }
+  });
+
+  // Холболт + SQL файл
+  const fs2 = require('fs'), path2 = require('path');
+  const src = fs2.readFileSync(path2.join(__dirname, '..', 'app.js'), 'utf8');
+  const d = src.slice(src.indexOf('function renderDashboard()'), src.indexOf('function renderDashboard()') + 8000);
+  ok(/<!--dash-ok-->\s*\$\{smsgBlockHtml\(\)\}/.test(d), 'scan: Тоймд «✉ Мессеж» карт');
+  ok(/taskPromises\.push\(loadProductsCatalog\(\), loadEvaluations\(\), loadStaffMessages\(\)\)/.test(src) && /\n\s*loadStaffMessages\(\);\s+\/\/ ✉/.test(src), 'scan: апп нээхэд + шинэчлэлт бүрд мессеж татна');
+  ok(/data-smsg-open\]'\)\.forEach/.test(src) && /data-smsg-write\]'\)\.forEach/.test(src), 'scan: мессежийн товч холбогдсон');
+  const sqlPath = path2.join(__dirname, '..', 'db', 'staff_messages.sql');
+  const sql = fs2.existsSync(sqlPath) ? fs2.readFileSync(sqlPath, 'utf8') : '';
+  ok(sql.length > 0, 'db/staff_messages.sql байна');
+  const created = [...sql.matchAll(/create policy (\w+)/g)].map(x => x[1]);
+  ok(created.length >= 5 && created.every(n => sql.includes('drop policy if exists ' + n + ' ')), '⛔ SQL: бодлого бүрийн өмнө drop policy if exists (идемпотент)');
+  ok(/alter table staff_messages\s+enable row level security/.test(sql) && /alter table staff_message_reads enable row level security/.test(sql), 'SQL: RLS асаалттай');
+  ok(/revoke all on staff_messages, staff_message_reads from anon, public/.test(sql) && !/grant[^;]*to[^;]*\banon\b/i.test(sql.replace(/--.*$/gm, '')), '⛔ SQL: anon-д юу ч нээхгүй');
+  ok(!/grant[^;]*delete/i.test(sql) && !/for delete/i.test(sql) && !/force row level security/i.test(sql.replace(/--.*$/gm, '')), '⛔ SQL: DELETE эрхгүй, force RLS-гүй');
+  ok(/create table if not exists staff_messages/.test(sql) && /create table if not exists staff_message_reads/.test(sql) && /primary key \(message_id, member_key\)/.test(sql), 'SQL: хүснэгт идемпотент, уншсан тэмдэг хүн бүрээр');
+  ok(/kind in \('direct', 'call'\)[\s\S]*>= 55/.test(sql) && /kind = 'broadcast'[\s\S]*>= 80/.test(sql) && /kind = 'request_up'[\s\S]*sec\.org_level\(to_key\) >/.test(sql),
+     'SQL: эрх = аппын толь (мессеж ≥55, бүгдэд ≥80, хүсэлт зөвхөн дээш)');
+  const vmSrc = (fn) => src.slice(src.indexOf(fn), src.indexOf(fn) + 400);
+  ok(/DASH_MGR_LEVEL/.test(vmSrc('function smsgCanSend')) && vm.runInContext('DASH_MGR_LEVEL', sandbox) === 55 && vm.runInContext('SMSG_ALL_LEVEL', sandbox) === 80,
+     'SQL ↔ апп: босго 55 / 80 ижил');
+  ok(/менежер\|manager\|ерөнхий нягтлан\|ахлах\|нярав' then 60/.test(sql) && /менежер\|manager\|ерөнхий нягтлан\|ахлах\|нярав\/\.test\(r\)\) return 60/.test(src),
+     'SQL ↔ апп: албан тушаалаас түвшин (levelForRole) ижил');
+}
+
 // ═══ ТОЙМЫН ЖАГСААЛТ: эхний N мөр, үлдсэн нь «бусад» (2026-10-09) ═══════
 // `max-height + overflow-y:auto` нь утсанд хуудас доторх хоёр дахь гүйлгэлт —
 // нэг муу өдөр гурван блок эхний дэлгэцийг бүхлээр эзэлж календарь хүрэхгүй болдог байв.

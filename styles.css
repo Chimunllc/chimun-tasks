@@ -8304,6 +8304,31 @@ select.no-asar-len {
 /* Хоосон блокуудын нэг мөр */
 .dash-ok-go { cursor:pointer; text-decoration:underline; }
 .dash-idea-go { min-height:var(--tap-sm); font-size:var(--fs-sm); padding:var(--space-1) var(--space-3); }
+/* Ажилтны мессеж — Тоймын карт + popup (2026-12-09) */
+.smsg-card { display:flex; flex-direction:column; gap:var(--space-1); }
+.smsg-off { color:var(--muted); font-size:var(--fs-sm); }
+.smsg-head { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); font-weight:700; font-size:var(--fs-md); }
+.smsg-n { color:var(--primary); font-size:var(--fs-sm); }
+.smsg-write { margin-left:auto; min-height:var(--tap-sm); font-size:var(--fs-sm); padding:var(--space-1) var(--space-3); }
+.smsg-row { display:block; width:100%; text-align:left; min-height:var(--tap-sm); padding:var(--space-1) var(--space-2); border:1px solid var(--border);
+  border-radius:var(--r-md); background:var(--panel); color:var(--text-soft); font-size:var(--fs-sm); cursor:pointer; overflow-wrap:anywhere; }
+.smsg-row.is-new { border-color:var(--primary); background:var(--primary-soft); color:var(--text); }
+.smsg-row.is-call { border-color:var(--danger); }
+.smsg-t, .smsg-empty { color:var(--muted); font-size:var(--fs-xs); }
+.smsg-sent > summary { cursor:pointer; color:var(--primary); font-size:var(--fs-xs); padding:var(--space-1) 0; }
+.smsg-srow { font-size:var(--fs-xs); color:var(--text-soft); padding:var(--space-1) 0; border-top:1px solid var(--border); overflow-wrap:anywhere; }
+.smsg-rd { color:var(--muted); white-space:nowrap; }
+.smsg-rd.is-all { color:var(--ok); }
+.smsg-dlg .smsg-from { color:var(--muted); font-size:var(--fs-xs); margin-bottom:var(--space-2); }
+.smsg-dlg .smsg-body { font-size:var(--fs-base); color:var(--text); line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere;
+  max-height:50vh; overflow-y:auto; margin-bottom:var(--space-3); }
+.smsg-dlg.is-call { border:2px solid var(--danger); }
+.smsg-dlg.is-call h3 { color:var(--danger); }
+.smsg-lbl { display:flex; flex-direction:column; gap:var(--space-1); font-size:var(--fs-xs); color:var(--muted); margin-bottom:var(--space-2); }
+.smsg-to, .smsg-text { width:100%; font-size:var(--fs-base); padding:var(--space-2); border:1px solid var(--border); border-radius:var(--r-md);
+  background:var(--panel); color:var(--text); box-sizing:border-box; }
+.smsg-text { resize:vertical; margin-bottom:var(--space-3); }
+.smsg-call { display:flex; align-items:center; gap:var(--space-2); font-size:var(--fs-sm); color:var(--danger); margin-bottom:var(--space-2); }
 /* «Цагтаа гарсан» — сараар, нэг мөр (2026-10-05). Картыг бүхэлд нь дарахад задаргаа. */
 .dsp-card { cursor:pointer; }
 .dsp-top { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); }

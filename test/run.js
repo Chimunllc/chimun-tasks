@@ -13934,6 +13934,8 @@ need(['orderCustType']);
   st.isCEO = true;
   ok(/class="att-wrap"/.test(page) && /class="att-datebar"/.test(page), 'ирц: wrapper, огнооны мөр класстай');
   ok(!/style="/.test(page.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<img[^>]*>/g, '')), 'дизайн: ирцийн дэлгэц (svg, нийтлэг <img>-ээс бусад) inline style-гүй');
+  // 2026-12-09: «Ирэх 7 хоногийн ачаалал» картыг ирцийн дэлгэцээс нуусан
+  ok(vm.runInContext('ATT_SHOW_DAY_LOAD', sandbox) === false && !/Ирэх 7 хоногийн ачаалал|хүн-өдөр|class="dl-det"/.test(page), 'ирц: «Ирэх 7 хоногийн ачаалал» карт ирцийн дэлгэцэд ГАРАХГҮЙ');
 
   // «Ачааллын карт»: өдрийн мөрүүд нугалаанд, нээсэн төлөв хадгалагдана; гол тоо ба «чиглэл» тэмдэглэгээ ҮЛДЭНЭ
   st.appOrders = [{ id: 'l1', number: 1, status: 'reserved', starts_at: T + 'T09:00:00+08:00', stops_at: addDaysT(T, 1) + 'T18:00:00+08:00', items: [{ qty: 40 }], note: '' }];

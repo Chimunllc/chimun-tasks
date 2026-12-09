@@ -122,15 +122,15 @@ async function graphql(token, query, variables) {
   return d;
 }
 
-// Fork-ын PR-ын CI-г зөвшөөрнө. ⚠ Репогийн `actions/runs?head_sha=` зөвшөөрөл хүлээж буй fork-ын гүйлтийг БУЦААДАГГҮЙ —
-// workflow бүрээр асууна.
+// Fork-ын PR-ын CI-г зөвшөөрнө. ⚠ Зөвшөөрөл хүлээж буй fork-ын гүйлтийг GitHub `head_sha=`, `status=`, `event=` шүүлттэй
+// асуулгад БУЦААДАГГҮЙ (2026-12-09-нд амьд дээр баталсан) — workflow бүрийн сүүлийн гүйлтүүдийг шүүлтгүй авч кодоор шүүнэ.
 async function approveRuns(REPO, PAT, sha) {
   const wfs = await gh(PAT, 'GET', `/repos/${REPO}/actions/workflows?per_page=100`);
   let n = 0;
   for (const w of ((wfs && wfs.workflows) || []).filter(w => w.state === 'active')) {
-    const runs = await gh(PAT, 'GET', `/repos/${REPO}/actions/workflows/${w.id}/runs?head_sha=${sha}&per_page=20`);
+    const runs = await gh(PAT, 'GET', `/repos/${REPO}/actions/workflows/${w.id}/runs?per_page=50`);
     for (const r of ((runs && runs.workflow_runs) || [])) {
-      if (r.conclusion === 'action_required' || r.status === 'action_required') {
+      if (r.head_sha === sha && (r.conclusion === 'action_required' || r.status === 'action_required')) {
         await gh(PAT, 'POST', `/repos/${REPO}/actions/runs/${r.id}/approve`); n++;
       }
     }

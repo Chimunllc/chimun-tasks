@@ -28171,7 +28171,9 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
     let mm = u.match(/\/pulls\/(\d+)\/files\?per_page=100&page=(\d+)/); if (mm) return mm[2] === '1' ? files[mm[1]] : [];
     if (/\/comments\?per_page/.test(u)) return [];
     if (/\/actions\/workflows\?per_page/.test(u)) return { workflows: [{ id: 7, state: 'active' }] };
-    mm = u.match(/\/workflows\/7\/runs\?head_sha=(\w+)/); if (mm) return { workflow_runs: mm[1] === S1 ? [{ id: 99, conclusion: 'action_required' }] : [] };
+    // Амьд GitHub шиг: head_sha шүүлттэй асуулга fork-ын хүлээгдэж буй гүйлтийг БУЦААХГҮЙ, шүүлтгүй нь буцаана.
+    if (/\/workflows\/7\/runs\?.*head_sha=/.test(u)) return { workflow_runs: [] };
+    if (/\/workflows\/7\/runs\?per_page/.test(u)) return { workflow_runs: [{ id: 98, head_sha: 'other', conclusion: 'action_required' }, { id: 99, head_sha: S1, conclusion: 'action_required' }] };
     if (/\/graphql$/.test(u)) return { data: {} };
     return {};
   };
@@ -28191,6 +28193,7 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
     })();
   } finally { globalThis.fetch = prevFetch; console.log = prevLog; }
   ok(calls.includes('POST /repos/o/r/actions/runs/99/approve'), 'pr-guard ажиллагаа: энгийн PR-ын CI-г зөвшөөрнө');
+  ok(!calls.includes('POST /repos/o/r/actions/runs/98/approve'), 'pr-guard ажиллагаа: өөр commit-ын гүйлтийг зөвшөөрөхгүй');
   ok(calls.some(c => /enablePullRequestAutoMerge.*"id":"N1".*"sha":"1111111aaaaaaa"/.test(c)), 'pr-guard ажиллагаа: энгийн PR-д auto-merge ЗӨВХӨН тэр commit-д');
   ok(calls.some(c => /disablePullRequestAutoMerge.*"id":"N2"/.test(c)) && !calls.some(c => /enablePullRequestAutoMerge.*"N2"/.test(c)), 'pr-guard ажиллагаа: мэдрэмтгий PR-д auto-merge унтарна');
   ok(!calls.some(c => /\/pulls\/3\/|issues\/3\//.test(c)), 'pr-guard ажиллагаа: хамтрагч биш хүний PR-д хүрэхгүй');

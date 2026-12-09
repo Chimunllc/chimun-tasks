@@ -20397,6 +20397,73 @@ async function swFetchTests() {
   st.isCEO = keep.c; st.appOrders = keep.a; st.dashMore = keep.m; st.dspMonth = keep.ym;
 }
 
+// ═══ ТОЙМ: ҮНЭЛГЭЭ САРААР + «💡 Санал хүсэлт» товч (2026-12-09, COO) ═════════
+{
+  const mk = (n, stars, at, text) => ({ id: 'm' + n, number: n, customer: 'Х' + n, status: 'archived',
+    stage_meta: { review: { stars, text: text || '', at } } });
+  const ords = [
+    mk(1, 5, '2026-11-03'), mk(2, 1, '2026-11-20', 'Хоцорсон'), mk(3, 4, '2026-11-25'),
+    mk(4, 3, '2026-10-05'), mk(5, 4, '2026-10-15'), mk(6, 2, '2026-09-01'),
+    mk(7, 5, ''),
+  ];
+  const m = F.reviewMonthStats(ords, '2026-11');
+  eq(m.n, 3, 'үнэлгээ/сар: зөвхөн сонгосон сарын хариулт');
+  eq(m.avg, 3.3, 'үнэлгээ/сар: тэр сарын дундаж');
+  eq(m.bad.map(r => r.number).join(','), '2', 'үнэлгээ/сар: муу нь тэр сараас');
+  eq(m.prevYm, '2026-10', 'үнэлгээ/сар: өмнөх сар');
+  eq(m.prevN, 2, 'үнэлгээ/сар: өмнөх сарын тоо');
+  eq(m.prevAvg, 3.5, 'үнэлгээ/сар: өмнөх сарын дундаж (≥2 хариулт)');
+  eq(m.delta, -0.2, 'үнэлгээ/сар: өөрчлөлт = энэ сар − өмнөх сар');
+  const m10 = F.reviewMonthStats(ords, '2026-10');
+  eq(m10.prevN, 1, 'үнэлгээ/сар: өмнөх сард 1 хариулт');
+  eq(m10.prevAvg, null, '⛔ үнэлгээ/сар: өмнөх сард 2-оос цөөн бол харьцуулахгүй');
+  eq(m10.delta, null, '⛔ үнэлгээ/сар: харьцуулалтгүй бол delta null');
+  const m0 = F.reviewMonthStats(ords, '2026-08');
+  eq(m0.n, 0, 'үнэлгээ/сар: хоосон сар 0');
+  eq(m0.avg, null, 'үнэлгээ/сар: хоосон сарын дундаж null (0 БИШ)');
+  eq(F.reviewMonthStats(ords, '2026-01').prevYm, '2025-12', 'үнэлгээ/сар: жилийн заагаар өмнөх сар');
+  eq(F.reviewMonthStats(null, '2026-11').n, 0, 'үнэлгээ/сар: null → унахгүй');
+  ok(!F.reviewMonthStats(ords, '2026-11').rows.some(r => r.number === 7), 'үнэлгээ/сар: огноогүй үнэлгээ сард орохгүй');
+  eq(F.reviewMonthStats([Object.assign(mk(8, 1, '2026-11-02'), { status: 'deleted' })], '2026-11').n, 0, 'үнэлгээ/сар: больсон захиалга тоологдохгүй');
+
+  // Блокийг ҮНЭХЭЭР зурна: сонгосон сар, муу нь эхэнд, сар сонгогч, харьцуулалт, хоосон сар
+  const st = vm.runInContext('state', sandbox);
+  const keep = { c: st.isCEO, show: st.dashRvShow, ym: st.dashRvYm, more: st.dashMore };
+  st.isCEO = true; st.dashMore = undefined;
+  st.dashRvShow = '2026-11';
+  const h = F.reviewBlockHtml(ords);
+  eq((h.match(/rv-row/g) || []).length, 3, 'үнэлгээ/блок: зөвхөн сонгосон сарын мөр');
+  ok(h.indexOf('#2 ') > 0 && h.indexOf('#2 ') < h.indexOf('#1 ') && h.indexOf('#2 ') < h.indexOf('#3 '), 'үнэлгээ/блок: муу үнэлгээ эхэнд');
+  ok(/id="dash-rv-ym"/.test(h) && /value="2026-11"/.test(h) && /type="month"/.test(h), 'үнэлгээ/блок: сар сонгогч');
+  ok(/3\.3 дундаж · 3 хариулт/.test(h), 'үнэлгээ/блок: сарын дундаж ба тоо');
+  ok(/rv-cmp down/.test(h) && /▼ 0\.2/.test(h) && /3\.5★ \(2 хариулт\)/.test(h), 'үнэлгээ/блок: өмнөх сартай харьцуулалт');
+  st.dashRvShow = '2026-10';
+  ok(!/rv-cmp/.test(F.reviewBlockHtml(ords)), 'үнэлгээ/блок: өмнөх сард <2 бол харьцуулалт гарахгүй');
+  st.dashRvShow = '2026-08';
+  const he = F.reviewBlockHtml(ords);
+  ok(/rv-card/.test(he) && /Энэ сард үнэлгээ алга/.test(he) && /id="dash-rv-ym"/.test(he), '⛔ үнэлгээ/блок: хоосон сард карт нуугдахгүй, «алга» гэж хэлнэ');
+  // БҮХ мөр гарна (нуугдахгүй — «бусад» дотор ч тоологдоно)
+  st.dashRvShow = '2026-11';
+  const lots = Array.from({ length: 9 }, (_, i) => mk(300 + i, 5, '2026-11-1' + i));
+  eq((F.reviewBlockHtml(lots).match(/rv-row/g) || []).length, 9, 'ИНВАРИАНТ: сарын бүх үнэлгээ гарна (таслагдахгүй)');
+  // Эрхгүй хүнд огт гарахгүй (canSeeOrders хаалга хэвээр)
+  st.isCEO = false;
+  const _cso = sandbox.canSeeOrders; sandbox.canSeeOrders = () => false;
+  eq(F.reviewBlockHtml(ords), '', '⛔ үнэлгээ/блок: захиалга харах эрхгүй бол гарахгүй');
+  sandbox.canSeeOrders = _cso;
+  st.isCEO = keep.c; st.dashRvShow = keep.show; st.dashRvYm = keep.ym; st.dashMore = keep.more;
+
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  const d = src.slice(src.indexOf('function renderDashboard()'), src.indexOf('function renderDashboard()') + 6000);
+  ok(/state\.dashRvShow = state\.dashRvYm \|\| todayStr\(\)\.slice\(0, 7\)/.test(d), 'scan: үнэлгээний сар өгөгдмөл = энэ сар');
+  const b = d.indexOf('sessionExpiredBannerHtml()'), i = d.indexOf('dash-idea-go'), s = d.indexOf('stuckBlockHtml(');
+  ok(b > 0 && i > b && i < s, 'scan: «💡 Санал хүсэлт» Тоймын хамгийн дээр (тууз → товч → гацсан)');
+  ok(/class="btn dash-idea-go" data-ic-write>💡 Санал хүсэлт</.test(d), 'scan: товч «Санал бичих»-тэй ижил data-ic-write-ийг ашиглана (шинэ маягт биш)');
+  ok(/getElementById\('dash-rv-ym'\)\?\.addEventListener\('change', \(e\) => \{ state\.dashRvYm = /.test(src), 'scan: үнэлгээний сар сонгогч ажиллана');
+  const rv = src.slice(src.indexOf('function reviewBlockHtml'), src.indexOf('function dispatchDayRows'));
+  ok(/if \(!canSeeOrders\(\)\) return '';/.test(rv), 'scan: үнэлгээний блокийн эрхийн хаалга хэвээр');
+}
+
 // ═══ ДАМЖЛАГЫН СХЕМ — PIPELINE-ээс өөрөө угсарна (2026-10-04, CEO) ═════
 {
   const S = F.pipelineSteps;

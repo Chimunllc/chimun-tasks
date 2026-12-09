@@ -5057,6 +5057,7 @@ function renderTaskList() {
     wrap.querySelectorAll('[data-po-go]').forEach(el => el.addEventListener('click', () => { if (!canSeePurchases()) return; state.view = 'purchases'; state._poTab = 'ordered'; render(); }));
     wrap.querySelectorAll('[data-po-recv]').forEach(el => el.addEventListener('click', (e) => { e.stopPropagation(); openPoReceiveModal(el.dataset.poRecv); }));
     wrap.querySelectorAll('[data-ic-write]').forEach(el => el.addEventListener('click', () => { state.view = 'ideas'; render(); }));
+    wrap.querySelectorAll('[data-me-go]').forEach(el => el.addEventListener('click', () => { state.view = 'mine'; render(); }));
     document.getElementById('dash-top-ym')?.addEventListener('change', (e) => { state.dashTopYm = e.target.value || ''; render(); });
     document.getElementById('dash-rv-ym')?.addEventListener('change', (e) => { state.dashRvYm = e.target.value || ''; render(); });
     return;
@@ -36414,7 +36415,7 @@ function missedBlockHtml() {
   }
   const f = pbxFollowups(state.pbxLog, { from: addDays(todayStr(), -MISSED_DAYS), ws: tariffWorkStart(), we: tariffWorkEnd() });
   const open = pbxOpenCalls(f, state.pbxCb, state.appOrders || []).filter(x => !x.done).sort(pbxByRecent);
-  if (!open.length) return `<div class="rv-card mcd-card mcd-ok" data-mcd-go="1" role="button" tabindex="0">✓ Буцаж залгах дуудлага алга</div>`;
+  if (!open.length) return dashOkCard('missed', `<div class="rv-card mcd-card mcd-ok" data-mcd-go="1" role="button" tabindex="0">✓ Буцаж залгах дуудлага алга</div>`);
   const idx = pbxNameIndex(state.customers || [], state.appOrders || []);
   const rows = open.slice(0, DASH_LIST_SHOW).map(r => {
     const w = pbxWho(r.peer, idx);
@@ -36470,7 +36471,7 @@ function canSeeDashMgrBlocks() {
 function arBlockHtml(orders) {
   if (!canSeeOrders() || !canSeeDashMgrBlocks()) return '';
   const rows = arRows(receivablesData().items, orders, todayStr());
-  if (!rows.length) return `<div class="rv-card stk-card stk-ok">✓ Хугацаа хэтэрсэн авлага алга</div>`;
+  if (!rows.length) return dashOkCard('ar', `<div class="rv-card stk-card stk-ok">✓ Хугацаа хэтэрсэн авлага алга</div>`);
   const open = rows.filter(r => !r.snoozed);
   const sum = rows.reduce((s, r) => s + Number(r.balance || 0), 0);
   const row = (r) => `<div class="ar-row${r.snoozed ? ' ar-done' : ''}">
@@ -36521,7 +36522,7 @@ function poRecvBlockHtml() {
   }
   const pos = scope === 'own' ? state.purchases.filter(p => p && String(p.created_by || '') === String(state.me || '')) : state.purchases;
   const list = poOutstanding(pos, todayStr());
-  if (!list.length) return scope === 'own' ? '' : `<div class="rv-card stk-card stk-ok">✓ Хүлээн аваагүй бараа алга</div>`;
+  if (!list.length) return scope === 'own' ? '' : dashOkCard('po', `<div class="rv-card stk-card stk-ok">✓ Хүлээн аваагүй бараа алга</div>`);
   const pcs = list.reduce((n, r) => n + r.pcs, 0);
   const rows = list.map(r => `<div class="por-row">
       <button type="button" class="ui-raw por-main" data-po-go="1">
@@ -36538,7 +36539,7 @@ function poRecvBlockHtml() {
 function stuckBlockHtml(orders) {
   if (!canSeeOrders() || !canSeeDashMgrBlocks()) return '';
   const list = stuckOrders(orders, todayStr());
-  if (!list.length) return `<div class="rv-card stk-card stk-ok">✓ Гацсан захиалга алга — бүх дамжлага хугацаандаа</div>`;
+  if (!list.length) return dashOkCard('stuck', `<div class="rv-card stk-card stk-ok">✓ Гацсан захиалга алга — бүх дамжлага хугацаандаа</div>`);
   const rows = list.map(r => `<button type="button" class="stk-row ui-raw" data-rv-open="${escapeHtml(String(r.number ?? ''))}">
       <span class="stk-no">#${escapeHtml(String(r.number ?? ''))}</span>
       <span class="stk-main"><span class="stk-cust">${escapeHtml(r.customer || '—')}</span><span class="stk-step">хүлээж буй: ${escapeHtml(r.label)}</span></span>
@@ -49846,6 +49847,45 @@ function exportAllReports() {
   showToast(`${month} сарын бүх тайлан Excel-д татагдлаа`, 'success');
 }
 
+/* ─── ТОЙМЫН БҮТЭЦ (2026-12-09, ҮАХ захирал) ───────────────────────────────
+   ① «Миний өнөөдөр» — хэрэглэгчийн өөрийн ажлын 3 тоо (өнөөдөр · хүлээн аваагүй · хоцорсон),
+     дарахад «Миний ажил». Шинэ өгөгдөл БАЙХГҮЙ — state.tasks + байгаа туслахууд.
+     ⛔ «Хүлээн аваагүй» = ажлын мөрөнд «👀 Хүлээн авлаа» чип гарах НӨХЦӨЛТЭЙ ЯГ ИЖИЛ — тоо дарж
+       ороход хүлээн авах зүйл олдохгүй байх ёсгүй.
+   ② «✓ … алга» хоосон картууд (гацсан · дуудлага · бараа · авлага) Тойм дээр НЭГ мөр.
+     Харах эрхгүй блок '' буцаадаг тул мөрөнд ОРОХГҮЙ. Хоосон биш блок өмнөх шигээ.
+     ⛔ Блокийн функцийг Тоймоос гадна (тест г.м.) дуудвал «алга» карт хэвээр — цуглуулагч
+       зөвхөн renderDashboard-ын дотор идэвхтэй. CEO-гийн блокийн дараалал өөрчлөгдөөгүй. */
+function myTaskCounts(tasks, me, today, cfg) {
+  const out = { today: 0, ack: 0, late: 0 };
+  if (!me) return out;
+  for (const t of (tasks || [])) {
+    if (!t || t._isFinance || t.kind === 'finance_request' || !isTaskParticipant(t, me)) continue;
+    if (t.status === 'done' || t.status === 'declined' || t.status === 'deleted') continue;
+    const due = String(t.due || '').slice(0, 10);
+    if (due === today) out.today++;
+    else if (/^\d{4}-\d{2}-\d{2}$/.test(due) && due < today) out.late++;
+    if (t.createdBy !== me && taskPtsEligible(t, cfg) && !taskAckTs(t)) out.ack++;
+  }
+  return out;
+}
+function myTodayHtml() {
+  if (!state.me) return '';
+  const c = myTaskCounts(state.tasks, state.me, todayStr(), taskPtsCfg());
+  const b = (cls, label, n) => `<button type="button" class="ui-raw dash-me-n${n ? ' ' + cls : ''}" data-me-go="mine">${label} <b>${n}</b></button>`;
+  return `<div class="dash-me" aria-label="Миний өнөөдөр">${b('is-on', '📅 Өнөөдөр', c.today)}${b('is-ack', '👀 Хүлээн аваагүй', c.ack)}${b('is-late', '⏰ Хоцорсон', c.late)}</div>`;
+}
+const DASH_OK_ORDER = [['stuck', 'гацсан'], ['missed', 'дуудлага'], ['po', 'бараа'], ['ar', 'авлага']];
+function dashOkCard(kind, html) {
+  if (Array.isArray(state._dashOkSink)) { state._dashOkSink.push(kind); return ''; }
+  return html;
+}
+function dashOkLineHtml(kinds) {
+  const ks = DASH_OK_ORDER.filter(([k]) => (kinds || []).includes(k));
+  if (!ks.length) return '';
+  const part = ([k, label]) => k === 'missed' ? `<span class="dash-ok-go" data-mcd-go="1" role="button" tabindex="0">${label} 0</span>` : `${label} 0`;
+  return `<div class="rv-card stk-card stk-ok dash-allok">✓ Хэвийн — ${ks.map(part).join(' · ')}</div>`;
+}
 function renderDashboard() {
   const today = todayStr();
   const isCEO = !!state.isCEO;
@@ -49867,13 +49907,18 @@ function renderDashboard() {
   const topPerformers = stageTopPerformers(state.appOrders || [], topYm, topRoster);
   // Үнэлгээний блокийн сар — сонгоогүй бол энэ сар (dashTopYm-тэй ижил: сар солигдоход өөрөө шилжинэ)
   state.dashRvShow = state.dashRvYm || todayStr().slice(0, 7);
-
-  return `
+  // «✓ … алга» хоосон картуудыг цуглуулж НЭГ мөр болгоно (dashOkCard). ⚠ finally-д ЗААВАЛ цэвэрлэнэ —
+  // эс бөгөөс Тоймоос бусад газар блокийн «алга» карт алга болно.
+  state._dashOkSink = [];
+  let _okKinds = [], html = '';
+  try {
+  html = `
     <div class="dashboard">
       ${sessionExpiredBannerHtml()}
       ${/* «💡 Санал хүсэлт» — БҮХ ажилтанд, хамгийн дээр (2026-12-09, COO). Шинэ маягт БИШ —
           «✍ Санал бичих»-тэй ИЖИЛ `data-ic-write` → санал санаачлагын дэлгэц. */ ''}
-      <div class="dash-idea"><button type="button" class="btn dash-idea-go" data-ic-write>💡 Санал хүсэлт</button></div>
+      <div class="dash-idea">${myTodayHtml()}<button type="button" class="btn dash-idea-go" data-ic-write>💡 Санал хүсэлт</button></div>
+      <!--dash-ok-->
       ${/* ⛔ ДАРААЛАЛ = CEO-гийн шийдвэр (2026-10-05): ① гацсан захиалга ② буцаж залгаагүй дуудлага ③ календарь
           ④ цагтаа хүрсэн % ⑤ үнэлгээ (муу нь дээр) ⑥ шилдэг гүйцэтгэгч. Scan-тест хаана. */ ''}
       ${stuckBlockHtml(state.appOrders || [])}
@@ -49911,6 +49956,8 @@ function renderDashboard() {
       ${ideaCreditsHtml()}
     </div>
   `;
+  } finally { _okKinds = state._dashOkSink || []; state._dashOkSink = null; }
+  return html.replace('<!--dash-ok-->', dashOkLineHtml(_okKinds));
 }
 
 /* ─── Personal KPI (ажилтны хувийн тойм) ───────────────── */

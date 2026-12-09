@@ -6,13 +6,15 @@
 // ӨГӨХГҮЙ: бичих эрхтэй хүн салбар дээр workflow ажиллуулж репогийн нууцыг (CLAUDE_CODE_OAUTH_TOKEN, NIGHT_PAT,
 // DATA_READ_JWT) уншиж чадна. Fork-ын PR-д нууц хүрэхгүй.
 //
-// Урсгал (.github/workflows/pr-guard.yml, pull_request_target — код нь ҮРГЭЛЖ main-аас, PR-ын кодыг ажиллуулахгүй):
-//   • Зохиогч `vars.PARTNER_LOGINS`-д байхгүй бол юу ч хийхгүй (гадны санамсаргүй PR автоматаар орохгүй).
+// Урсгал (.github/workflows/pr-guard.yml, 10 минут тутам + гараар; код нь ҮРГЭЛЖ main-аас, PR-ын кодыг ажиллуулахгүй):
+//   ⛔ pull_request_target-ыг GitHub 2026-12-02-оос нийтийн репод анхдагчаар ХААСАН (startup_failure) — буцааж бүү тавь.
+//   • Нээлттэй PR бүрээс зөвхөн `vars.PARTNER_LOGINS`-ийн хүнийхийг авна (гадны санамсаргүй PR автоматаар орохгүй).
 //   • analyze(): мөнгө, цалин, урамшуулал, эрх, DB, CI, агентын дүрэм хөндсөн бол «мэдрэмтгий».
 //     Тэр хүн ашгийн хувиа ERP-ийн тооцоогоор авдаг тул эдгээрийг өөрөө оруулж болохгүй.
 //   • Мэдрэмтгий биш → fork-ын CI-г зөвшөөрч (approve), auto-merge асаана → lint ногоон бол өөрөө орно.
 //   • Мэдрэмтгий → auto-merge унтарна, CI зөвшөөрөгдөхгүй, PR-д тайлбар бичнэ. CEO (эсвэл түүний Claude) PR-ыг
-//     шалгаад `CEO-баталсан` шошго тавивал дахин шалгаж оруулна. Шинэ commit ирвэл шошго ӨӨРӨӨ авагдана.
+//     шалгаад эзний (Chimunllc) нэрээр `CEO-баталсан <commit>` гэсэн сэтгэгдэл бичвэл тэр commit-ыг оруулна.
+//     Шинэ commit ирвэл commit таарахгүй тул баталгаа ӨӨРӨӨ хүчингүй болно.
 //   • Репогийн тохиргоо: fork-ын CI бүрт зөвшөөрөл (`all_external_contributors`) — эс бөгөөс lint зөвшөөрөлгүй
 //     ажиллаж, мэдрэмтгий засвар auto-merge-ээр орох нүх үлдэнэ.
 //
@@ -20,7 +22,7 @@
 // ═════════════════════════════════════════════════════════════════════════
 'use strict';
 
-const APPROVE_LABEL = 'CEO-баталсан';
+const APPROVE_WORD = 'CEO-баталсан';
 const MARK = '<!-- pr-guard -->';
 
 // Эдгээр файлд хүрвэл ҮРГЭЛЖ CEO батална: CI, DB/эрх, VPS скрипт, агентын дүрэм, CI-ийн тохиргоо.
@@ -76,23 +78,28 @@ function analyze(files) {
   return { sensitive: reasons.length > 0, reasons };
 }
 
-// CEO баталсан эсэх: шошго БИЙ, сүүлд түүнийг тавьсан хүн нь эзэн. (Хамтрагч fork-оос бичих эрхгүй тул шошго тавьж
-// чадахгүй; нэмэлт хамгаалалт болгож хэн тавьсныг шалгана.)
-function approvedBy(labels, events, owner) {
-  if (!(labels || []).some(l => (l && l.name) === APPROVE_LABEL)) return false;
-  const last = (events || []).filter(e => e && e.event === 'labeled' && e.label && e.label.name === APPROVE_LABEL).pop();
-  return !!(last && last.actor && String(last.actor.login).toLowerCase() === String(owner).toLowerCase());
+// CEO баталсан эсэх: эзний (owner) бичсэн «CEO-баталсан <sha>» сэтгэгдэл ОДООГИЙН head commit-той таарна.
+// Хамтрагч эзний нэрээр сэтгэгдэл бичиж чадахгүй; шинэ commit ирвэл sha таарахгүй тул баталгаа хүчингүй.
+function approvedBy(comments, owner, headSha) {
+  const head = String(headSha || '').toLowerCase();
+  if (head.length < 7) return false;
+  return (comments || []).some(c => {
+    if (!c || !c.user || String(c.user.login).toLowerCase() !== String(owner).toLowerCase()) return false;
+    const m = String(c.body || '').match(/CEO-баталсан\s+([0-9a-f]{7,40})/i);
+    return !!(m && head.startsWith(m[1].toLowerCase()));
+  });
 }
 
 function partnerList(s) {
   return String(s || '').split(/[\s,]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 }
 
-function commentBody(res, approved) {
-  if (!res.sensitive) return MARK + '\n✅ Энэ засвар мөнгө, цалин, эрхийн кодод хүрээгүй. Шалгалт ногоон болмогц өөрөө нэгтгэгдэнэ.';
-  if (approved) return MARK + '\n✅ CEO баталсан. Шалгалт ногоон болмогц нэгтгэгдэнэ.';
-  return MARK + '\n🔒 Энэ засвар CEO-гийн зөвшөөрөл шаардана:\n' + res.reasons.map(r => '- ' + r).join('\n') +
-    '\n\nCEO эсвэл түүний Claude шалгаад `' + APPROVE_LABEL + '` шошго тавина. Шинэ commit нэмбэл дахин батална.';
+function commentBody(res, approved, headSha) {
+  const sha = String(headSha || '').slice(0, 7);
+  if (!res.sensitive) return MARK + '\n✅ Энэ засвар (' + sha + ') мөнгө, цалин, эрхийн кодод хүрээгүй. Шалгалт ногоон болмогц өөрөө нэгтгэгдэнэ.';
+  if (approved) return MARK + '\n✅ CEO баталсан (' + sha + '). Шалгалт ногоон болмогц нэгтгэгдэнэ.';
+  return MARK + '\n🔒 Энэ засвар (' + sha + ') CEO-гийн зөвшөөрөл шаардана:\n' + res.reasons.map(r => '- ' + r).join('\n') +
+    '\n\nCEO эсвэл түүний Claude шалгаад `' + APPROVE_WORD + ' ' + sha + '` гэж сэтгэгдэл бичнэ. Шинэ commit нэмбэл дахин батална.';
 }
 
 // ── GitHub-тай ажиллах (зөвхөн workflow-оос) ──
@@ -114,64 +121,76 @@ async function graphql(token, query, variables) {
   }
   return d;
 }
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function run(env) {
-  const { REPO, PR, AUTHOR, HEAD_SHA, ACTION, OWNER_LOGIN } = env;
-  const T = env.GH_TOKEN, PAT = env.PAT;
-  const partners = partnerList(env.PARTNER_LOGINS);
-  if (!partners.includes(String(AUTHOR).toLowerCase())) { console.log('pr-guard: ' + AUTHOR + ' хамтрагчийн жагсаалтад байхгүй, юу ч хийхгүй.'); return; }
-  if (!PAT) throw new Error('NIGHT_PAT алга: CI-г зөвшөөрөх, auto-merge асаах боломжгүй.');
+// Fork-ын PR-ын CI-г зөвшөөрнө. ⚠ Репогийн `actions/runs?head_sha=` зөвшөөрөл хүлээж буй fork-ын гүйлтийг БУЦААДАГГҮЙ —
+// workflow бүрээр асууна.
+async function approveRuns(REPO, PAT, sha) {
+  const wfs = await gh(PAT, 'GET', `/repos/${REPO}/actions/workflows?per_page=100`);
+  let n = 0;
+  for (const w of ((wfs && wfs.workflows) || []).filter(w => w.state === 'active')) {
+    const runs = await gh(PAT, 'GET', `/repos/${REPO}/actions/workflows/${w.id}/runs?head_sha=${sha}&per_page=20`);
+    for (const r of ((runs && runs.workflow_runs) || [])) {
+      if (r.conclusion === 'action_required' || r.status === 'action_required') {
+        await gh(PAT, 'POST', `/repos/${REPO}/actions/runs/${r.id}/approve`); n++;
+      }
+    }
+  }
+  return n;
+}
 
+async function processPr(env, pr, dry) {
+  const { REPO, OWNER_LOGIN } = env, T = env.GH_TOKEN, PAT = env.PAT;
+  const num = pr.number, sha = pr.head.sha;
   const files = [];
   for (let page = 1; page <= 30; page++) {
-    const part = await gh(T, 'GET', `/repos/${REPO}/pulls/${PR}/files?per_page=100&page=${page}`);
+    const part = await gh(T, 'GET', `/repos/${REPO}/pulls/${num}/files?per_page=100&page=${page}`);
     if (!part || !part.length) break;
     files.push(...part);
     if (part.length < 100) break;
   }
   const res = analyze(files);
-  const pr = await gh(T, 'GET', `/repos/${REPO}/pulls/${PR}`);
-  if (!pr || pr.state !== 'open') return;
-
-  // Шинэ commit = өмнөх баталгаа хүчингүй.
-  if (ACTION === 'synchronize' && (pr.labels || []).some(l => l.name === APPROVE_LABEL)) {
-    await gh(T, 'DELETE', `/repos/${REPO}/issues/${PR}/labels/${encodeURIComponent(APPROVE_LABEL)}`);
-    pr.labels = (pr.labels || []).filter(l => l.name !== APPROVE_LABEL);
-  }
-  const events = await gh(T, 'GET', `/repos/${REPO}/issues/${PR}/events?per_page=100`) || [];
-  const approved = approvedBy(pr.labels, events, OWNER_LOGIN);
+  const comments = await gh(T, 'GET', `/repos/${REPO}/issues/${num}/comments?per_page=100`) || [];
+  const approved = approvedBy(comments, OWNER_LOGIN, sha);
   const go = !res.sensitive || approved;
-  console.log('pr-guard:', JSON.stringify({ pr: PR, author: AUTHOR, sensitive: res.sensitive, approved, reasons: res.reasons }));
+  console.log('pr-guard #' + num + ':', JSON.stringify({ author: pr.user.login, sha: sha.slice(0, 7), sensitive: res.sensitive, approved, go, reasons: res.reasons }));
+  if (dry) return;
 
-  // Тайлбар: нэг сэтгэгдлийг шинэчилнэ (давхардуулахгүй).
-  const body = commentBody(res, approved);
-  const comments = await gh(T, 'GET', `/repos/${REPO}/issues/${PR}/comments?per_page=100`) || [];
+  const body = commentBody(res, approved, sha);
   const mine = comments.find(c => String(c.body || '').startsWith(MARK));
   if (mine) { if (mine.body !== body) await gh(T, 'PATCH', `/repos/${REPO}/issues/comments/${mine.id}`, { body }); }
-  else await gh(T, 'POST', `/repos/${REPO}/issues/${PR}/comments`, { body });
+  else await gh(T, 'POST', `/repos/${REPO}/issues/${num}/comments`, { body });
 
   if (!go) {
     await graphql(PAT, 'mutation($id:ID!){disablePullRequestAutoMerge(input:{pullRequestId:$id}){clientMutationId}}', { id: pr.node_id });
     return;
   }
-  // Fork-ын CI-г зөвшөөрнө (гүйлт үүсэхийг хэсэг хүлээнэ).
-  for (let i = 0; i < 12; i++) {
-    const runs = await gh(PAT, 'GET', `/repos/${REPO}/actions/runs?head_sha=${HEAD_SHA}&per_page=50`);
-    const pend = ((runs && runs.workflow_runs) || []).filter(r => r.status === 'action_required' || r.conclusion === 'action_required');
-    for (const r of pend) await gh(PAT, 'POST', `/repos/${REPO}/actions/runs/${r.id}/approve`);
-    if (pend.length || ((runs && runs.workflow_runs) || []).some(r => r.event === 'pull_request')) break;
-    await sleep(10000);
-  }
-  // Эзний токеноор нэгтгэнэ — GitHub Pages ердийн замаар шинэчлэгдэнэ.
-  await graphql(PAT, 'mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id, mergeMethod:SQUASH}){clientMutationId}}', { id: pr.node_id });
+  const n = await approveRuns(REPO, PAT, sha);
+  if (n) console.log('pr-guard #' + num + ': ' + n + ' CI гүйлтийг зөвшөөрөв');
+  // Эзний токеноор нэгтгэнэ — GitHub Pages ердийн замаар шинэчлэгдэнэ. Auto-merge нь ТЭР commit-д л үйлчилнэ:
+  // шинэ commit ирвэл дараагийн шалгалт дахин шийднэ (шинэ commit-ын CI зөвшөөрөлгүй тул түүнээс өмнө орохгүй).
+  await graphql(PAT, 'mutation($id:ID!,$sha:GitObjectID){enablePullRequestAutoMerge(input:{pullRequestId:$id, mergeMethod:SQUASH, expectedHeadOid:$sha}){clientMutationId}}', { id: pr.node_id, sha });
 }
 
-module.exports = { analyze, approvedBy, partnerList, changedLines, commentBody, APPROVE_LABEL, MARK };
+async function run(env, dry) {
+  const partners = partnerList(env.PARTNER_LOGINS);
+  if (!partners.length) { console.log('pr-guard: PARTNER_LOGINS хоосон, юу ч хийхгүй.'); return; }
+  if (!env.PAT && !dry) throw new Error('NIGHT_PAT алга: CI-г зөвшөөрөх, auto-merge асаах боломжгүй.');
+  const prs = await gh(env.GH_TOKEN, 'GET', `/repos/${env.REPO}/pulls?state=open&per_page=100`) || [];
+  const mine = prs.filter(p => p && p.user && partners.includes(String(p.user.login).toLowerCase()) && !p.draft);
+  if (!mine.length) { console.log('pr-guard: хамтрагчийн нээлттэй PR алга.'); return; }
+  let bad = 0;
+  for (const pr of mine) {
+    try { await processPr(env, pr, dry); }
+    catch (e) { bad++; console.error('pr-guard #' + pr.number + ' алдаа:', e.message); }
+  }
+  if (bad) process.exitCode = 1;
+}
+
+module.exports = { analyze, approvedBy, partnerList, changedLines, commentBody, run, APPROVE_WORD, MARK };
 
 if (require.main === module) {
-  if (process.argv.includes('--run')) {
-    run(process.env).catch(e => { console.error('pr-guard алдаа:', e.message); process.exit(1); });
+  if (process.argv.includes('--run') || process.argv.includes('--dry')) {
+    run(process.env, process.argv.includes('--dry')).catch(e => { console.error('pr-guard алдаа:', e.message); process.exit(1); });
   } else if (process.argv.includes('--token-check')) {
     // NIGHT_PAT хүчинтэй эсэх (токены утгыг хэвлэхгүй).
     fetch('https://api.github.com/user', { headers: { Authorization: 'Bearer ' + process.env.PAT, 'User-Agent': 'pr-guard' } })

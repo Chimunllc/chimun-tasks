@@ -3116,11 +3116,16 @@ function toggleFinanceFileInput(inputId, show) {
   }
 }
 
+/* Шилжүүлгийн баримтын урьдчилан харах — зураг бол тайл, бусад файл бол холбоос (2026-12-09).
+   ⚠ Загвар нь `renderFinanceFileList`-тэй ИЖИЛ `.ffl-*` фамилыг ДАХИН АШИГЛАНА
+     (тэр хоёр ижил тайл, ижил модалын дотор) — шинэ класс үүсгэхгүй.
+   ⚠ `.modal .ffl-th` нь `.modal` угтвар шаарддаг — `#f-payment-preview` нь `#finance-modal > .modal`-ын дотор байгааг баталсан.
+     Шинэ газарт дуудвал түүнийг ЗААВАЛ шалга (өгөгдмөл бол тайл нүцгэн товч болно). */
 function renderProofPreview(elId, url, label) {
   const el = document.getElementById(elId);
   if (!el) return;
   if (!url) {
-    el.innerHTML = `<span style="color:var(--muted);font-size:11px;">${label} баримт хавсаргаагүй</span>`;
+    el.innerHTML = `<span class="ffl-empty">${label} баримт хавсаргаагүй</span>`;
     return;
   }
   const m = String(url).match(/[?&]id=([\w-]+)|\/d\/([\w-]+)/);
@@ -3129,9 +3134,9 @@ function renderProofPreview(elId, url, label) {
   const isImage = id || /\.(jpe?g|png|gif|webp|heic|bmp)(\?|$)/i.test(url);
   if (isImage) {
     const full = id ? `https://lh3.googleusercontent.com/d/${id}=w1600` : url;
-    el.innerHTML = `<button type="button" data-lightbox="${escapeHtml(full)}" title="${escapeHtml(label)} баримт" style="display:inline-block;width:180px;height:180px;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:var(--panel-hover);padding:0;cursor:zoom-in;"><img src="${escapeHtml(thumb)}" alt="${escapeHtml(label)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" /></button>`;
+    el.innerHTML = `<button type="button" data-lightbox="${escapeHtml(full)}" title="${escapeHtml(label)} баримт" class="ffl-th"><img src="${escapeHtml(thumb)}" alt="${escapeHtml(label)}" loading="lazy" /></button>`;
   } else {
-    el.innerHTML = `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:underline;"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>${escapeHtml(label)} баримтыг харах</a>`;
+    el.innerHTML = `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="ffl-link"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ffl-ico"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>${escapeHtml(label)} баримтыг харах</a>`;
   }
 }
 

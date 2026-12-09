@@ -11415,7 +11415,12 @@ select.no-asar-len {
    зай 6px байсан; чипийн нийтлэг `--space-2` (8px)-д НЭГТГЭВ — мөр 4px өндөр
    болсон, бусад бүх тооцоолсон утга ЯГ ижил (390/1200px-д хэмжиж баталсан). */
 .ffl-file { width: 100%; }
-.ffl-link { color: var(--primary); text-decoration: underline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Холбоосын СУУРЬ дүрэм — `renderProofPreview`-ийн «баримтыг харах» холбоос ч дахин ашиглана (2026-12-09).
+   ⚠ Таслалт (`nowrap`/`ellipsis`) ЗӨВХӨН файлын чипийн дотор: тэнд нэр нь `.file-chip-name`-ийн
+     `flex: 1` flex item тул урт файлын нэр чипийг тэлэх ёстой биш. Бүтэн өргөнтэй
+     баримтын холбоосод `nowrap` тавивал 320px-д хэвтээ гүйлт үүснэ. */
+.ffl-link { color: var(--primary); text-decoration: underline; }
+.ffl-file .ffl-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Файлын мөрийн ✕ — `.pm-bi-rm`-тэй ижил (нүцгэн, улаан бичвэр) */
 .modal .ffl-file-rm {
   background: none; border: none; color: var(--danger);

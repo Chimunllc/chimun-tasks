@@ -28069,6 +28069,48 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   ok(/\.modal \.ffl-rm\s*\{[^}]*var\(--on-primary\)/.test(cssFl), 'CSS: өнцгийн ✕-ийн цагаан нь --on-primary токен');
 }
 
+/* ═══ ШИЛЖҮҮЛГИЙН БАРИМТЫН УРЬДЧИЛАН ХАРАХ = КЛАСС (2026-12-09) ═══
+   `renderProofPreview` нь 5 inline `style=`-тэй байв (баримтгүй бичвэр · 180×180
+   тайл · зураг · файлын холбоос · дүрс). Дизайны гэрээний #1 (давхардлыг нэгтгэ):
+   түүний тайл нь `renderFinanceFileList`-ийн `.ffl-th` тайлтай ЯГ ИЖИЛ бөгөөд
+   ИЖИЛ модалын дотор тул шинэ класс үүсгэсэнгүй — `.ffl-*`-ыг дахин ашиглана.
+   ⚙ Гол эрсдэл: `.modal .ffl-th` нь `.modal` угтвартай тул тайл модалын ГАДНА
+     нүцгэн товч болно — тиймээс дуудагч нь үргэлж `#finance-modal`-ын дотор байхыг шалгана. */
+{
+  const srcPp = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const cssPp = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  const htmlPp = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const i0 = srcPp.indexOf('function renderProofPreview(');
+  ok(i0 > 0, 'renderProofPreview: функц олдов');
+  const bodyPp = srcPp.slice(i0, srcPp.indexOf('\n}', i0));
+  // ① Функцийн биед inline style ҮЛДЭЭГҮЙ
+  eq((bodyPp.match(/style="/g) || []).length, 0, 'баримтын урьдчилан харах: inline style= 0');
+  // ② Гурван салаа бүр өөрийн класстай
+  ok(/<span class="ffl-empty">/.test(bodyPp), 'баримтгүй бичвэр = .ffl-empty');
+  ok(/class="ffl-th"/.test(bodyPp), 'зургийн тайл = .ffl-th');
+  ok(/class="ffl-link"/.test(bodyPp), 'файлын холбоос = .ffl-link');
+  ok(/class="ffl-ico"/.test(bodyPp), 'хавсралтын дүрс = .ffl-ico');
+  // ③ СУУРЬ ДҮРЭМ — класс бүр CSS-д тодорхойлогдсон (нүцгэн болохгүй)
+  for (const cl of ['ffl-empty', 'ffl-th', 'ffl-link', 'ffl-ico']) {
+    ok(new RegExp('\\.' + cl + '[^-\\w]').test(cssPp), `CSS: «.${cl}» тодорхойлогдсон (суурь дүрэм бий)`);
+  }
+  // ④ Зургийн дотоод дүрэм = дэд сонгогч (img-д тусдаа класс бичихгүй)
+  ok(/\.modal \.ffl-th img\s*\{[^}]*object-fit:\s*cover/.test(cssPp),
+    'CSS: тайлын зураг нь `.modal .ffl-th img` дэд дүрмээр');
+  // ⑤ Дуудагч нь `.modal` дотор — тайлын дүрэм хүрнэ
+  ok(/renderProofPreview\('f-payment-preview'/.test(srcPp), 'scan: дуудагч = #f-payment-preview');
+  const iFm = htmlPp.indexOf('id="finance-modal"');
+  const iPv = htmlPp.indexOf('id="f-payment-preview"');
+  ok(iFm > 0 && iPv > iFm, 'DOM: #f-payment-preview нь #finance-modal-ын дотор (`.modal .ffl-th` хүрнэ)');
+  // ⑥ Таслалт ЗӨВХӨН файлын чипийн дотор — бүтэн өргөнтэй холбоос босоо мөрт багтана
+  ok(/\.ffl-link\s*\{\s*color:\s*var\(--primary\);\s*text-decoration:\s*underline;\s*\}/.test(cssPp),
+    'CSS: `.ffl-link` суурь нь зөвхөн өнгө + доогуур зураас');
+  ok(/\.ffl-file \.ffl-link\s*\{[^}]*white-space:\s*nowrap/.test(cssPp),
+    'CSS: таслалт нь `.ffl-file .ffl-link` дэд дүрмээр');
+  // ⑦ Шинэ !important ба хатуу px нэмээгүй
+  ok(!/\.ffl-file \.ffl-link\s*\{[^}]*!important/.test(cssPp), 'CSS: таслалтын дүрэмд !important байхгүй');
+}
+
 /* ХАМТРАГЧИЙН PR-ЫН ХАМГААЛАЛТ (tools/pr-guard.js, 2026-12-08): ҮАХ захирал fork-оос PR илгээнэ. Мөнгө, цалин,
    урамшуулал, эрх, DB, CI, дүрэм хөндсөн засвар CEO-гийн шошгогүйгээр ОРОХГҮЙ; бусад нь өөрөө орно. */
 {

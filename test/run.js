@@ -21534,6 +21534,186 @@ async function swFetchTests() {
      'Тойм: гацсан → буцаж залгах → календарь → цагтаа хүрсэн → үнэлгээ → шилдэг гүйцэтгэгч дараалал');
 }
 
+// ═══ ТОЙМ: ГАЦСАН / АВЛАГА = МЕНЕЖЕР+, ХҮЛЭЭН АВААГҮЙ БАРАА = НЯРАВ·ЗАХИРАЛ·ҮҮСГЭГЧ (2026-12-09, ҮАХ захирал) ═══
+{
+  const st = vm.runInContext('state', sandbox);
+  const keep = { me: st.me, ceo: st.isCEO, pur: st.purchases, req: st._poDashReq };
+  const own = {};
+  ['canSeeOrders', 'findMember', 'canReceivePurchases', 'canSeePurchases', 'receivablesData', 'loadPurchases'].forEach(k => { own[k] = sandbox[k]; });
+  const people = {
+    ceo: { name: 'CEO', level: 100 }, dir: { name: 'Захирал', level: 80 }, mgr: { name: 'Менежер', level: 55 },
+    emp: { name: 'Ажилтан', level: 40 }, noLvlMgr: { name: 'Л', role: 'Эвент менежер' }, noLvl: { name: 'Т', role: 'Туслах' },
+    daily: { name: 'Өдөр', level: 60, worker_type: 'daily' },
+  };
+  let recv = false, seePo = false;
+  sandbox.canSeeOrders = () => true;
+  sandbox.findMember = (k) => people[k] || null;
+  sandbox.canReceivePurchases = () => recv;
+  sandbox.canSeePurchases = () => seePo || recv;
+  sandbox.receivablesData = () => ({ items: [] });
+  sandbox.loadPurchases = () => Promise.resolve();
+  const as = (me, fn, ceo) => { st.me = me; st.isCEO = !!ceo; try { return fn(); } finally { st.me = keep.me; st.isCEO = keep.ceo; } };
+  try {
+    eq(as('ceo', () => F.canSeeDashMgrBlocks(), true), true, 'Тойм эрх: CEO харна');
+    eq(as('dir', () => F.canSeeDashMgrBlocks()), true, 'Тойм эрх: захирал (≥80) харна');
+    eq(as('mgr', () => F.canSeeDashMgrBlocks()), true, 'Тойм эрх: менежер (55) харна');
+    eq(as('emp', () => F.canSeeDashMgrBlocks()), false, '⛔ Тойм эрх: энгийн ажилтан (<55) харахгүй');
+    eq(as('noLvlMgr', () => F.canSeeDashMgrBlocks()), true, 'Тойм эрх: түвшин хоосон менежерийг албан тушаалаар таана');
+    eq(as('noLvl', () => F.canSeeDashMgrBlocks()), false, 'Тойм эрх: түвшин хоосон туслах харахгүй');
+    eq(as('daily', () => F.canSeeDashMgrBlocks()), false, '⛔ Тойм эрх: өдрийн ажилтан түвшингээс үл хамааран харахгүй');
+    eq(as('nobody', () => F.canSeeDashMgrBlocks()), false, 'Тойм эрх: танигдахгүй хүн харахгүй');
+    // Блокууд: ажилтанд «✓ алга» карт ч ГАРАХГҮЙ, менежерт гарна
+    eq(as('emp', () => F.stuckBlockHtml([])), '', '⛔ Гацсан захиалга: ажилтанд огт гарахгүй («алга» ч биш)');
+    eq(as('emp', () => F.arBlockHtml([])), '', '⛔ Авлага нэхэх: ажилтанд огт гарахгүй («алга» ч биш)');
+    ok(/Гацсан захиалга алга/.test(as('mgr', () => F.stuckBlockHtml([]))), 'Гацсан захиалга: менежерт гарна');
+    ok(/авлага алга/.test(as('mgr', () => F.arBlockHtml([]))), 'Авлага нэхэх: менежерт гарна');
+    sandbox.canSeeOrders = () => false;
+    eq(as('dir', () => F.stuckBlockHtml([])), '', 'Гацсан захиалга: захиалга харах эрхгүй бол захиралд ч гарахгүй (хуучин хаалга хэвээр)');
+    eq(as('dir', () => F.arBlockHtml([])), '', 'Авлага нэхэх: захиалга харах эрхгүй бол гарахгүй (хуучин хаалга хэвээр)');
+    sandbox.canSeeOrders = () => true;
+
+    // Хүлээн аваагүй бараа
+    const mkPo = (id, no, by) => F.poNormalize({ id, no, status: 'ordered', supplier: 'S' + no, fx: 540, created_by: by,
+      lines: [{ id: 'l' + id, name: 'Бараа' + no, q: 4, c: 1, rcv: 0 }], history: [{ to: 'ordered', at: '2026-10-20T04:00:00Z' }] });
+    st.purchases = [mkPo('p1', 1, 'emp'), mkPo('p2', 2, 'mgr'), mkPo('p3', 3, 'emp')];
+    st._poDashReq = 'done';
+    recv = false; seePo = false;
+    eq(as('emp', () => F.poRecvScope()), '', '⛔ Хүлээн аваагүй: худалдан авалтын эрхгүй ажилтанд гарахгүй');
+    eq(as('dir', () => F.poRecvBlockHtml()), '', '⛔ Хүлээн аваагүй: DB-ээс уншиж чадахгүй захиралд гарахгүй (ачаалах алдааны карт гаргахгүй)');
+    recv = true;
+    ok(/3 захиалга/.test(as('emp', () => F.poRecvBlockHtml())) && /data-po-recv=/.test(as('emp', () => F.poRecvBlockHtml())), 'Хүлээн аваагүй: нярав бүгдийг товчтой харна');
+    recv = false;
+    ok(/3 захиалга/.test(as('x', () => F.poRecvBlockHtml(), true)), 'Хүлээн аваагүй: CEO бүгдийг харна');
+    seePo = true;
+    eq(as('dir', () => F.poRecvScope()), 'all', 'Хүлээн аваагүй: захирал бүгдийг');
+    const hD = as('dir', () => F.poRecvBlockHtml());
+    ok(/3 захиалга/.test(hD) && !/data-po-recv=/.test(hD), 'Хүлээн аваагүй: захирал бүгдийг харна, «Хүлээн авах» товчгүй');
+    eq(as('emp', () => F.poRecvScope()), 'own', 'Хүлээн аваагүй: үүсгэгч зөвхөн өөрийнхийг');
+    const hE = as('emp', () => F.poRecvBlockHtml());
+    ok(/2 захиалга/.test(hE) && /S1/.test(hE) && /S3/.test(hE) && !/S2/.test(hE), '⛔ Хүлээн аваагүй: үүсгэгч ЗӨВХӨН өөрийн захиалгыг харна');
+    eq(as('noLvl', () => F.poRecvBlockHtml()), '', 'Хүлээн аваагүй: өөрийн захиалгагүй бол карт гарахгүй («алга» ч биш)');
+    st.purchases = undefined; st._poDashReq = 'wait';
+    eq(as('emp', () => F.poRecvBlockHtml()), '', 'Хүлээн аваагүй: үүсгэгчид «ачаалж байна» карт гарахгүй');
+  } finally {
+    Object.keys(own).forEach(k => { sandbox[k] = own[k]; });
+    st.me = keep.me; st.isCEO = keep.ceo; st.purchases = keep.pur; st._poDashReq = keep.req;
+  }
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  ['function stuckBlockHtml', 'function arBlockHtml'].forEach(k => {
+    const b = src.slice(src.indexOf(k), src.indexOf(k) + 200);
+    ok(/if \(!canSeeOrders\(\) \|\| !canSeeDashMgrBlocks\(\)\) return '';/.test(b), `scan: ${k} — захиалгын эрх + менежер+ хаалга`);
+  });
+  ok(/DASH_MGR_LEVEL = 55/.test(src), 'scan: менежерийн босго = 55 (байгууллагын бүтэцтэй ижил)');
+}
+
+// ═══ ГАЦСАН ЗАХИАЛГА: «🔍 Шалтгаан» + «✍ Шалтгаан бичих» (2026-12-09, ҮАХ захирал) ═══
+{
+  const st = vm.runInContext('state', sandbox);
+  const keep = { me: st.me, ceo: st.isCEO, orders: st.appOrders, why: st.stkWhy };
+  const names = ['membersWithCap', 'memberName', 'canSeeOrders', 'canSeeDashMgrBlocks', 'showToast', 'render', 'showPrompt', 'fetchWithTimeout', 'saveTask', 'notifyTaskAssigned'];
+  const own = {}; names.forEach(k => { own[k] = sandbox[k]; });
+  const nm = { m1: 'Менежер Нэг', w1: 'Нярав', x: 'Цэвэрлэгч' };
+  const stubs = () => {
+    sandbox.membersWithCap = (cap) => cap === 'orders.dispatch' ? ['w1'] : [];
+    sandbox.memberName = (k) => nm[k] || '';
+    sandbox.canSeeOrders = () => true;
+    sandbox.canSeeDashMgrBlocks = () => true;
+  };
+  const restore = () => {
+    names.forEach(k => { sandbox[k] = own[k]; });
+    st.me = keep.me; st.isCEO = keep.ceo; st.appOrders = keep.orders; st.stkWhy = keep.why;
+  };
+  // «ready» → хүлээж буй алхам = «Бүртгэж гаргасан» (dispatch), эвент 2026-11-01-нд эхэлсэн → хоцорсон
+  const ord = (id, num, sm) => ({ id, number: num, customer: 'Х' + num, status: 'ready', starts_at: '2026-11-01T10:00:00', stops_at: '2026-11-02T10:00:00',
+    created_by: 'm1', stage_meta: sm || {} });
+  const o1 = ord('o1', 501, { clean: { at: '2026-10-30T02:00:00Z', by: 'x' }, prepare: { at: '2026-10-31T03:30:00Z', by: 'w1' },
+    stuck: [{ at: '2026-11-03T01:00:00Z', by: 'm1', step: 'dispatch', text: 'Үйлчлүүлэгч утсаа авахгүй' },
+            { at: '2026-11-04T02:05:00Z', by: 'w1', step: 'dispatch', text: 'Машин эвдэрсэн' }, { at: 'x', by: 'm1', text: '   ' }] });
+  stubs();
+  try {
+    const r = F.stuckOrders([o1], '2026-11-05')[0];
+    ok(!!r && r.key === 'dispatch', 'гацсан/шалтгаан: тест захиалга гацсан (dispatch)');
+    const d = F.stuckDiagnosis(o1, r);
+    eq(d.who, ['Нярав'], 'гацсан/шалтгаан: тэр алхмын эрхтэй хүн');
+    eq(d.last && d.last.key, 'prepare', 'гацсан/шалтгаан: сүүлд бүртгэгдсэн дамжлага (хамгийн сүүлийн цаг)');
+    eq(d.last && d.last.by, 'w1', 'гацсан/шалтгаан: сүүлийн бүртгэлийг хэн хийсэн');
+    const lines = F.stuckDiagLines(d).join('\n');
+    ok(/Хүлээж буй алхам: /.test(lines) && /4 хоног хоцорсон/.test(lines) && /Хариуцах: Нярав/.test(lines) && /Сүүлийн бүртгэл: .*Нярав · 2026-10-31 03:30/.test(lines), 'гацсан/шалтгаан: алхам · хоног · хариуцагч · сүүлийн бүртгэл');
+    ok(/дамжлага бүртгэгдээгүй/.test(F.stuckDiagLines(F.stuckDiagnosis(ord('o2', 502), r)).join('\n')), 'гацсан/шалтгаан: бүртгэлгүй бол ил хэлнэ');
+    ok(/эрхтэй хүн тохируулаагүй/.test(F.stuckDiagLines(Object.assign({}, d, { who: [] })).join('\n')), 'гацсан/шалтгаан: эрхтэй хүнгүй бол ил хэлнэ');
+    // Бичсэн шалтгаан: шинэ нь эхэнд, хоосон нь хасагдана
+    const rs = F.stuckReasons(o1);
+    eq(rs.map(x => x.text), ['Машин эвдэрсэн', 'Үйлчлүүлэгч утсаа авахгүй'], 'гацсан/бичсэн: шинэ нь эхэнд, хоосон текст хасагдана');
+    eq(F.stuckReasonLine(rs[0]), '✍ Машин эвдэрсэн · Нярав · 11-04 10:05', 'гацсан/бичсэн: «✍ текст · нэр · MM-DD HH:MM» (УБ цаг)');
+    eq(F.stuckReasons(ord('o3', 503)).length, 0, 'гацсан/бичсэн: шалтгаангүй бол хоосон');
+    eq(F.stuckReasons({ stage_meta: { stuck: 'эвдэрсэн' } }).length, 0, 'гацсан/бичсэн: буруу хэлбэр → унахгүй');
+    // Блок: сүүлийн шалтгаан мөрөнд, хуучин нь нугалаа дотор, захиалга ЖАГСААЛТАД ҮЛДЭНЭ
+    st.stkWhy = { o1: true };
+    const h = F.stuckBlockHtml([o1]);
+    ok(/data-rv-open="501"/.test(h), '⛔ гацсан/блок: шалтгаан бичсэн ч захиалга жагсаалтад ҮЛДЭНЭ');
+    const iLatest = h.indexOf('class="stk-reason"'), iDet = h.indexOf('<details class="stk-why"');
+    ok(iLatest > 0 && iLatest < iDet && /✍ Машин эвдэрсэн · Нярав/.test(h.slice(iLatest, iDet)), 'гацсан/блок: сүүлийн шалтгаан мөрөнд ил');
+    ok(/stk-why-old/.test(h) && h.indexOf('Үйлчлүүлэгч утсаа авахгүй') > iDet, 'гацсан/блок: хуучин шалтгаан «Шалтгаан» дотор');
+    ok(/<details class="stk-why" data-stk-why="o1" open>/.test(h) && /data-stk-reason="o1"/.test(h) && /✍ Шалтгаан бичих/.test(h), 'гацсан/блок: нугалаа (нээлттэй төлөв хадгалагдана) + «Шалтгаан бичих»');
+    ok(!/data-stk-send|Менежерт илгээх/.test(h), 'гацсан/блок: «Менежерт илгээх» БАЙХГҮЙ (ҮАХ захирал: шаардлагагүй)');
+    ok(!/class="stk-reason"/.test(F.stuckBlockHtml([ord('o4', 504)])), 'гацсан/блок: шалтгаангүй бол мөр нэмэгдэхгүй');
+  } finally { restore(); }
+
+  // «✍ Шалтгаан бичих»-ийг ҮНЭХЭЭР дуудна: серверийн хамгийн сүүлийн stage_meta дээр НЭМНЭ, бусдыг дарахгүй
+  (globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {
+    stubs();
+    const calls = [], tasks = [];
+    let server = { prepare: { at: '2026-10-31T03:30:00Z', by: 'w1' }, dispatch_claim_by_other: { by: 'w2' }, stuck: [{ at: '2026-11-03T01:00:00Z', by: 'm1', step: 'dispatch', text: 'Хуучин' }] };
+    sandbox.fetchWithTimeout = async (url, opt) => {
+      calls.push({ url: String(url), method: (opt && opt.method) || 'GET', body: opt && opt.body ? JSON.parse(opt.body) : null });
+      if ((opt && opt.method) === 'PATCH') return { ok: true, status: 204, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => [{ stage_meta: server }] };
+    };
+    sandbox.saveTask = async (t) => { tasks.push(t); };
+    sandbox.notifyTaskAssigned = (t) => { tasks.push(t); };
+    sandbox.showToast = () => {}; sandbox.render = () => {};
+    let answer = '  Нярав   өвчтэй  ';
+    sandbox.showPrompt = async () => answer;
+    try {
+      st.me = 'm1'; st.isCEO = false;
+      // Санах ойд ХУУЧИН stage_meta (серверт өөр хүний бүртгэл нэмэгдсэн)
+      const o = ord('o9', 509, { prepare: { at: '2026-10-31T03:30:00Z', by: 'w1' } });
+      st.appOrders = [o];
+      await F.stuckWriteReason('o9');
+      const p = calls.find(c => c.method === 'PATCH');
+      ok(!!p && /app_orders\?id=eq\.o9/.test(p.url), 'гацсан/бичих: захиалгыг байгаа PATCH замаар хадгална');
+      const sm = (p && p.body && p.body.stage_meta) || {};
+      ok(sm.dispatch_claim_by_other && sm.dispatch_claim_by_other.by === 'w2', '⛔ гацсан/бичих: серверт нэмэгдсэн бусдын бүртгэлийг ДАРАХГҮЙ (сүүлийн stage_meta дээр нэмнэ)');
+      eq((sm.stuck || []).map(x => x.text), ['Хуучин', 'Нярав өвчтэй'], 'гацсан/бичих: зөвхөн НЭМНЭ (хуучин шалтгаан үлдэнэ), зай цэвэрлэгдэнэ');
+      const last = (sm.stuck || [])[1] || {};
+      eq([last.by, last.step], ['m1', 'dispatch'], 'гацсан/бичих: хэн, аль алхам');
+      ok(/^\d{4}-\d{2}-\d{2}T/.test(String(last.at || '')), 'гацсан/бичих: цаг ISO');
+      ok(!Object.prototype.hasOwnProperty.call(p.body, 'status') && !Object.prototype.hasOwnProperty.call(p.body, 'note'), '⛔ гацсан/бичих: төлөв, тэмдэглэлд хүрэхгүй (захиалга жагсаалтад үлдэнэ)');
+      eq(tasks.length, 0, '⛔ гацсан/бичих: ажил/мэдэгдэл ҮҮСГЭХГҮЙ');
+      eq(F.stuckOrders([o], '2026-11-05').length, 1, '⛔ гацсан/бичих: хадгалсны дараа ч гацсан жагсаалтад үлдэнэ');
+      // Хоосон / болих → бичихгүй
+      const n0 = calls.length;
+      answer = '   '; await F.stuckWriteReason('o9');
+      answer = null; await F.stuckWriteReason('o9');
+      eq(calls.length, n0, 'гацсан/бичих: хоосон эсвэл болих бол юу ч бичихгүй');
+      // Урт текст таслагдана
+      answer = 'а'.repeat(500); server = {}; await F.stuckWriteReason('o9');
+      const p2 = calls.filter(c => c.method === 'PATCH').pop();
+      eq(((p2.body.stage_meta.stuck || [])[0] || {}).text.length, 300, 'гацсан/бичих: 300 тэмдэгтээр таслагдана');
+      // Менежерээс доош эрх → бичихгүй
+      sandbox.canSeeDashMgrBlocks = () => false;
+      const n1 = calls.length; answer = 'x'; await F.stuckWriteReason('o9');
+      eq(calls.length, n1, '⛔ гацсан/бичих: менежерээс доош эрхтэй хүн бичиж чадахгүй');
+    } finally { restore(); }
+  });
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  ok(/data-stk-reason\]'\)\.forEach\(el => el\.addEventListener\('click', \(e\) => \{\s*e\.stopPropagation\(\); stuckWriteReason\(/.test(src), 'scan: «Шалтгаан бичих» товч холбогдсон');
+  ok(!/stuckSendToManager|data-stk-send/.test(src), 'scan: «Менежерт илгээх» буцаж ирэхгүй');
+  // ⛔ Шалтгаан stage_meta-д — захиалгын засварт (`_FORM_TOKEN_RE`) note-ийн токен шиг хасагдах эрсдэлгүй
+  const f = src.slice(src.indexOf('async function stuckWriteReason'), src.indexOf('async function stuckWriteReason') + 2500);
+  ok(/sm\.stuck = \[\.\.\.\(Array\.isArray\(sm\.stuck\)/.test(f) && /select=stage_meta/.test(f) && !/note:/.test(f), 'scan: шалтгаан stage_meta.stuck-д, серверийн сүүлийн утга дээр, note-д БИШ');
+}
+
 // ═══ ТОЙМЫН ЖАГСААЛТ: эхний N мөр, үлдсэн нь «бусад» (2026-10-09) ═══════
 // `max-height + overflow-y:auto` нь утсанд хуудас доторх хоёр дахь гүйлгэлт —
 // нэг муу өдөр гурван блок эхний дэлгэцийг бүхлээр эзэлж календарь хүрэхгүй болдог байв.

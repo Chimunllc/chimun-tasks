@@ -15549,6 +15549,17 @@ testFinBasisDefault();
     ok(!/'customers'\s*,\s*'phone'|\('app_orders'\s*,\s*'phone'\)|\('pbx_calls'/.test(rk),
        'person_rekey: харилцагчийн утас ба дуудлагын лог хөндөгдөхгүй');
   }
+  // Ажилтны мессеж утсаа дагана — db/staff_messages.sql (2026-12-10, ҮАХ захирал)
+  {
+    const fs_ = require('fs'), path_ = require('path');
+    const rk = fs_.readFileSync(path_.join(__dirname, '..', 'db', 'person_rekey.sql'), 'utf8');
+    ok(rk.includes("('staff_messages','from_key')") && rk.includes("('staff_messages','to_key')"), 'person_rekey: мессежийн илгээгч ба хүлээн авагч шинэ дугаарт шилжинэ');
+    ok(rk.includes("update staff_message_reads s set member_key = $2 where s.member_key = $1") &&
+       rk.includes("not exists (select 1 from staff_message_reads x where x.message_id = s.message_id and x.member_key = $2)"),
+       '⛔ person_rekey: уншсан тэмдэг шилжинэ, ижил мессежид давхцвал хуучныг үлдээнэ (PK алдаа бүх шилжүүлгийг буцаахгүй)');
+    ok(rk.includes("if to_regclass('public.staff_message_reads') is not null then"), 'person_rekey: хүснэгтгүй DB-д алгасна');
+    ok(!rk.includes("('staff_message_reads','member_key')"), '⛔ person_rekey: уншсан тэмдэг энгийн жагсаалтад БИШ (PK давхцал)');
+  }
   // Буцаан авалт: ДУТУУ = алдагдал — хадгалахаас ӨМНӨ асууна (2026-10-05, #1476 худал 840k алдагдал)
   {
     const i = src.indexOf('if (_shortLines.length) {\n      const _nS');

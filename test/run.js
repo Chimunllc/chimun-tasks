@@ -28258,6 +28258,8 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   const wf = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'pr-guard.yml'), 'utf8');
   ok(!/pull_request_target|pull_request:/.test(wf.replace(/^\s*#.*$/gm, '')), 'pr-guard.yml: PR-ын үйл явдлаар АЖИЛЛАХГҮЙ (GitHub pull_request_target-ыг хаасан; PR-ын код нууцад хүрэхгүй)');
   ok(/schedule:/.test(wf) && /workflow_dispatch:/.test(wf), 'pr-guard.yml: 10 минут тутам + гараар');
+  ok(/workflow_run:\s*\n\s*workflows:\s*\[Lint\]/.test(wf) && /workflow_run\.event == 'pull_request'/.test(wf), 'pr-guard.yml: Lint-ийн дараа ажиллана (schedule найдваргүй), зөвхөн PR-ын Lint-ээр');
+  ok(/ref:\s*\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}/.test(wf), 'pr-guard.yml: main-ыг ил checkout хийнэ (workflow_run-д ч)');
   ok(!/ref:\s*\$\{\{\s*github\.event\.pull_request|refs\/pull/.test(wf), 'pr-guard.yml: PR-ын кодыг checkout ХИЙХГҮЙ');
 }
 

@@ -11301,7 +11301,7 @@ function orderListRow(e, k, todayStr) {
   // НӨАТ статус — НОМААД шиг тод шошго (🧾 НӨАТ ✓/дутуу/илүү, өнгөт дэвсгэр)
   const vatChip = (typeof vatBadge === 'function') ? vatBadge(o.number, o.total_mnt) : '';
   const _cxReq = (typeof cancelReqOf === 'function') ? cancelReqOf(o.note) : null;
-  const cxChip = _cxReq ? `<span title="Цуцлах хүсэлт${_cxReq.reason ? ': ' + escapeHtml(_cxReq.reason) : ''}${state.isCEO ? ' — дэлгээд батал/татгалз' : ''}" class="br-cxchip" onclick="event.stopPropagation()">⏳ Цуцлах хүсэлт</span>` : '';
+  const cxChip = _cxReq ? `<span title="Цуцлах хүсэлт${_cxReq.reason ? ': ' + escapeHtml(_cxReq.reason) : ''}${canApproveCancel() ? ' — дэлгээд батал/татгалз' : ''}" class="br-cxchip" onclick="event.stopPropagation()">⏳ Цуцлах хүсэлт</span>` : '';
   const urgDot = rank === 0 || rank === 1 ? '#DC2626' : rank === 2 ? '#D97706' : '';
   const dotEl = urgDot ? `<span class="br-dot" style="--d:${urgDot}" title="${rank <= 1 ? 'Хугацаа хэтэрсэн/өнөөдөр' : 'Ойрхон'}"></span>` : '';
   const _tot = orderBilled(o), _paid = Number(o.paid_mnt) || 0;
@@ -11333,7 +11333,7 @@ function orderListRow(e, k, todayStr) {
   // Нэг сав дотор — утсанд шошгууд БҮГД доод мөрөнд бууж, харилцагчийн нэр бүтэн өргөн авна
   const chips = _chips.length ? `<span class="br-chips">${_chips.join('')}</span>` : '';
   const _custNm = orderCustName(o);   // байгууллагын захиалгад = байгууллага (гэрээний тал)
-  return `<details class="olist-row${_money ? '' : ' compact'} ${urgCls}" data-row-oid="${id}"${(_rowOpen || (_cxReq && state.isCEO)) ? ' open' : ''}><summary class="olist-summary">
+  return `<details class="olist-row${_money ? '' : ' compact'} ${urgCls}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
     <span class="br-id">${selBox}${dotEl}<span class="br-num">#${o.number ?? ''}</span></span>
     <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${chips}</span>
     ${statusCell}
@@ -11693,6 +11693,7 @@ function renderOrders() {
   const todayStr = `${_t.getFullYear()}-${String(_t.getMonth() + 1).padStart(2, '0')}-${String(_t.getDate()).padStart(2, '0')}`;
   // Sidebar түлхүүр = бакетын түлхүүр (draft/active/done/archived/canceled/deleted) — bucketOf-оор шүүнэ.
   const matchFilter = (e, f) => {
+    if (f === 'cxreq') return orderHasOpenCancelReq(e.o);   // ⏳ шийдвэр хүлээж буй цуцлах хүсэлт
     if (f === 'all') return !['canceled', 'deleted'].includes(bucketOf(e.o.status));   // Бүгд — цуцалсан/устгасныг хасна
     return bucketOf(e.o.status) === f;
   };
@@ -11709,11 +11710,15 @@ function renderOrders() {
     { key: 'deleted', label: 'Больсон', dot: '#9CA3AF' },
   ];
   // Гүйцэтгэгчид зөвхөн идэвхтэй ажил — ноорог/архив/цуцалсан/устгасан бүлэг хэрэггүй
+  // ⏳ Цуцлах хүсэлт — батлах эрхтэй хүнд ҮРГЭЛЖ, бусдад хүсэлт байвал л (хүсэлтээ хаана явааг харна)
+  const _cxN = _staffOnly ? 0 : combined.filter(e => orderHasOpenCancelReq(e.o)).length;
+  if (!_staffOnly && (_cxN > 0 || canApproveCancel())) _SIDE_ALL.push({ key: 'cxreq', label: '⏳ Цуцлах хүсэлт', dot: 'var(--warn)', hot: _cxN > 0 && canApproveCancel() });
   const _SIDE = _staffOnly ? _SIDE_ALL.filter(g => ['all', 'active'].includes(g.key)) : _SIDE_ALL;
+  if (state.ordersFilter === 'cxreq' && !_SIDE.some(g => g.key === 'cxreq')) state.ordersFilter = 'all';
   const sideHtml = _SIDE.map(g => {
     const n = combined.filter(e => matchFilter(e, g.key)).length;
     const dot = g.dot ? `<span class="ordv-st-dot" style="--d:${g.dot}"></span>` : '';
-    return `<button class="ordv-st${state.ordersFilter === g.key ? ' on' : ''}" data-ofilter="${g.key}">${dot}<span class="ordv-st-l">${g.label}</span><span class="ordv-st-n">${n || 0}</span></button>`;
+    return `<button class="ordv-st${state.ordersFilter === g.key ? ' on' : ''}${g.hot ? ' ordv-st-hot' : ''}" data-ofilter="${g.key}">${dot}<span class="ordv-st-l">${g.label}</span><span class="ordv-st-n">${n || 0}</span></button>`;
   }).join('');
 
   // ── Шүүлт. Утсанд хайлт үргэлж ил, бусад нь «⚙ Шүүлт» доор эвхэгдэнэ ──
@@ -18264,7 +18269,8 @@ const PERM_MENUS = [
       { key: 'orders.advance',  label: '🗄 Архивлах' },
       { key: 'orders.skip',     label: '⏭ Шат алгасах (шалтгаантай)' },
       { key: 'orders.revert',   label: '↩ Шат буцаах' },
-      { key: 'orders.cancel',   label: '✕ Цуцлах / устгах' } ] },
+      { key: 'orders.cancel',   label: '✕ Цуцлах / устгах' },
+      { key: 'orders.cancel_approve', label: '✓ Цуцлах хүсэлт батлах / татгалзах' } ] },
   { key: 'products',    label: 'Бараа & хөрөнгө', actions: [
       // Барааны карт = 4 тусдаа хэсэг, тус бүр өөрийн эрхтэй. `products.edit` нь ХУУЧИН
       // шүхэр — байвал дөрвүүлээ нээгдэнэ (өнөөдөр эрхтэй хүмүүсийн хандалт хэвээр).
@@ -18316,17 +18322,17 @@ const VIEW_CAP_KEYS = PERM_MENUS.filter(m => !m.core).map(m => m.key);   // ро
 // orders.skip / orders.revert — дамжлагыг тойрох үйлдэл. Тусгайлан олгоогүй бол ХОРИГЛОНО,
 // эс бөгөөс матрицад «зөвшөөрсөн» мэт харагдаад, чагтлахад нь grant хадгалагдахгүй байсан.
 const DENY_DEFAULT_ACTIONS = new Set(['access.delegate', 'orders.skip', 'orders.revert', 'orders.credit',
-  'products.catalog', 'products.price', 'products.cost', 'products.stock', 'products.count', 'products.opening', 'plan.approve',
+  'products.catalog', 'products.price', 'products.cost', 'products.stock', 'products.count', 'products.opening', 'plan.approve', 'orders.cancel_approve',
   'purchases.approve', 'purchases.pay', 'purchases.receive']);
 // ── АЛБАН ТУШААЛ = ЭРХИЙН БЭЛЭН БАГЦ (2026-09-01) ──────────────────────────────
 // Хэрэглэгч баталсан хүснэгт. Албан тушаал өгмөгц эрх нь автоматаар (хатуу default-ыг орлоно).
 // views = PERM_MENUS-ийн цэсний түлхүүр; actions = удирдагдах үйлдэл. Жагсаагдаагүй = хаалттай.
 // Хүн бүрийн онцгой тохиргоо (member_perms) энэ багцыг дарна (онцгой тохиолдол).
 const MANAGED_ACTIONS = new Set(['tasks.create', 'tasks.delete', 'orders.pay', 'orders.credit', 'orders.prepare', 'orders.clean', 'orders.dispatch', 'orders.deliver', 'orders.setup', 'orders.advance', 'orders.skip', 'orders.revert', 'orders.cancel', 'products.edit', 'salary.edit', 'salary.pay', 'hourly.pay', 'nomaad.income', 'nomaad.cancel', 'catering.edit', 'documents.edit', 'access.delegate',
-  'products.catalog', 'products.price', 'products.cost', 'products.stock', 'products.count', 'products.opening', 'plan.approve']);
+  'products.catalog', 'products.price', 'products.cost', 'products.stock', 'products.count', 'products.opening', 'plan.approve', 'orders.cancel_approve']);
 const ROLE_PRESETS = [
   // [regex, {label, views, actions}] — эхний тохирсноор авна (тодорхойгоос ерөнхий рүү)
-  [/үйл ажиллагааны захирал|үах захирал|coo/, { views: ['orders', 'products', 'nomaad', 'catering', 'reports', 'receivables', 'workload', 'access', 'history', 'vat', 'documents', 'marketing', 'missedcalls', 'plan'], actions: ['tasks.create', 'tasks.delete', 'orders.pay', 'orders.prepare', 'orders.clean', 'orders.dispatch', 'orders.deliver', 'orders.setup', 'orders.advance', 'orders.skip', 'orders.revert', 'orders.cancel', 'products.edit', 'products.opening', 'nomaad.income', 'nomaad.cancel', 'catering.edit', 'documents.edit', 'access.delegate', 'plan.approve'] }],
+  [/үйл ажиллагааны захирал|үах захирал|coo/, { views: ['orders', 'products', 'nomaad', 'catering', 'reports', 'receivables', 'workload', 'access', 'history', 'vat', 'documents', 'marketing', 'missedcalls', 'plan'], actions: ['tasks.create', 'tasks.delete', 'orders.pay', 'orders.prepare', 'orders.clean', 'orders.dispatch', 'orders.deliver', 'orders.setup', 'orders.advance', 'orders.skip', 'orders.revert', 'orders.cancel', 'products.edit', 'products.opening', 'nomaad.income', 'nomaad.cancel', 'catering.edit', 'documents.edit', 'access.delegate', 'plan.approve', 'orders.cancel_approve'] }],
   [/нягтлан/, { views: ['reports', 'receivables', 'vat', 'salary'], actions: ['orders.pay', 'salary.pay', 'salary.edit'] }],
   [/эвент/, { views: ['orders', 'workload', 'missedcalls'], actions: ['tasks.create', 'tasks.delete', 'orders.pay', 'orders.clean', 'orders.advance'] }],
   [/менежер|manager/, { views: ['orders', 'products', 'nomaad', 'reports', 'workload', 'missedcalls'], actions: ['tasks.create', 'tasks.delete', 'orders.pay', 'orders.prepare', 'orders.clean', 'orders.dispatch', 'orders.deliver', 'orders.setup', 'orders.advance', 'orders.cancel', 'products.edit', 'nomaad.income'] }],
@@ -37865,6 +37871,8 @@ function setCancelReq(note, by, date, reason) {
   const r = String(reason || '').replace(/[⟦⟧|]/g, ' ').replace(/\s+/g, ' ').trim();
   return (base ? base + ' ' : '') + `⟦CXRQ|${by}|${date}|${r}⟧`;
 }
+// Шийдвэр хүлээж буй цуцлах хүсэлт — хаагдсан (цуцалсан/больсон) захиалгын үлдэгдэл токеныг тоолохгүй
+function orderHasOpenCancelReq(o) { return !!(o && !['canceled', 'deleted'].includes(String(o.status)) && cancelReqOf(o.note)); }
 function clearCancelReq(note) { return String(note || '').replace(_CXRQ_RE, '').replace(/\s{2,}/g, ' ').trim(); }
 // Захиалгын note-г шинэчлэх (статус хөндөхгүй) — app_orders/bq_orders routing
 async function patchOrderNote(oid, note) {
@@ -37876,26 +37884,31 @@ async function patchOrderNote(oid, note) {
 async function requestOrderCancel(oid) {
   const o = (state.appOrders || []).find(x => String(x.id) === String(oid)) || (state.bqOrders || []).find(x => String(x.id) === String(oid));
   if (!o) return;
-  const reason = await showPrompt(`#${o.number ?? ''} захиалгыг цуцлах шалтгаанаа бичнэ үү. Хүсэлт CEO-д батлуулахаар илгээгдэнэ:`, { title: '✕ Цуцлах хүсэлт', okText: 'Хүсэлт илгээх', placeholder: 'Ж: харилцагч больсон, давхардсан…' });
+  const reason = await showPrompt(`#${o.number ?? ''} захиалгыг цуцлах шалтгаанаа бичнэ үү. Хүсэлт удирдлагад батлуулахаар илгээгдэнэ:`, { title: '✕ Цуцлах хүсэлт', okText: 'Хүсэлт илгээх', placeholder: 'Ж: харилцагч больсон, давхардсан…' });
   if (reason == null) return;
   if (!reason.trim()) { showToast('Шалтгаанаа бичнэ үү', 'warn', 2500); return; }
   const note = setCancelReq(o.note, state.me, todayStr(), reason.trim());
   const prev = o.note; o.note = note; render();
-  try { await patchOrderNote(oid, note); showToast('Цуцлах хүсэлт CEO-д илгээгдлээ', 'success', 2500); }
+  try { await patchOrderNote(oid, note); showToast('Цуцлах хүсэлт удирдлагад илгээгдлээ', 'success', 2500); }
   catch (e) { o.note = prev; render(); showToast('Хүсэлт илгээх алдаа: ' + e.message, 'error', 4000); }
 }
-// CEO — цуцлах хүсэлтийг батлах (→ цуцлагдана) эсвэл татгалзах
+/* ✓ Цуцлах хүсэлт БАТЛАХ эрх (2026-12-10, ҮАХ захирал: «хүсэлтийг надад харагдуулж зөвшөөрдөг болго»).
+   Өмнө нь зөвхөн CEO баталдаг байсан тул хүсэлт хэдэн өдөр гацдаг байв.
+   ⛔ `can()` БИШ — тэр нь тохируулаагүй үед ЗӨВШӨӨРДӨГ тул «Цуцлах хүсэлт» илгээгч менежер
+   өөрийн хүсэлтээ өөрөө батлах боломжтой болно. Зөвхөн CEO эсвэл ИЛ олгосон эрх. */
+function canApproveCancel() { return !!state.isCEO || capValue('orders.cancel_approve') === true; }
+// CEO / батлах эрхтэй — цуцлах хүсэлтийг батлах (→ цуцлагдана) эсвэл татгалзах
 async function approveOrderCancel(oid) {
-  if (!state.isCEO) { showToast('Зөвхөн захирал батална', 'warn', 3000); return; }
+  if (!canApproveCancel()) { showToast('Танд цуцлах хүсэлт батлах эрх олгогдоогүй', 'warn', 3000); return; }
   const o = (state.appOrders || []).find(x => String(x.id) === String(oid)) || (state.bqOrders || []).find(x => String(x.id) === String(oid));
   if (!o) return; const req = cancelReqOf(o.note);
   if (!(await showConfirm(`#${o.number ?? ''} цуцлахыг батлах уу?\n\nШалтгаан: ${req ? req.reason : '—'}`, { okText: 'Батлах', danger: true }))) return;
   o.note = clearCancelReq(o.note);   // хүсэлтийн token-г арилгаад
   const to2 = orderCloseAction(o);
-  bqUpdateStatus(oid, to2, { reason: (req && req.reason) || 'CEO баталсан', toast: to2 === 'deleted' ? 'Устгахыг баталлаа' : 'Цуцлахыг баталлаа' });
+  bqUpdateStatus(oid, to2, { reason: (req && req.reason) || 'Баталсан', toast: to2 === 'deleted' ? 'Устгахыг баталлаа' : 'Цуцлахыг баталлаа' });
 }
 async function rejectOrderCancel(oid) {
-  if (!state.isCEO) { showToast('Зөвхөн захирал шийднэ', 'warn', 3000); return; }
+  if (!canApproveCancel()) { showToast('Танд цуцлах хүсэлт шийдэх эрх олгогдоогүй', 'warn', 3000); return; }
   const o = (state.appOrders || []).find(x => String(x.id) === String(oid)) || (state.bqOrders || []).find(x => String(x.id) === String(oid));
   if (!o) return;
   if (!(await showConfirm(`#${o.number ?? ''} цуцлах хүсэлтийг татгалзах уу? Захиалга хэвээр үлдэнэ.`, { okText: 'Татгалзах' }))) return;
@@ -39519,7 +39532,7 @@ function bqOrderCard(o) {
     else if (st !== 'canceled' && st !== 'deleted' && appActive) {
       if (req) {
         cxHtml = `<span class="order-cx-req">⏳ Цуцлах хүсэлт${req.by ? ' · ' + escapeHtml(memberName(req.by) || req.by) : ''}${req.reason ? ' — ' + escapeHtml(req.reason) : ''}</span>`;
-        if (state.isCEO) cxHtml += `<button class="btn ofb ofb-danger-solid" data-cx-approve="${id}">✓ Цуцлахыг батлах</button><button class="btn ofb" data-cx-reject="${id}">✕ Татгалзах</button>`;
+        if (canApproveCancel()) cxHtml += `<button class="btn ofb ofb-danger-solid" data-cx-approve="${id}">✓ Цуцлахыг батлах</button><button class="btn ofb" data-cx-reject="${id}">✕ Татгалзах</button>`;
       } else if (state.isCEO) { cxHtml = `<button class="btn ofb ofb-danger" data-bq-cancel="${id}">${orderCloseLabel(o)}</button>`; }
       else if (can('orders.cancel')) { cxHtml = `<button class="btn ofb ofb-danger" data-cx-request="${id}">${orderCloseAction(o) === 'deleted' ? '🗑 Устгах хүсэлт' : '✕ Цуцлах хүсэлт'}</button>`; }
     }

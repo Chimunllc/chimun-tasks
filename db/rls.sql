@@ -59,7 +59,7 @@ truncate sec.role_presets;
 insert into sec.role_presets (ord, pattern, views, actions) values
  (1, 'үйл ажиллагааны захирал|үах захирал|coo',
      '{orders,products,nomaad,catering,reports,receivables,workload,access,history,vat,documents,marketing,missedcalls,plan}',
-     '{tasks.create,tasks.delete,orders.pay,orders.prepare,orders.clean,orders.dispatch,orders.deliver,orders.setup,orders.advance,orders.skip,orders.revert,orders.cancel,products.edit,products.opening,nomaad.income,nomaad.cancel,catering.edit,documents.edit,access.delegate,plan.approve}'),
+     '{tasks.create,tasks.delete,orders.pay,orders.prepare,orders.clean,orders.dispatch,orders.deliver,orders.setup,orders.advance,orders.skip,orders.revert,orders.cancel,products.edit,products.opening,nomaad.income,nomaad.cancel,catering.edit,documents.edit,access.delegate,plan.approve,orders.cancel_approve}'),
  (2, 'нягтлан',
      '{reports,receivables,vat,salary}',
      '{orders.pay,salary.pay,salary.edit}'),

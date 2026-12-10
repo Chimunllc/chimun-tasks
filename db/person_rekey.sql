@@ -53,7 +53,8 @@ begin
     ('member_branches','updated_by'), ('expense_learn','updated_by'),
     ('app_orders','created_by'),
     ('att_marks','marked_by'), ('att_callins','called_by'),
-    ('att_leaves','member_key'), ('att_leaves','created_by'), ('att_leaves','decided_by')
+    ('att_leaves','member_key'), ('att_leaves','created_by'), ('att_leaves','decided_by'),
+    ('staff_messages','from_key'), ('staff_messages','to_key')
   ) v(t, c) loop
     if to_regclass('public.' || quote_ident(r.t)) is null then continue; end if;
     execute format('update %I set %I = $2 where %I = $1', r.t, r.c, r.c) using o, n;
@@ -76,6 +77,16 @@ begin
      and not exists (select 1 from fin_categories x where x.code = n);
   get diagnostics cnt = row_count;
   if cnt > 0 then out := out || jsonb_build_object('fin_categories.code', cnt); end if;
+
+  -- staff_message_reads: түлхүүр = (message_id, member_key). Шинэ дугаар тэр мессежийг аль хэдийн уншсан бол
+  -- ХУУЧНЫГ ҮЛДЭЭНЭ (давхцлын алдаа бүх шилжүүлгийг буцаахгүй). Хүснэгт байхгүй DB-д алгасна (db/staff_messages.sql).
+  if to_regclass('public.staff_message_reads') is not null then
+    execute 'update staff_message_reads s set member_key = $2 where s.member_key = $1'
+         || ' and not exists (select 1 from staff_message_reads x where x.message_id = s.message_id and x.member_key = $2)'
+      using o, n;
+    get diagnostics cnt = row_count;
+    if cnt > 0 then out := out || jsonb_build_object('staff_message_reads.member_key', cnt); end if;
+  end if;
 
   -- ③ Утас шингэсэн дугаар: evaluations.id = «сар|үнэлэгч|үнэлэгдэгч», att_requests.id = «утас|өдөр»
   update evaluations e set id = regexp_replace(e.id, '(^|\|)' || o || '(\||$)', '\1' || n || '\2', 'g')

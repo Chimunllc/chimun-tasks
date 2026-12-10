@@ -9,8 +9,8 @@
 // Урсгал (.github/workflows/pr-guard.yml, 10 минут тутам + гараар; код нь ҮРГЭЛЖ main-аас, PR-ын кодыг ажиллуулахгүй):
 //   ⛔ pull_request_target-ыг GitHub 2026-12-02-оос нийтийн репод анхдагчаар ХААСАН (startup_failure) — буцааж бүү тавь.
 //   • Нээлттэй PR бүрээс зөвхөн `vars.PARTNER_LOGINS`-ийн хүнийхийг авна (гадны санамсаргүй PR автоматаар орохгүй).
-//   • analyze(): мөнгө, цалин, урамшуулал, эрх, DB, CI, агентын дүрэм хөндсөн бол «мэдрэмтгий».
-//     Тэр хүн ашгийн хувиа ERP-ийн тооцоогоор авдаг тул эдгээрийг өөрөө оруулж болохгүй.
+//   • analyze() (2026-12-10, CEO): ЗӨВХӨН дата устгах, серверт шууд хандах код, хамгаалалтын файлыг «мэдрэмтгий» гэнэ.
+//     Мөнгө, цалин, эрх чөлөөтэй (CEO шийдвэр). Устгалын үндсэн хаалт нь DB өөрөө (db/no_delete.sql).
 //   • Мэдрэмтгий биш → fork-ын CI-г зөвшөөрч (approve), auto-merge асаана → lint ногоон бол өөрөө орно.
 //   • Мэдрэмтгий → auto-merge унтарна, CI зөвшөөрөгдөхгүй, PR-д тайлбар бичнэ. CEO (эсвэл түүний Claude) PR-ыг
 //     шалгаад эзний (Chimunllc) нэрээр `CEO-баталсан <commit>` гэсэн сэтгэгдэл бичвэл тэр commit-ыг оруулна.
@@ -25,21 +25,30 @@
 const APPROVE_WORD = 'CEO-баталсан';
 const MARK = '<!-- pr-guard -->';
 
-// Эдгээр файлд хүрвэл ҮРГЭЛЖ CEO батална: CI, DB/эрх, VPS скрипт, агентын дүрэм, CI-ийн тохиргоо.
-const ALWAYS = [
-  /^\.github\//, /^db\//, /^tools\//, /^\.claude\//,
-  /^CLAUDE\.md$/, /^package(-lock)?\.json$/, /^\.eslintrc/, /^eslint\.config/,
+// CEO 2026-12-10: «надаас зөвшөөрөл авдаггүй болго, харин үндсэн DB дээрээс дата устгахыг хязгаарла».
+// Мөнгө, цалин, эрх, данс зэрэг засвар ЧӨЛӨӨТЭЙ орно. CEO-д очих нь ЗӨВХӨН:
+//   ① дата устгах код (HTTP DELETE, SQL delete/truncate/drop table|column, устгах эрх нээх)
+//   ② серверт шууд хандах код (ssh, psql, child_process) — CEO-гийн компьютер дээр тест/скрипт болж ажиллана
+//   ③ хамгаалалтыг өөрийг нь тойрч болох файл (CI, агентын тохиргоо, VPS скрипт, npm скрипт)
+// Үндсэн хамгаалалт нь DB өөрөө (db/no_delete.sql: устгах эрх зөвхөн 5 хүснэгтэд) — энэ нь хоёр дахь давхарга.
+const ALWAYS = [/^\.github\//, /^\.claude\//, /^tools\//, /^package(-lock)?\.json$/];
+// Нэмсэн мөрөнд: дата устгах, устгах эрх нээх, серверт шууд хандах.
+const DELETE_ADD = [
+  [/['"`]DELETE['"`]/, 'HTTP DELETE (мөр устгах)'],
+  [/\bdelete\s+from\b/i, 'SQL delete'],
+  [/\btruncate\s+(table\s+)?[a-z_."]/i, 'SQL truncate'],
+  [/\bdrop\s+(table|schema|database|column)\b/i, 'SQL drop (хүснэгт/багана устгах)'],
+  [/\balter\s+table\b[^;\n]*\bdrop\s+(?!constraint|default|not\s+null)/i, 'SQL alter … drop'],
+  [/\bgrant\b[^;\n]*\b(delete|truncate|all)\b/i, 'устгах эрх нээх (grant)'],
+  [/\bdisable\s+row\s+level\s+security\b/i, 'RLS унтраах'],
+  [/\bchild_process\b|\bexec(File)?Sync\b|\bspawn(Sync)?\s*\(|\bssh\s+[-\w]|\bpsql\b|\brm\s+-rf?\b/, 'серверт/компьютерт шууд хандах'],
 ];
-// Тест: шинээр НЭМЭХ нь зөвшөөрөгдөнө (CLAUDE.md тест шаарддаг); байгаа тестийг хасах/өөрчлөх = хамгаалалт сулрах.
-const TEST_FILE = /^test\//;
-// Кодын засварт ӨӨРИЙНХ НЬ мөнгөнд хүрэх нэр орсон эсэх (өөрчилсөн мөр БА засвар орсон функцийн нэр).
-// CEO 2026-12-08: эхний сард зөвхөн эдгээр — COO-гийн ашгийн хувь ба түүнийг тодорхойлдог салбарын ашиг (орлого, зардлын
-// сар, элэгдэл, алдагдал, НӨАТ, суутгал), цалин, урамшуулал, оноо, сар хаах. Авлага, журнал, баланс, бусад дэлгэц ЧӨЛӨӨТЭЙ.
-const MONEY = /\b(coo[A-Z_]|COO_|coo_share|salar|Salar|SALAR|payroll|Payroll|PAYROLL|monthPay|payExtras|payBalance|payCarry|payProrate|payHourLabels|deprec|Deprec|DEPREC|stagePay|stagePoint|stageWeight|stageFee|STAGE_PT|STAGE_FEE|STAGE_LEAD|taskPts|TASK_PTS|bonus|Bonus|unifiedScore|PERF_WEIGHTS|eval360|objectiveMetrics|handoffQuality|pipelineThroughput|attDiscipline|attPenalty|pay_rules|attLeave|ATT_LEAVE|overtime|OVERTIME|driverBonus|finBranchPnl|finMonthIncome|finAddOrderIncome|orderRevenue|orderIncomeMonth|orderDeductions|orderDeductionIncome|orderHeldIncome|orderExtraIncome|finExpMonth|finAccrual|expenseLadder|pnlExtras|missingItemsCost|countShrinkCost|vatByBranch|closed_?months|closedMonths|monthLocked|monthIsClosed|assertMonthOpen)/;
-// Харилцагчид очдог данс, хуулийн этгээд: өөрчлөгдвөл мөнгө өөр данс руу очно — ҮРГЭЛЖ CEO батална.
-const BANK = /(MEVENT_ACCTS|MEVENT_PAY|MEVENT_LEGAL|CHIMUN_LEGAL|meventPayFor|meventLegal|invoiceOrg|nomaadAcct|receiptAcctIsOurs|receiptReceiverIsUs|ownAcctSet|\biban\b|IBAN|MN\d{18}|\b\d{10}\b)/;
-const PERM = /\b(PERM_MENUS|ROLE_PRESETS|DENY_DEFAULT|member_?perms|memberPerms|role_?perms|rolePerms|capValue|capResolved|canAccessView|branchFence|isCEO|pgrstBearer|DB_ANON_KEY|DB_URL|sessionToken|X-Session-Token|\bsec\.)/;
-const CODE = /\.(js|mjs|cjs|html|css|json|sql|py|sh|ya?ml)$/i;
+// Хассан мөрөнд: устгах хоригийг сулруулах.
+const DELETE_DEL = [
+  [/\brevoke\b[^;\n]*\b(delete|truncate)\b/i, 'устгах хоригийг хассан'],
+  [/\balter\s+default\s+privileges\b/i, 'шинэ хүснэгтийн эрхийн дүрмийг хассан'],
+];
+const CODE = /\.(js|mjs|cjs|html|css|json|sql|py|sh|ya?ml|md)$/i;
 
 function changedLines(patch) {
   const out = { add: [], del: [], ctx: [] };
@@ -58,22 +67,15 @@ function analyze(files) {
   if (files.length >= 3000) reasons.push('файл хэт олон (3000+), шалгах боломжгүй');
   for (const f of files) {
     const name = String(f.filename || '');
-    if (ALWAYS.some(re => re.test(name))) { reasons.push(name + ': CI, DB эсвэл дүрмийн файл'); continue; }
-    if ((f.status === 'removed' || f.status === 'renamed') && CODE.test(name)) { reasons.push(name + ': файл устгасан/нэрийг сольсон'); continue; }
-    if (TEST_FILE.test(name)) {
-      if ((f.deletions || 0) > 0 || f.status === 'removed') reasons.push(name + ': байгаа тестийг хассан/өөрчилсөн');
-      continue;
-    }
+    if (ALWAYS.some(re => re.test(name))) { reasons.push(name + ': хамгаалалт, сервер эсвэл CI-ийн файл'); continue; }
     if (!CODE.test(name)) continue;               // зураг, фонт г.м.
+    if (f.status === 'removed') continue;         // репогийн файл устгах = DB-ийн дата биш
     if (typeof f.patch !== 'string') { reasons.push(name + ': засвар хэт том, шалгах боломжгүй'); continue; }
     const c = changedLines(f.patch);
-    const hit = (re, lines) => lines.find(s => re.test(s));
-    const m = hit(MONEY, c.add) || hit(MONEY, c.del) || hit(MONEY, c.ctx);
-    if (m) { reasons.push(name + ': мөнгө, цалин, урамшууллын код (' + (m.match(MONEY) || [''])[0] + ')'); continue; }
-    const b = hit(BANK, c.add) || hit(BANK, c.del) || hit(BANK, c.ctx);
-    if (b) { reasons.push(name + ': дансны дугаар, хуулийн этгээд (' + (b.match(BANK) || [''])[0] + ')'); continue; }
-    const p = hit(PERM, c.add) || hit(PERM, c.del) || hit(PERM, c.ctx);
-    if (p) reasons.push(name + ': эрх, нэвтрэлтийн код (' + (p.match(PERM) || [''])[0] + ')');
+    const hitA = DELETE_ADD.find(([re]) => c.add.some(l => re.test(l)));
+    if (hitA) { reasons.push(name + ': ' + hitA[1]); continue; }
+    const hitD = DELETE_DEL.find(([re]) => c.del.some(l => re.test(l)));
+    if (hitD) reasons.push(name + ': ' + hitD[1]);
   }
   return { sensitive: reasons.length > 0, reasons };
 }
@@ -96,10 +98,12 @@ function partnerList(s) {
 
 function commentBody(res, approved, headSha) {
   const sha = String(headSha || '').slice(0, 7);
-  if (!res.sensitive) return MARK + '\n✅ Энэ засвар (' + sha + ') мөнгө, цалин, эрхийн кодод хүрээгүй. Шалгалт ногоон болмогц өөрөө нэгтгэгдэнэ.';
+  if (!res.sensitive) return MARK + '\n✅ Энэ засвар (' + sha + ') дата устгах код агуулаагүй. Шалгалт ногоон болмогц өөрөө нэгтгэгдэнэ.';
   if (approved) return MARK + '\n✅ CEO баталсан (' + sha + '). Шалгалт ногоон болмогц нэгтгэгдэнэ.';
-  return MARK + '\n🔒 Энэ засвар (' + sha + ') CEO-гийн зөвшөөрөл шаардана:\n' + res.reasons.map(r => '- ' + r).join('\n') +
-    '\n\nCEO эсвэл түүний Claude шалгаад `' + APPROVE_WORD + ' ' + sha + '` гэж сэтгэгдэл бичнэ. Шинэ commit нэмбэл дахин батална.';
+  return MARK + '\n🔒 Энэ засвар (' + sha + ') дата устгах эсвэл серверт шууд хандах код агуулж байгаа тул CEO-гийн зөвшөөрөл шаардана:\n' +
+    res.reasons.map(r => '- ' + r).join('\n') +
+    '\n\nCEO эсвэл түүний Claude шалгаад `' + APPROVE_WORD + ' ' + sha + '` гэж сэтгэгдэл бичнэ. Шинэ commit нэмбэл дахин батална.' +
+    '\nДата устгах шаардлагагүй бол тэр хэсгийг «устгасан» төлөвөөр (status) хийгээд дахин илгээвэл өөрөө орно.';
 }
 
 // ── GitHub-тай ажиллах (зөвхөн workflow-оос) ──

@@ -11102,6 +11102,18 @@ select.no-asar-len {
 .order-dmg-items { color: var(--muted); font-size: var(--fs-xs); }
 .order-dmg-inv { color: var(--text-soft); font-size: var(--fs-xs); }
 .bqp-extra, .ar-extra { font-size: var(--fs-sm); color: var(--warn); }
+/* 💰 АВЛАГЫН КАРТ (`arRow`) — Авлага дэлгэцийн мөр бүр.
+   Өмнө нь 8 inline style байв; `.ar-extra`-тай ижил `ar-` угтвартай.
+   ⚠ Товч нь картын жижиг товчны ЖИШИГ `.ofb`-ээр (өөрийн зай бичихгүй — CLAUDE.md «Дизайны гэрээ»). */
+.ar-card { margin-bottom: var(--space-2); }
+.ar-br { font-size: var(--fs-md); }
+/* NOMAAD-ийн төлвийн шошго — `bqStatusBadge`-ийн хэлбэртэй нэг системд (ижил эгнээнд зэрэгцэн гардаг). */
+.ar-badge { display: inline-block; padding: 2px var(--space-2); border-radius: var(--r-full);
+  font-size: var(--fs-xs); background: var(--panel-hover); color: var(--muted); }
+.ar-late { color: var(--danger); font-size: var(--fs-xs); font-weight: 700; }
+/* Үлдэгдлийн амбер дүн. ⚠ Онцлог нь `.order-total` (өөрийн өнгөтэй) ба `.order-meta b`-г
+   давах ёстой тул нийлсэн сонгогчоор — дан `.ar-bal` бол дарагдана. */
+.order-total.ar-bal, .order-meta .ar-bal { color: var(--warn); }
 /* 🔒 Нярав хүлээн аваагүй үед барьцаа буцаахгүй (2026-11-06) — цонхны тайлбар ба картын хүлээх мөр */
 .rf-lock { margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); border-radius: var(--r-md);
   background: var(--panel-hover); border-left: 3px solid var(--muted); font-size: var(--fs-sm); line-height: 1.5; }

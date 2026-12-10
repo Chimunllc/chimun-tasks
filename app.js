@@ -42250,17 +42250,17 @@ function receivablesData() {
 function arRow(i) {
   const isBq = i.branch === 'bq';
   const badge = isBq ? bqStatusBadge(i.status)
-    : `<span style="display:inline-block;padding:1px 8px;border-radius:20px;font-size:10.5px;background:var(--panel-hover);color:var(--muted);">${escapeHtml(i.status)}</span>`;
+    : `<span class="ar-badge">${escapeHtml(i.status)}</span>`;
   const brIcon = isBq ? '🎪' : '⛺';
   const dates = i.dateStart ? `${i.dateStart}${i.dateStop ? ' → ' + i.dateStop : ''}` : '';
   const payBtn = isBq
-    ? `<button class="btn btn-primary" data-bq-pay="${escapeHtml(i.id)}" style="padding:5px 12px;font-size:12px;">💵 Төлбөр</button>`
-    : `<button class="btn btn-primary" data-nomaad-income="${escapeHtml(i.id)}" style="padding:5px 12px;font-size:12px;">💵 Орлого</button>`;
+    ? `<button class="btn ofb btn-primary" data-bq-pay="${escapeHtml(i.id)}">💵 Төлбөр</button>`
+    : `<button class="btn ofb btn-primary" data-nomaad-income="${escapeHtml(i.id)}">💵 Орлого</button>`;
   const hay = (i.name + ' ' + i.sub + ' ' + i.phone).toLowerCase();
-  return `<div class="order-card" data-haystack="${escapeHtml(hay)}" style="margin-bottom:8px;">
-    <div class="order-head"><div class="order-head-l"><span style="font-size:13px;">${brIcon}</span> <span class="order-no">${escapeHtml(i.sub)}</span> ${badge}${i.overdue ? ` <span style="color:var(--danger);font-size:10.5px;font-weight:700;">⚠ хугацаа хэтэрсэн</span>` : ''}</div><div class="order-total" style="color:var(--warn);">${fmtMoney(i.balance)}</div></div>
+  return `<div class="order-card ar-card" data-haystack="${escapeHtml(hay)}">
+    <div class="order-head"><div class="order-head-l"><span class="ar-br">${brIcon}</span> <span class="order-no">${escapeHtml(i.sub)}</span> ${badge}${i.overdue ? ` <span class="ar-late">⚠ хугацаа хэтэрсэн</span>` : ''}</div><div class="order-total ar-bal">${fmtMoney(i.balance)}</div></div>
     <div class="order-cust"><b>${escapeHtml(i.name)}</b>${i.phone ? ` · <a href="tel:${escapeHtml(i.phone)}">${escapeHtml(i.phone)}</a>` : ''}</div>
-    <div class="order-meta">Нийт ${fmtMoney(i.total)} · Төлсөн ${fmtMoney(i.paid)} · <b style="color:var(--warn);">Үлдэгдэл ${fmtMoney(i.balance)}</b></div>
+    <div class="order-meta">Нийт ${fmtMoney(i.total)} · Төлсөн ${fmtMoney(i.paid)} · <b class="ar-bal">Үлдэгдэл ${fmtMoney(i.balance)}</b></div>
     ${i.extra > 0 ? `<div class="order-meta ar-extra">🧾 Үүнд эвдрэл/дутагдлын нөхөн төлбөр: <b>${fmtMoney(i.extra)}</b></div>` : ''}
     ${dates ? `<div class="order-meta">${dates}</div>` : ''}
     <div class="order-foot">${payBtn}</div>

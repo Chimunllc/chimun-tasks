@@ -5058,6 +5058,9 @@ function renderTaskList() {
     wrap.querySelectorAll('[data-po-recv]').forEach(el => el.addEventListener('click', (e) => { e.stopPropagation(); openPoReceiveModal(el.dataset.poRecv); }));
     wrap.querySelectorAll('[data-ic-write]').forEach(el => el.addEventListener('click', () => { state.view = 'ideas'; render(); }));
     wrap.querySelectorAll('[data-me-go]').forEach(el => el.addEventListener('click', () => { state.view = 'mine'; render(); }));
+    wrap.querySelectorAll('[data-smsg-open]').forEach(el => el.addEventListener('click', () => smsgOpenById(el.dataset.smsgOpen)));
+    wrap.querySelectorAll('[data-smsg-write]').forEach(el => el.addEventListener('click', () => smsgOpenCompose()));
+    wrap.querySelectorAll('[data-smsg-sent]').forEach(el => el.addEventListener('toggle', () => { state.smsgSentOpen = el.open; }));
     document.getElementById('dash-top-ym')?.addEventListener('change', (e) => { state.dashTopYm = e.target.value || ''; render(); });
     document.getElementById('dash-rv-ym')?.addEventListener('change', (e) => { state.dashRvYm = e.target.value || ''; render(); });
     return;
@@ -49860,6 +49863,275 @@ function myTodayHtml() {
   const b = (cls, label, n) => `<button type="button" class="ui-raw dash-me-n${n ? ' ' + cls : ''}" data-me-go="mine">${label} <b>${n}</b></button>`;
   return `<div class="dash-me" aria-label="Миний өнөөдөр">${b('is-on', '📅 Өнөөдөр', c.today)}${b('is-ack', '👀 Хүлээн аваагүй', c.ack)}${b('is-late', '⏰ Хоцорсон', c.late)}</div>`;
 }
+// ════════════ АЖИЛТНЫ МЕССЕЖ / ДУУДЛАГА / ХҮСЭЛТ (2026-12-09, ҮАХ захирал) ════════════
+// Удирдлага → доод ажилтан (✉ мессеж, 📣 дуудах) · ажилтан → дээд удирдлага (📨 хүсэлт) ·
+// захирал/CEO → бүх ажилтан (📢). Хүснэгт = `db/staff_messages.sql` (RLS — хэн юуг уншихыг DB шийднэ).
+// ⛔ Хүснэгт үүсээгүй (404 / 42P01 / PGRST205) бол БҮХ зүйл чимээгүй унтарна: алдаа, popup байхгүй,
+//    Тоймд «✉ Мессеж алга». Апп өмнөх шигээ ажиллана.
+// ⛔ Бүх ажилтанд push = идэвхтэй ажилтан БҮРД тус тусад нь, багцаар. `email`-гүй push-broadcast
+//    бүртгэлтэй БҮХ хүнд очдог (CLAUDE.md) — pushBroadcast хоосон түлхүүрийг өөрөө алгасдаг.
+// ⚠ Эрх DB-тэй ТОЛЬ (`staff_messages_ins`): мессеж/дуудах ≥55 (цагийн биш) эсвэл CEO, бүгдэд ≥80,
+//    хүсэлт зөвхөн өөрөөсөө ӨНДӨР түвшинтэй хүнд. Нэгийг засвал нөгөөг ЗЭРЭГ зас.
+// ⚠ Хуучин 🔔 мэдэгдэл (generateNotifications) хөндөгдөөгүй — энэ нь ТУСДАА суваг.
+const SMSG_BODY_MAX = 1000;
+const SMSG_LIMIT = 100;
+const SMSG_PUSH_BATCH = 8;
+const SMSG_ALL_LEVEL = 80;
+const SMSG_KIND_LABEL = { direct: '✉ Мессеж', call: '📣 Дуудаж байна', broadcast: '📢 Бүх ажилтанд', request_up: '📨 Хүсэлт' };
+function smsgMissingTable(status, text) {
+  return status === 404 || /42P01|PGRST205|Could not find the table|does not exist/i.test(String(text || ''));
+}
+function smsgLevelOf(m) { return (!m || isDailyMember(m)) ? 0 : _orgLevel(m); }
+function smsgMyLevel() { return state.isCEO ? 100 : smsgLevelOf(state.me ? findMember(state.me) : null); }
+function smsgCanSend() { return state.isCEO || smsgMyLevel() >= DASH_MGR_LEVEL; }
+function smsgCanAll() { return state.isCEO || smsgMyLevel() >= SMSG_ALL_LEVEL; }
+// Идэвхтэй үндсэн ажилтан (цагийн ажилтан бүтэцэд ордоггүй — buildOrgTree-тэй ижил).
+function smsgActive() { return (TEAM || []).filter(m => (m.status || 'идэвхтэй') !== 'гарсан' && !isDailyMember(m) && personKey(m)); }
+// Байгууллагын модноос хүнийг олж, түүний дээд удирдлагын гинжийг буцаана.
+function smsgTreeFind(root, key) {
+  const st = root ? [{ n: root, up: [] }] : [];
+  while (st.length) {
+    const { n, up } = st.pop();
+    const real = n && !n.virtual && !n.group && n.m;
+    if (real && n.key === key) return { node: n, up };
+    (n && n.children || []).forEach(c => st.push({ n: c, up: real ? up.concat([n]) : up }));
+  }
+  return null;
+}
+function smsgSubordinates(me, root) {
+  if (!me) return [];
+  if (state.isCEO) return smsgActive().filter(m => personKey(m) !== me);
+  const f = smsgTreeFind(root, me);
+  if (!f) return [];
+  const out = [], st = f.node.children.slice();
+  while (st.length) { const n = st.pop(); if (n && n.m && !n.group) out.push(n.m); (n && n.children || []).forEach(c => st.push(c)); }
+  return out.filter(m => personKey(m) !== me);
+}
+// Хүсэлт хүлээн авах хүн = модны дээд гинжээс ӨӨРӨӨСӨӨ өндөр түвшинтэй; байхгүй бол CEO.
+function smsgSuperiors(me, root) {
+  if (!me || state.isCEO) return [];
+  const mine = smsgMyLevel();
+  if (mine <= 0) return [];                       // цагийн ажилтан — DB ч зөвшөөрөхгүй
+  const f = smsgTreeFind(root, me);
+  let out = (f ? f.up.map(n => n.m) : []).filter(m => smsgLevelOf(m) > mine);
+  if (!out.length) out = smsgActive().filter(m => smsgLevelOf(m) >= 100 && personKey(m) !== me);
+  return out.reverse();                          // ойрын удирдлага эхэнд
+}
+function smsgTargets(me, root) {
+  const out = [];
+  if (smsgCanAll()) out.push({ v: '__all', label: '📢 Бүх ажилтан', kind: 'broadcast', keys: [] });
+  if (smsgCanSend()) {
+    const subs = smsgSubordinates(me, root);
+    if (subs.length > 1 && !state.isCEO) out.push({ v: '__subs', label: `👥 Миний бүх ажилтан (${subs.length})`, kind: 'direct', keys: subs.map(personKey) });
+    subs.forEach(m => out.push({ v: personKey(m), label: '👤 ' + (m.name || personKey(m)), kind: 'direct', keys: [personKey(m)] }));
+  }
+  smsgSuperiors(me, root).forEach(m => {
+    const k = personKey(m);
+    if (!out.some(o => o.v === k)) out.push({ v: k, label: '⬆ ' + (m.name || k), kind: 'request_up', keys: [k] });
+  });
+  return out;
+}
+// ── Ирсэн / уншсан / илгээсэн (ЦЭВЭР) ──
+function smsgInbox(rows, me) {
+  return (Array.isArray(rows) ? rows : []).filter(x => x && me && x.from_key !== me && (x.to_key === me || (x.to_key == null && x.kind === 'broadcast')));
+}
+function smsgIsRead(x, reads, me, local) {
+  if (!x) return true;
+  if (local && local[x.id]) return true;
+  return (Array.isArray(reads) ? reads : []).some(r => r && r.message_id === x.id && r.member_key === me && r.read_at);
+}
+// Уншаагүй — ХУУЧНААС нь эхэлж нэг нэгээр popup-д гарна.
+function smsgUnread(rows, reads, me, local) {
+  return smsgInbox(rows, me).filter(x => !smsgIsRead(x, reads, me, local))
+    .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+}
+// Илгээсэн: нэг дор олон хүнд явуулсныг (grp) нэг мөр болгож «N/M уншсан».
+function smsgSentSummary(rows, reads, me, allCount) {
+  const groups = new Map();
+  (Array.isArray(rows) ? rows : []).filter(x => x && me && x.from_key === me).forEach(x => {
+    const g = x.grp || x.id;
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(x);
+  });
+  return [...groups.values()].map(list => {
+    const x = list[0], ids = new Set(list.map(y => y.id));
+    const readers = new Set((Array.isArray(reads) ? reads : []).filter(r => r && ids.has(r.message_id) && r.read_at && r.member_key !== me).map(r => r.member_key));
+    const total = x.kind === 'broadcast' ? Number(allCount) || 0 : list.length;
+    return { x, to: list.map(y => y.to_key), n: readers.size, m: Math.max(total, readers.size) };
+  });
+}
+function smsgWhen(iso) { const t = Date.parse(iso || ''); return isNaN(t) ? '' : ubDay(t).slice(5) + ' ' + ubHM(t); }
+function smsgWho(key) { return key ? memberName(key) : 'Бүх ажилтан'; }
+function smsgUuid() {
+  try { if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+  const h = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');
+  return `${h()}${h()}-${h()}-4${h().slice(1)}-${(8 + Math.floor(Math.random() * 4)).toString(16)}${h().slice(1)}-${h()}${h()}${h()}`;
+}
+// ── Сервер ──
+function smsgHeaders() { return { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() }; }
+async function loadStaffMessages() {
+  if (!state.me || state.smsgOff || !pgrstTokenValid()) return;
+  const me = encodeURIComponent('"' + String(state.me).replace(/"/g, '') + '"');
+  try {
+    const r = await fetchWithTimeout(`${DB_URL}/rest/v1/staff_messages?select=id,from_key,to_key,kind,title,body,ref_view,ref_id,grp,created_at` +
+      `&or=(to_key.eq.${me},from_key.eq.${me},to_key.is.null)&order=created_at.desc&limit=${SMSG_LIMIT}`, { headers: smsgHeaders() }, 15000);
+    if (!r.ok) { const t = await r.text().catch(() => ''); if (smsgMissingTable(r.status, t)) state.smsgOff = true; return; }
+    const rows = await r.json();
+    const list = Array.isArray(rows) ? rows : [];
+    let reads = state.smsgReads || [];
+    const ids = list.map(x => x && x.id).filter(Boolean);
+    if (ids.length) {
+      const r2 = await fetchWithTimeout(`${DB_URL}/rest/v1/staff_message_reads?select=message_id,member_key,read_at,acted_at&message_id=in.(${ids.map(encodeURIComponent).join(',')})`,
+        { headers: smsgHeaders() }, 15000);
+      if (r2.ok) { const j = await r2.json(); reads = Array.isArray(j) ? j : []; }
+    }
+    state.smsgRows = list; state.smsgReads = reads;
+  } catch (e) { return; }                         // сүлжээ — дараагийн шинэчлэлтээр
+  if (state.view === 'dashboard' && !document.querySelector('.modal-bg.open')) render();
+  smsgMaybePopup();
+}
+async function smsgMark(id, acted) {
+  if (!id || !state.me) return;
+  state._smsgLocalRead = Object.assign({}, state._smsgLocalRead, { [id]: true });   // сүлжээ унасан ч дахин гарахгүй
+  const now = new Date().toISOString();
+  const row = { message_id: id, member_key: state.me, read_at: now };
+  if (acted) row.acted_at = now;
+  state.smsgReads = (state.smsgReads || []).filter(r => !(r.message_id === id && r.member_key === state.me)).concat([row]);
+  if (state.smsgOff || !pgrstTokenValid()) return;
+  try {
+    await fetchWithTimeout(`${DB_URL}/rest/v1/staff_message_reads?on_conflict=message_id,member_key`, {
+      method: 'POST', headers: pgWrite({ Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(row),
+    }, 15000);
+  } catch (e) {}
+}
+function smsgPush(keys, payload) {
+  const list = [...new Set((keys || []).filter(k => k && k !== state.me))];
+  let i = 0;
+  const step = () => {
+    list.slice(i, i + SMSG_PUSH_BATCH).forEach(k => pushBroadcast(k, payload));
+    i += SMSG_PUSH_BATCH;
+    if (i < list.length) setTimeout(step, 1500);
+  };
+  if (list.length) step();
+  return list.length;
+}
+async function smsgSend(target, body, call) {
+  const text = String(body || '').trim().slice(0, SMSG_BODY_MAX);
+  if (!target || !target.kind) throw new Error('Хүлээн авагч сонгоно уу');
+  if (text.length < 2) throw new Error('Бичвэр хэт богино');
+  if (state.smsgOff) throw new Error('Мессежийн хүснэгт серверт үүсээгүй байна');
+  if (!pgrstTokenValid()) throw new Error('Сесс хуучирсан — дахин нэвтэрнэ үү');
+  const kind = (target.kind === 'direct' && call) ? 'call' : target.kind;
+  const keys = target.kind === 'broadcast' ? [] : (target.keys || []).filter(k => k && k !== state.me);
+  if (target.kind !== 'broadcast' && !keys.length) throw new Error('Хүлээн авагч сонгоно уу');
+  const grp = keys.length > 1 ? smsgUuid() : null;
+  const rows = target.kind === 'broadcast' ? [{ to_key: null, kind, body: text }] : keys.map(k => ({ to_key: k, kind, body: text, grp }));
+  const r = await fetchWithTimeout(`${DB_URL}/rest/v1/staff_messages`, {
+    method: 'POST', headers: pgWrite({ Prefer: 'return=representation' }), body: JSON.stringify(rows),
+  }, 15000);
+  if (!r.ok) {
+    const t = await r.text().catch(() => '');
+    if (smsgMissingTable(r.status, t)) { state.smsgOff = true; throw new Error('Мессежийн хүснэгт серверт үүсээгүй байна'); }
+    throw new Error(r.status === 403 || /row-level security/i.test(t) ? 'Энэ хүнд илгээх эрхгүй байна' : 'HTTP ' + r.status);
+  }
+  const saved = await r.json().catch(() => []);
+  state.smsgRows = (Array.isArray(saved) ? saved : []).concat(state.smsgRows || []);
+  const myName = memberName(state.me);
+  const title = kind === 'call' ? `📣 ${myName} таныг дуудаж байна` : kind === 'request_up' ? `📨 Хүсэлт: ${myName}` : kind === 'broadcast' ? `📢 ${myName}` : `✉ ${myName}`;
+  const to = target.kind === 'broadcast' ? smsgActive().map(personKey) : keys;
+  smsgPush(to, { kind: 'tasks', title, body: text.slice(0, 160), url: './', tag: 'msg:' + (grp || (saved[0] && saved[0].id) || Date.now()) });
+  return saved;
+}
+// ── Popup: уншаагүйг НЭГ НЭГЭЭР, төвд, «Ойлголоо» дартал ──
+// Нэг л цонх (popup ба бичих) — үүсгээд ШУУД нээнэ (`.open`-гүй modal-bg харагддаггүй).
+function smsgModalOpen(html) {
+  let el = document.getElementById('smsg-modal');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'smsg-modal'; el.className = 'modal-bg';
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    document.body.appendChild(el);
+  }
+  el.innerHTML = html;
+  el.classList.add('open');
+  return el;
+}
+function smsgPopupHtml(x) {
+  const go = x.ref_view && deepLinkView('#' + x.ref_view) ? '<button type="button" class="btn" data-smsg-go>Нээх →</button>' : '';
+  return `<div class="confirm-dialog smsg-dlg${x.kind === 'call' ? ' is-call' : ''}">
+    <h3>${SMSG_KIND_LABEL[x.kind] || SMSG_KIND_LABEL.direct}</h3>
+    <div class="smsg-from">${escapeHtml(memberName(x.from_key))} · ${escapeHtml(smsgWhen(x.created_at))}</div>
+    <div class="smsg-body">${escapeHtml(x.body || '')}</div>
+    <div class="actions">${go}<button type="button" class="btn btn-primary" data-smsg-ok>Ойлголоо</button></div>
+  </div>`;
+}
+function smsgShow(x) {
+  if (!x) return;
+  const el = smsgModalOpen(smsgPopupHtml(x));
+  const close = (acted) => { el.classList.remove('open'); el.innerHTML = ''; return smsgMark(x.id, acted); };
+  el.querySelector('[data-smsg-ok]').onclick = () => { close(false); if (state.view === 'dashboard') render(); setTimeout(smsgMaybePopup, 400); };
+  const go = el.querySelector('[data-smsg-go]');
+  if (go) go.onclick = () => { close(true); const v = deepLinkView('#' + x.ref_view); if (v) { state.view = deepViewTarget(v); render(); } };
+  setTimeout(() => el.querySelector('[data-smsg-ok]')?.focus(), 50);
+}
+function smsgMaybePopup() {
+  if (state.smsgOff || !state.me || document.hidden) return;
+  if (document.querySelector('.modal-bg.open')) return;     // өөр цонх нээлттэй — дараагийн шинэчлэлтээр
+  smsgShow(smsgUnread(state.smsgRows, state.smsgReads, state.me, state._smsgLocalRead)[0]);
+}
+function smsgOpenById(id) { smsgShow((state.smsgRows || []).find(x => x && x.id === id)); }
+// ── Бичих цонх ──
+function smsgComposeHtml(targets) {
+  return `<div class="confirm-dialog smsg-dlg">
+    <h3>${smsgCanSend() ? '✍ Мессеж бичих' : '📨 Хүсэлт илгээх'}</h3>
+    <label class="smsg-lbl">Хэнд<select class="ui-raw smsg-to" id="smsg-to">${targets.map(t => `<option value="${escapeHtml(t.v)}">${escapeHtml(t.label)}</option>`).join('')}</select></label>
+    ${smsgCanSend() ? '<label class="smsg-call"><input type="checkbox" id="smsg-call"> 📣 Дуудах (яаралтай, ажилтан руу)</label>' : ''}
+    <textarea class="ui-raw smsg-text" id="smsg-text" maxlength="${SMSG_BODY_MAX}" rows="4" placeholder="Юу хэлэх вэ?"></textarea>
+    <div class="actions"><button type="button" class="btn" data-smsg-cancel>Болих</button><button type="button" class="btn btn-primary" data-smsg-send>Илгээх</button></div>
+  </div>`;
+}
+function smsgOpenCompose() {
+  if (state.smsgOff) { showToast('Мессежийн систем серверт хараахан идэвхжээгүй байна', 'warn'); return; }
+  const targets = smsgTargets(state.me, buildOrgTree());
+  if (!targets.length) { showToast('Илгээх хүн олдсонгүй', 'warn'); return; }
+  const el = smsgModalOpen(smsgComposeHtml(targets));
+  const close = () => { el.classList.remove('open'); el.innerHTML = ''; };
+  el.querySelector('[data-smsg-cancel]').onclick = close;
+  const send = el.querySelector('[data-smsg-send]');
+  send.onclick = async () => {
+    const t = targets.find(x => x.v === el.querySelector('#smsg-to').value);
+    const call = !!el.querySelector('#smsg-call')?.checked;
+    send.disabled = true;
+    try {
+      await smsgSend(t, el.querySelector('#smsg-text').value, call);
+      close();
+      showToast(t.kind === 'request_up' ? 'Хүсэлт илгээгдлээ' : 'Илгээгдлээ', 'success');
+      if (state.view === 'dashboard') render();
+    } catch (e) { send.disabled = false; showToast(String(e && e.message || e), 'error'); }
+  };
+  setTimeout(() => el.querySelector('#smsg-text')?.focus(), 50);
+}
+// ── Тоймын «✉ Мессеж» карт ──
+function smsgBlockHtml() {
+  if (!state.me) return '';
+  if (state.smsgOff) return '<div class="rv-card smsg-card smsg-off">✉ Мессеж алга</div>';
+  const me = state.me, rows = state.smsgRows || [], reads = state.smsgReads || [];
+  const inbox = smsgInbox(rows, me);
+  const unread = new Set(smsgUnread(rows, reads, me, state._smsgLocalRead).map(x => x.id));
+  const canWrite = smsgMyLevel() > 0 || state.isCEO;
+  const btn = canWrite ? `<button type="button" class="btn smsg-write" data-smsg-write>${smsgCanSend() ? '✍ Бичих' : '📨 Хүсэлт илгээх'}</button>` : '';
+  const list = inbox.slice(0, 3).map(x => `<button type="button" class="ui-raw smsg-row${unread.has(x.id) ? ' is-new' : ''}${x.kind === 'call' ? ' is-call' : ''}" data-smsg-open="${escapeHtml(x.id)}">` +
+    `<span class="smsg-k">${(SMSG_KIND_LABEL[x.kind] || '✉').split(' ')[0]}</span> <b>${escapeHtml(memberName(x.from_key))}</b> ${escapeHtml(String(x.body || '').slice(0, 80))} <span class="smsg-t">${escapeHtml(smsgWhen(x.created_at))}</span></button>`).join('');
+  const sent = smsgSentSummary(rows, reads, me, smsgActive().filter(m => personKey(m) !== me).length);
+  const sentHtml = sent.length ? `<details class="smsg-sent" data-smsg-sent${state.smsgSentOpen ? ' open' : ''}><summary>📤 Илгээсэн (${sent.length})</summary>` +
+    sent.slice(0, 10).map(s => `<div class="smsg-srow">${(SMSG_KIND_LABEL[s.x.kind] || '✉').split(' ')[0]} ${escapeHtml(s.x.kind === 'broadcast' ? 'Бүх ажилтан' : s.to.length > 1 ? `${s.to.length} хүн` : smsgWho(s.to[0]))} · ${escapeHtml(String(s.x.body || '').slice(0, 60))} <span class="smsg-rd${s.m && s.n >= s.m ? ' is-all' : ''}">${s.n}/${s.m} уншсан</span></div>`).join('') + '</details>' : '';
+  return `<div class="rv-card smsg-card">
+    <div class="smsg-head">✉ Мессеж${unread.size ? ` <b class="smsg-n">${unread.size} шинэ</b>` : ''}${btn}</div>
+    ${list || '<div class="smsg-empty">Мессеж алга</div>'}
+    ${sentHtml}
+  </div>`;
+}
+
 const DASH_OK_ORDER = [['stuck', 'гацсан'], ['missed', 'дуудлага'], ['po', 'бараа'], ['ar', 'авлага']];
 function dashOkCard(kind, html) {
   if (Array.isArray(state._dashOkSink)) { state._dashOkSink.push(kind); return ''; }
@@ -49904,6 +50176,7 @@ function renderDashboard() {
           «✍ Санал бичих»-тэй ИЖИЛ `data-ic-write` → санал санаачлагын дэлгэц. */ ''}
       <div class="dash-idea">${myTodayHtml()}<button type="button" class="btn dash-idea-go" data-ic-write>💡 Санал хүсэлт</button></div>
       <!--dash-ok-->
+      ${smsgBlockHtml()}
       ${/* ⛔ ДАРААЛАЛ = CEO-гийн шийдвэр (2026-10-05): ① гацсан захиалга ② буцаж залгаагүй дуудлага ③ календарь
           ④ цагтаа хүрсэн % ⑤ үнэлгээ (муу нь дээр) ⑥ шилдэг гүйцэтгэгч. Scan-тест хаана. */ ''}
       ${stuckBlockHtml(state.appOrders || [])}
@@ -53525,6 +53798,7 @@ async function bootApp() {
   loadWorkerTypeOverrides(); // Цагийн⇄Үндсэн ажилтны төрөл (app_config override)
   loadBankAccounts();   // Данс & Карт бүртгэл (хуулгаар ангилах нь эндээс данс→салбарыг таьнна)
   loadExpenseLearn();   // Хуваалцсан суралцлага (худалдагч→салбар+ангилал, бүх компанид)
+  loadStaffMessages();  // ✉ Ажилтны мессеж (хүснэгтгүй бол чимээгүй унтарна) → уншаагүйг popup-аар
   loadAppConfigAll();   // ⚙️ Тохиргоо (ажлын норм, илүү цаг, цай, дамжлагын оноо…) — өмнө нь ОГТ ачаалагддаггүй байв
   loadClosedMonths();   // 🔒 Хаасан сар — түгжээ нь бичих БҮХ замд (төлбөр/зардал/хуулга) ажиллах ёстой
   if (canSeeSalary()) { state._salLoaded = true; loadSalaries(); loadSalaryPayments(); loadSalaryFinRows(); }   // Сарын цалин (CEO/нягтлан) — дэлгэц нээхэд ДАХИН татахгүй
@@ -53776,7 +54050,7 @@ async function refreshFromServer() {
     const taskPromises = bootOk ? [] : [ loadData(), loadFinanceRequests() ];
     // M-Event захиалга/бараа — refresh бүрд дахин татна (статус өөрчлөгдөхөд бусад ажилтанд хүрэх тулд).
     // Дотроо canSeeOrders/isCEO-аар хаалттай тул хамааралгүй хүмүүст no-op.
-    taskPromises.push(loadProductsCatalog(), loadEvaluations());
+    taskPromises.push(loadProductsCatalog(), loadEvaluations(), loadStaffMessages());
     // Эрх refresh бүрд шинэчилнэ → CEO өгсөн эрх дахин нэвтрэхгүйгээр хүчинтэй.
     // ⚠ ГЭХДЭЭ CEO эрх засаж байх (access view) үед ДАХИН АЧААЛАХГҮЙ — эс бөгөөс хагас хийсэн
     //    засварыг DB-ийн хуучин утгаар дарж, chip буцаад улаана (race condition).

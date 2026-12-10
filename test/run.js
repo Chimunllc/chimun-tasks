@@ -21841,6 +21841,43 @@ async function swFetchTests() {
   ok(/data-stk-done\]'\)\.forEach\(d => d\.addEventListener\('toggle', \(\) => \{ state\.stkDoneOpen = d\.open; \}\)\)/.test(src), 'scan: нугалааны төлөв хадгалагдана');
 }
 
+// ═══ ГАЦСАН ЗАХИАЛГА: цуцалсан / цуцлах хүсэлттэй захиалга (2026-12-10, ҮАХ захирал) ═══
+{
+  const st = vm.runInContext('state', sandbox);
+  const keep = { why: st.stkWhy, sink: st._dashOkSink, open: st.stkDoneOpen };
+  const names = ['canSeeOrders', 'canSeeDashMgrBlocks', 'memberName', 'membersWithCap'];
+  const own = {}; names.forEach(k => { own[k] = sandbox[k]; });
+  try {
+    sandbox.canSeeOrders = () => true; sandbox.canSeeDashMgrBlocks = () => true;
+    sandbox.memberName = (k) => ({ '99001122': 'Менежер' })[k] || ''; sandbox.membersWithCap = () => [];
+    st.stkWhy = {}; st._dashOkSink = null; st.stkDoneOpen = false;
+    const today = vm.runInContext('todayStr()', sandbox);
+    const old = vm.runInContext(`addDays(${JSON.stringify(today)}, -10)`, sandbox);
+    const ord = (id, num, extra) => Object.assign({ id, number: num, customer: 'Х' + num, status: 'ready', starts_at: old + 'T10:00:00', stops_at: old + 'T18:00:00', stage_meta: {}, note: '' }, extra || {});
+    const cxNote = vm.runInContext(`setCancelReq('Түрээс', '99001122', '2026-12-10', 'Үйлчлүүлэгч больсон')`, sandbox);
+    const a = ord('c1', 801);
+    const b = ord('c2', 802, { note: cxNote });                          // цуцлах хүсэлт хүлээж буй
+    const c = ord('c3', 803, { status: 'canceled', note: cxNote });      // цуцлагдсан
+    const d = ord('c4', 804, { status: 'deleted' });                     // больсон
+    const rows = F.stuckOrders([a, b, c, d], today);
+    eq(rows.map(r => r.number).sort(), [801, 802], 'гацсан/цуцлах: цуцалсан (canceled) ба больсон (deleted) захиалга гацсанд ОРОХГҮЙ');
+    eq(rows.length, 2, 'гацсан/цуцлах: гацсан тоо — хүсэлт хүлээж буй захиалга тоонд хэвээр (төлөв нь өөрчлөгдөөгүй)');
+    const h = F.stuckBlockHtml([a, b, c, d]);
+    const iDone = h.indexOf('<details class="stk-done"');
+    ok(/<span class="rv-sum">1 ·/.test(h) && h.indexOf('data-rv-open="801"') > 0 && h.indexOf('data-rv-open="801"') < iDone, 'гацсан/цуцлах: хүсэлтгүй захиалга үндсэн жагсаалтад');
+    ok(iDone > 0 && h.indexOf('data-rv-open="802"') > iDone && /✍ Шалтгаантай 1 захиалга/.test(h), '⛔ гацсан/цуцлах: цуцлах хүсэлттэй захиалга үндсэн жагсаалтаас гарч «Шалтгаантай»-д');
+    ok(/✕ Цуцлах хүсэлт: Үйлчлүүлэгч больсон · Менежер · 2026-12-10/.test(h), 'гацсан/цуцлах: хүсэлтийн шалтгаан, хэн, хэзээ харагдана');
+    ok(!/data-rv-open="803"|data-rv-open="804"/.test(h), 'гацсан/цуцлах: цуцлагдсан/больсон Тоймд огт гарахгүй');
+    // Татгалзвал (токен арилна) → жагсаалтад буцна
+    const back = Object.assign({}, b, { note: vm.runInContext(`clearCancelReq(${JSON.stringify(cxNote)})`, sandbox) });
+    const h2 = F.stuckBlockHtml([back]);
+    ok(/⏳ Гацсан захиалга/.test(h2) && !/stk-done/.test(h2), 'гацсан/цуцлах: хүсэлт татгалзсан бол жагсаалтад буцаж гарна');
+  } finally {
+    names.forEach(k => { sandbox[k] = own[k]; });
+    st.stkWhy = keep.why; st._dashOkSink = keep.sink; st.stkDoneOpen = keep.open;
+  }
+}
+
 // ═══ ТОЙМЫН БҮТЭЦ: «Миний өнөөдөр» + хоосон картууд НЭГ мөр (2026-12-09, ҮАХ захирал) ═══
 {
   const today = '2026-12-09';

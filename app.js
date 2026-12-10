@@ -36353,6 +36353,9 @@ function stuckReasonLine(x) {
   return `✍ ${x.text} · ${memberName(x.by) || '—'}${when ? ' · ' + when : ''}`;
 }
 // Одоогийн алхамд шалтгаан бичигдсэн эсэх — хамгийн СҮҮЛИЙН шалтгааны алхам = одоо хүлээж буй алхам. Цэвэр функц.
+/* ⛔ stuckCxNote: цуцлах хүсэлт илгээсэн захиалга Тоймд «шалтгаантай» тооцогдоно (2026-12-10, ҮАХ захирал: «цуцалсан
+   захиалга гацаж үлдээд байна, шалтгаан бичсэн ч алга болохгүй»). Хүсэлт батлагдтал төлөв нь хуучнаараа тул
+   гацсанд тоологдсоор; шийдвэр нь Захиалга → «⏳ Цуцлах хүсэлт»-д. Татгалзвал токен арилж жагсаалтад буцна. */
 function stuckReasoned(o, r) {
   const rs = stuckReasons(o);
   return !!(r && rs.length && rs[0].step === r.key);
@@ -36363,7 +36366,9 @@ function stuckWhyHtml(orders, r) {
   const d = stuckDiagnosis(o, r);
   const rs = stuckReasons(o);
   const open = !!(state.stkWhy && state.stkWhy[r.id]);
-  const latest = rs.length ? `<div class="stk-reason">${escapeHtml(stuckReasonLine(rs[0]))}</div>` : '';
+  const cx = orderHasOpenCancelReq(o) ? cancelReqOf(o.note) : null;
+  const cxLine = cx ? `<div class="stk-reason">${escapeHtml(`✕ Цуцлах хүсэлт: ${cx.reason || '—'} · ${memberName(cx.by) || cx.by || '—'} · ${cx.date || ''}`)}</div>` : '';
+  const latest = cxLine + (rs.length ? `<div class="stk-reason">${escapeHtml(stuckReasonLine(rs[0]))}</div>` : '');
   const older = rs.length > 1 ? `<div class="stk-why-old">${rs.slice(1).map(x => `<div>${escapeHtml(stuckReasonLine(x))}</div>`).join('')}</div>` : '';
   return `${latest}<details class="stk-why" data-stk-why="${escapeHtml(String(r.id))}"${open ? ' open' : ''}><summary class="stk-why-sum">🔍 Шалтгаан</summary>
     <div class="stk-why-body">${stuckDiagLines(d).map(l => `<div>${escapeHtml(l)}</div>`).join('')}${older}
@@ -36543,7 +36548,7 @@ function stuckBlockHtml(orders) {
   const all = stuckOrders(orders, todayStr());
   if (!all.length) return dashOkCard('stuck', `<div class="rv-card stk-card stk-ok">✓ Гацсан захиалга алга — бүх дамжлага хугацаандаа</div>`);
   const byId = new Map((orders || []).filter(Boolean).map(o => [String(o.id), o]));
-  const done = all.filter(r => stuckReasoned(byId.get(String(r.id)), r));
+  const done = all.filter(r => { const o = byId.get(String(r.id)); return stuckReasoned(o, r) || orderHasOpenCancelReq(o); });   // stuckCxNote
   const list = all.filter(r => !done.includes(r));
   const row = r => `<button type="button" class="stk-row ui-raw" data-rv-open="${escapeHtml(String(r.number ?? ''))}">
       <span class="stk-no">#${escapeHtml(String(r.number ?? ''))}</span>

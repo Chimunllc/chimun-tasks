@@ -11546,3 +11546,13 @@ select.no-asar-len {
      хоорондоо хэвээр ялгарна, шошго нь багтана. */
   .bqs-row { gap: 0; }
 }
+
+/* ↩ Буцаалт · барьцаа / 🧾 e-barimt хайрцаг (захиалгын карт) */
+.rfq-box { border: 1px solid var(--danger); background: var(--danger-soft); border-radius: var(--r-md); padding: 10px 12px; margin: 8px 0; display: grid; gap: 4px; }
+.rfq-t { color: var(--danger); }
+.rfq-p, .rfq-h { color: var(--text-soft); }
+.rfq-h { font-size: var(--fs-xs); }
+.rfq-a { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: 4px; }
+.ebq-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); border: 1px dashed var(--primary); background: var(--primary-soft); border-radius: var(--r-md); padding: 8px 12px; margin: 8px 0; color: var(--primary); }
+.rfq-done { color: var(--ok); }
+.ebq-edit { border: none; background: none; color: var(--primary); text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }

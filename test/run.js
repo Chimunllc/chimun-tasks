@@ -9547,6 +9547,52 @@ need(['orderCustType']);
       ok(has({ status: 'canceled', note: nt }) === false, 'цуцлах хүсэлт: цуцалсан захиалга жагсаалтаас гарна');
       ok(has({ status: 'reserved', note: 'x' }) === false, 'цуцлах хүсэлт: хүсэлтгүй захиалга орохгүй');
     }
+    {
+      // ↩ Буцаалт · барьцаа / 🧾 e-barimt дараалал (2026-12-10)
+      const _g = n => vm.runInContext(n, sandbox);
+      const due = _g('orderRefundDue');
+      // #1830 шиг: 430,000 төлсөн (барьцаа 150,000), цуцлагдсан → бүгд буцах ёстой, задаргаатай
+      const c1 = due({ id: 'q1', number: 1830, status: 'canceled', paid_mnt: 430000, total_mnt: 430000, deposit_mnt: 150000, note: '', starts_at: '2026-12-11' });
+      eq(c1.total, 430000, 'буцаалт: цуцалсан захиалгад төлсөн бүх мөнгө буцах');
+      eq(c1.dep, 150000, 'буцаалт: үүнээс барьцаа тусдаа');
+      eq(c1.rest, 280000, 'буцаалт: үлдсэн нь цуцалсан захиалгын төлбөр');
+      ok(c1.canceled === true, 'буцаалт: цуцалсан гэж тэмдэглэгдэнэ');
+      { let h = ''; try { h = _g('orderQueueBoxHtml')({ id: 'q1', number: 1830, status: 'canceled', paid_mnt: 430000, total_mnt: 430000, deposit_mnt: 150000, note: '', paid_ref: '' }); } catch (e) { h = 'ERR ' + e.message; }
+        ok(/rfq-box/.test(h) && /430/.test(h) && /280/.test(h) && /150/.test(h), 'буцаалт: картын хайрцаг нийт/барьцаа/төлбөрийг харуулна (' + h.slice(0, 60) + ')'); }
+      eq(due({ id: 'q2', status: 'canceled', paid_mnt: 0, deposit_mnt: 150000, note: '' }).total, 0, 'буцаалт: бүгд буцсан (paid 0) бол жагсаалтаас гарна');
+      eq(due({ id: 'q3', status: 'reserved', paid_mnt: 430000, total_mnt: 430000, deposit_mnt: 150000, note: '', starts_at: '2026-12-11' }).total, 0, 'буцаалт: идэвхтэй захиалгын барьцаа эвент дуусахаас өмнө орохгүй');
+      eq(due({ id: 'q4', status: 'deleted', paid_mnt: 5000, note: '' }).total, 0, 'буцаалт: Больсон захиалга орохгүй');
+      eq(due({ id: 'q5', status: 'canceled', paid_mnt: 100000, deposit_mnt: 0, note: '', source: 'booqable' }).total, 0, 'буцаалт: Booqable түүх орохгүй');
+      const sk = _g('setOrderRefundSkip')('⟦PAY|x⟧', '2026-12-10', '99', 'торгууль');
+      eq(due({ id: 'q6', status: 'canceled', paid_mnt: 430000, deposit_mnt: 150000, note: sk }).total, 0, 'буцаалт: «Буцаахгүй» тэмдэглэсэн бол хасагдана');
+      ok(/⟦PAY\|x⟧/.test(sk), 'буцаалт: «Буцаахгүй» тэмдэг бусад токеныг хөндөхгүй');
+      eq(_g('orderRefundSkipOf')(sk).reason, 'торгууль', 'буцаалт: шалтгаан хадгалагдана');
+      ok(_g('cleanAppNote')(sk) === '', 'буцаалт: тэмдэг тэмдэглэлд харагдахгүй (cleanAppNote нууна)');
+      // e-barimt
+      const need = _g('orderNeedsEbarimt'), setEb = _g('setOrderEbarimt');
+      const org = { id: 'e1', number: 1900, status: 'archived', paid_mnt: 500000, customer: 'Бат', note: '⟦CI|{"company":"Монос ХХК","reg":"2345678","ctype":"org"}⟧' };
+      const isOrg = _g('orderCustType')(org) === 'org';
+      if (isOrg) {
+        ok(need(org, new Set()) === true, 'e-barimt: байгууллагын төлсөн захиалга жагсаалтад орно');
+        ok(need({ ...org, note: setEb(org.note, '123456789012345678901234567890123', '2026-12-10', '99') }, new Set()) === false, 'e-barimt: ДДТД шивмэгц хасагдана');
+        ok(need(org, new Set(['1900'])) === false, 'e-barimt: e-barimt файлаас тулгагдсан бол өөрөө хасагдана');
+        ok(need({ ...org, paid_mnt: 0 }, new Set()) === false, 'e-barimt: мөнгө ороогүй бол орохгүй');
+        ok(need({ ...org, status: 'draft' }, new Set()) === false, 'e-barimt: ноорог орохгүй');
+      } else ok(false, 'e-barimt: байгууллагын захиалга танигдсангүй');
+      ok(need({ id: 'e2', number: 1, status: 'archived', paid_mnt: 1000, customer: 'Бат', note: '' }, new Set()) === false, 'e-barimt: хувь хүний захиалга орохгүй');
+      const eb = _g('orderEbarimtOf')(setEb('a ⟦RF|5|x⟧', '1234567890', '2026-12-10', '99'));
+      eq(eb && eb.ddtd, '1234567890', 'e-barimt: ДДТД уншигдана');
+      eq(_g('normEbarimtNo')(' 1234 5678-90 '), '1234567890', 'e-barimt: зай/зураасыг арилгана');
+      eq(_g('normEbarimtNo')('abc'), '', 'e-barimt: тоо биш бол татгалзана');
+      // Цуцалсан захиалгын буцаах модал барьцаанаас бусдыг ч санал болгоно
+      const rm = src.slice(src.indexOf('function openRefundModal'), src.indexOf('function openRefundModal') + 1500);
+      ok(/status\) === 'canceled' \? orderRefundDue\(o\)\.rest/.test(rm), 'буцаалт: цуцалсан захиалгын модал төлсөн мөнгийг санал болгоно');
+      // Мөнгөний тооцоонд оролцохгүй — Авлага/орлогын функцууд шинэ функцийг дууддаггүй
+      ['function orderBilled(', 'function orderOwed(', 'function orderRevenue('].forEach(h => {
+        const i = src.indexOf(h); if (i < 0) return;
+        ok(!/orderRefundDue|orderNeedsEbarimt/.test(src.slice(i, i + 1200)), 'дараалал: ' + h + ' мөнгөний тооцоонд оролцохгүй');
+      });
+    }
   }
 
   // ── АВЛАГА = ӨДРИЙН АЖИЛ (2026-10-07) ──────────────────────────────────

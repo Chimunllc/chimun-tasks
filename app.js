@@ -36304,7 +36304,10 @@ function stuckOrders(orders, today) {
      `stage_meta.ar`-тай ижил газар. ⛔ Серверийн ХАМГИЙН СҮҮЛИЙН stage_meta дээр нэмнэ
      (`appendClaimInvoiceRef`-ийн загвар) — санах ойн хуучин хувилбараар бусдын дамжлагын
      бүртгэлийг ДАРАХГҮЙ. `stage_meta` нь мөнгөн талбар биш тул хаасан сарын түгжээ хаахгүй.
-   • Шалтгаан бичсэн ч захиалга жагсаалтад ҮЛДЭНЭ — алхам үнэхээр хийгдэхэд л гарна. */
+   • Шалтгаан бичсэн захиалга Тоймын үндсэн жагсаалтаас гарч, доорх нугалаат «✍ Шалтгаантай N
+     захиалга»-д орно (2026-12-10, ҮАХ захирал: «шалтгаан бичээд Тоймоос алга болгох, шалтгаангүйг үлдээх»).
+     ⛔ Зөвхөн ОДОО хүлээж буй алхамд бичсэн шалтгаан тооцогдоно (`stuckReasoned`) — захиалга дараагийн
+       алхамд дахин гацвал жагсаалтад БУЦАЖ гарна. Захиалга өөрөө, гацсан тоо (`stuckOrders`) ӨӨРЧЛӨГДӨХГҮЙ. */
 const STUCK_REASON_MAX = 300;
 function stuckLastAction(o) {
   const sm = (o && o.stage_meta && typeof o.stage_meta === 'object') ? o.stage_meta : {};
@@ -36342,6 +36345,11 @@ function stuckReasonLine(x) {
   const ms = Date.parse(x.at);
   const when = isFinite(ms) ? ubDay(ms).slice(5) + ' ' + ubHM(ms) : '';
   return `✍ ${x.text} · ${memberName(x.by) || '—'}${when ? ' · ' + when : ''}`;
+}
+// Одоогийн алхамд шалтгаан бичигдсэн эсэх — хамгийн СҮҮЛИЙН шалтгааны алхам = одоо хүлээж буй алхам. Цэвэр функц.
+function stuckReasoned(o, r) {
+  const rs = stuckReasons(o);
+  return !!(r && rs.length && rs[0].step === r.key);
 }
 function stuckWhyHtml(orders, r) {
   const o = (orders || []).find(x => x && String(x.id) === String(r.id));
@@ -36526,15 +36534,23 @@ function poRecvBlockHtml() {
 }
 function stuckBlockHtml(orders) {
   if (!canSeeOrders() || !canSeeDashMgrBlocks()) return '';
-  const list = stuckOrders(orders, todayStr());
-  if (!list.length) return dashOkCard('stuck', `<div class="rv-card stk-card stk-ok">✓ Гацсан захиалга алга — бүх дамжлага хугацаандаа</div>`);
-  const rows = list.map(r => `<button type="button" class="stk-row ui-raw" data-rv-open="${escapeHtml(String(r.number ?? ''))}">
+  const all = stuckOrders(orders, todayStr());
+  if (!all.length) return dashOkCard('stuck', `<div class="rv-card stk-card stk-ok">✓ Гацсан захиалга алга — бүх дамжлага хугацаандаа</div>`);
+  const byId = new Map((orders || []).filter(Boolean).map(o => [String(o.id), o]));
+  const done = all.filter(r => stuckReasoned(byId.get(String(r.id)), r));
+  const list = all.filter(r => !done.includes(r));
+  const row = r => `<button type="button" class="stk-row ui-raw" data-rv-open="${escapeHtml(String(r.number ?? ''))}">
       <span class="stk-no">#${escapeHtml(String(r.number ?? ''))}</span>
       <span class="stk-main"><span class="stk-cust">${escapeHtml(r.customer || '—')}</span><span class="stk-step">хүлээж буй: ${escapeHtml(r.label)}</span></span>
-      <span class="stk-late">${r.late} хоног</span></button>${stuckWhyHtml(orders, r)}`);
+      <span class="stk-late">${r.late} хоног</span></button>${stuckWhyHtml(orders, r)}`;
+  const doneHtml = done.length ? `<details class="stk-done" data-stk-done${state.stkDoneOpen ? ' open' : ''}><summary class="stk-done-sum">✍ Шалтгаантай ${done.length} захиалга</summary>
+    <div class="stk-list">${done.map(row).join('')}</div></details>` : '';
+  // Бүгд шалтгаантай → «✓ Хэвийн» мөрөнд «гацсан 0», шалтгаантай нь доор жижиг нугалаат картад.
+  if (!list.length) return dashOkCard('stuck', `<div class="rv-card stk-card stk-ok">✓ Шалтгаангүй гацсан захиалга алга</div>`) + `<div class="rv-card stk-card stk-done-card">${doneHtml}</div>`;
   return `<div class="rv-card stk-card">
     <div class="rv-head">⏳ Гацсан захиалга <span class="rv-sum">${list.length} · дараагийн алхам хугацаанаасаа хоцорсон</span></div>
-    <div class="stk-list">${dashListHtml('stk', rows)}</div>
+    <div class="stk-list">${dashListHtml('stk', list.map(row))}</div>
+    ${doneHtml}
   </div>`;
 }
 function dispatchBlockHtml(orders) {
@@ -36601,6 +36617,7 @@ function attachReviewBlock(root) {
     e.stopPropagation(); el.disabled = true; arMarkCalled(el.dataset.arCalled);
   }));
   // Гацсан захиалга: «🔍 Шалтгаан» нээлттэй төлөв render()-ийг давна; «✍ Шалтгаан бичих»
+  (root || document).querySelectorAll('[data-stk-done]').forEach(d => d.addEventListener('toggle', () => { state.stkDoneOpen = d.open; }));
   (root || document).querySelectorAll('[data-stk-why]').forEach(d => d.addEventListener('toggle', () => {
     (state.stkWhy = state.stkWhy || {})[d.dataset.stkWhy] = d.open;
   }));

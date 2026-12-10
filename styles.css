@@ -10336,6 +10336,10 @@ select.no-asar-len {
   border-left: 2px solid var(--border); }
 .stk-reason { font-size: var(--fs-xs); color: var(--text); padding: 0 0 var(--space-1); overflow-wrap: anywhere; }
 .stk-why-old { margin-top: var(--space-1); color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+/* Шалтгаантай гацсан захиалга — нугалаатай (2026-12-10) */
+.stk-done { margin-top: var(--space-2); border-top: 1px solid var(--border); padding-top: var(--space-1); }
+.stk-done-sum { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); padding: var(--space-1) 0; }
+.stk-done-card .stk-done { margin-top: 0; border-top: 0; padding-top: 0; }
 
 /* Алдсан дуудлага — дугаарын дуудлагын түүх (2026-10-05) */
 .mc-tl { margin-top: var(--space-2); border-left: 2px solid var(--border); padding-left: var(--space-2); }

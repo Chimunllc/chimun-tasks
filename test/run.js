@@ -21759,6 +21759,60 @@ async function swFetchTests() {
   ok(/sm\.stuck = \[\.\.\.\(Array\.isArray\(sm\.stuck\)/.test(f) && /select=stage_meta/.test(f) && !/note:/.test(f), 'scan: шалтгаан stage_meta.stuck-д, серверийн сүүлийн утга дээр, note-д БИШ');
 }
 
+// ═══ ГАЦСАН ЗАХИАЛГА: шалтгаан бичсэн нь Тоймын жагсаалтаас гарна (2026-12-10, ҮАХ захирал) ═══
+{
+  const st = vm.runInContext('state', sandbox);
+  const keep = { open: st.stkDoneOpen, why: st.stkWhy, sink: st._dashOkSink };
+  const names = ['canSeeOrders', 'canSeeDashMgrBlocks', 'memberName', 'membersWithCap'];
+  const own = {}; names.forEach(k => { own[k] = sandbox[k]; });
+  try {
+    sandbox.canSeeOrders = () => true; sandbox.canSeeDashMgrBlocks = () => true;
+    sandbox.memberName = (k) => ({ m1: 'Менежер' })[k] || ''; sandbox.membersWithCap = () => [];
+    st.stkWhy = {}; st.stkDoneOpen = false; st._dashOkSink = null;
+    const today = vm.runInContext('todayStr()', sandbox);
+    const old = vm.runInContext(`addDays(${JSON.stringify(today)}, -10)`, sandbox);
+    // «ready» → хүлээж буй алхам = dispatch; эвент 10 хоногийн өмнө эхэлсэн → гацсан
+    const ord = (id, num, stuck) => ({ id, number: num, customer: 'Х' + num, status: 'ready', starts_at: old + 'T10:00:00', stops_at: old + 'T18:00:00',
+      stage_meta: stuck ? { stuck } : {} });
+    const a = ord('h1', 701);                                                                           // шалтгаангүй
+    const b = ord('h2', 702, [{ at: '2026-12-01T01:00:00Z', by: 'm1', step: 'dispatch', text: 'Үйлчлүүлэгч хойшлуулсан' }]);   // одоогийн алхамд шалтгаантай
+    const c = ord('h3', 703, [{ at: '2026-12-01T01:00:00Z', by: 'm1', step: 'prepare', text: 'Өмнөх алхмын шалтгаан' }]);     // ӨМНӨХ алхамд бичсэн
+    const d = ord('h4', 704, [{ at: '2026-12-02T01:00:00Z', by: 'm1', step: 'dispatch', text: 'Хуучин' },
+                              { at: '2026-12-03T01:00:00Z', by: 'm1', step: 'prepare', text: 'Сүүлийнх өөр алхамд' }]);       // сүүлийнх нь өөр алхамд
+    const orders = [a, b, c, d];
+    const rows = F.stuckOrders(orders, today);
+    eq(rows.length, 4, 'гацсан/нуух: гацсан тоо (stuckOrders) ӨӨРЧЛӨГДӨХГҮЙ — 4');
+    const R = (o) => rows.find(r => r.id === o.id);
+    eq([a, b, c, d].map(o => F.stuckReasoned(o, R(o))), [false, true, false, false], 'гацсан/нуух: зөвхөн ОДОО хүлээж буй алхамд бичсэн (сүүлийн) шалтгаан тооцогдоно');
+    eq(F.stuckReasoned(null, R(a)), false, 'гацсан/нуух: захиалгагүй → унахгүй');
+    let h = F.stuckBlockHtml(orders);
+    const iDone = h.indexOf('<details class="stk-done"');
+    ok(/⏳ Гацсан захиалга <span class="rv-sum">3 ·/.test(h), 'гацсан/нуух: үндсэн жагсаалтын тоо = шалтгаангүй 3');
+    ok(iDone > 0 && h.indexOf('data-rv-open="702"') > iDone, 'гацсан/нуух: шалтгаантай захиалга доорх нугалаанд');
+    ['701', '703', '704'].forEach(n => ok(h.indexOf(`data-rv-open="${n}"`) > 0 && h.indexOf(`data-rv-open="${n}"`) < iDone, `гацсан/нуух: #${n} үндсэн жагсаалтад үлдэнэ`));
+    ok(/✍ Шалтгаантай 1 захиалга/.test(h) && !/<details class="stk-done" data-stk-done open>/.test(h), 'гацсан/нуух: «✍ Шалтгаантай 1 захиалга» — анхдагч хаалттай');
+    st.stkDoneOpen = true;
+    ok(/<details class="stk-done" data-stk-done open>/.test(F.stuckBlockHtml(orders)), 'гацсан/нуух: нээсэн төлөв render дамжин хадгалагдана');
+    ok(!/stk-done/.test(F.stuckBlockHtml([a, c])), 'гацсан/нуух: шалтгаантай байхгүй бол нугалаа гарахгүй');
+    // Дараагийн алхамд ДАХИН гацвал буцаж гарна: dispatch-д бичсэн шалтгаан, одоо хүлээж буй алхам өөр
+    const moved = Object.assign({}, b, { status: 'delivering', stage_meta: Object.assign({}, b.stage_meta, { dispatch: { at: old + 'T09:00:00Z', by: 'm1' } }) });
+    const rm = F.stuckOrders([moved], today)[0];
+    ok(!!rm && rm.key !== 'dispatch' && F.stuckReasoned(moved, rm) === false, '⛔ гацсан/нуух: дараагийн алхамд дахин гацвал шалтгаангүй гэж ҮЗНЭ (жагсаалтад буцна)');
+    // Бүгд шалтгаантай: Тоймд «✓ Хэвийн» мөрөнд гацсан 0, шалтгаантай нь жижиг нугалаат картад
+    st._dashOkSink = [];
+    h = F.stuckBlockHtml([b]);
+    eq(st._dashOkSink, ['stuck'], 'гацсан/нуух: бүгд шалтгаантай → «✓ Хэвийн» мөрөнд «гацсан 0»');
+    ok(/stk-done-card/.test(h) && /stk-card/.test(h) && /✍ Шалтгаантай 1 захиалга/.test(h) && !/⏳ Гацсан захиалга/.test(h), 'гацсан/нуух: шалтгаантай нь доор жижиг картад (жагсаалтын толгойгүй)');
+    st._dashOkSink = null;
+    ok(/Шалтгаангүй гацсан захиалга алга/.test(F.stuckBlockHtml([b])), 'гацсан/нуух: Тоймоос гадна ил «шалтгаангүй алга» карт');
+  } finally {
+    names.forEach(k => { sandbox[k] = own[k]; });
+    st.stkDoneOpen = keep.open; st.stkWhy = keep.why; st._dashOkSink = keep.sink;
+  }
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  ok(/data-stk-done\]'\)\.forEach\(d => d\.addEventListener\('toggle', \(\) => \{ state\.stkDoneOpen = d\.open; \}\)\)/.test(src), 'scan: нугалааны төлөв хадгалагдана');
+}
+
 // ═══ ТОЙМЫН БҮТЭЦ: «Миний өнөөдөр» + хоосон картууд НЭГ мөр (2026-12-09, ҮАХ захирал) ═══
 {
   const today = '2026-12-09';

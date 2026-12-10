@@ -15466,6 +15466,22 @@ testFinBasisDefault();
   }
 }
 
+// ═══ ЭРТ «ДУУССАН» (#1815, 2026-12-10) ═══════════════════════════════════════
+// Эвент болоогүй атал дамжлагагүй «Хүлээн авсан» болсон захиалга төлбөр/Засах-аар «Захиалсан» руу буцна.
+{
+  need(['orderEarlyDoneFix']);
+  const T = '2026-12-10';
+  eq(F.orderEarlyDoneFix({ status: 'returned', starts_at: '2026-12-11', stops_at: '2026-12-12', stage_meta: null }, T), 'reserved', 'эрт-дууссан: эвент болоогүй, дамжлагагүй Хүлээн авсан → Захиалсан (#1815)');
+  eq(F.orderEarlyDoneFix({ status: 'stowed', starts_at: '2026-12-10', stage_meta: null }, T), 'reserved', 'эрт-дууссан: өнөөдөр болох эвент → Захиалсан');
+  eq(F.orderEarlyDoneFix({ status: 'returned', starts_at: '2026-12-01', stops_at: '2026-12-02', stage_meta: null }, T), 'returned', 'эрт-дууссан: өнгөрсөн эвент хэвээр');
+  eq(F.orderEarlyDoneFix({ status: 'returned', stops_at: '2026-12-12', stage_meta: { returning: { by: 'x', photos: ['a'] } } }, T), 'returned', 'эрт-дууссан: дамжлагын бичлэгтэй бол хөндөхгүй');
+  eq(F.orderEarlyDoneFix({ status: 'returned', stage_meta: null }, T), 'returned', 'эрт-дууссан: огноогүй бол хэвээр');
+  ['reserved', 'rented', 'archived', 'draft', 'deleted'].forEach(st => eq(F.orderEarlyDoneFix({ status: st, stops_at: '2026-12-12' }, T), st, `эрт-дууссан: '${st}' хөндөгдөхгүй`));
+  const at = src.indexOf('async function submitBqPayment'); const fn = src.slice(at, src.indexOf('\n}', at));
+  ok(/orderEarlyDoneFix\(o\)/.test(fn), 'scan: төлбөр бүртгэхэд эрт-дууссан төлөв засагдана');
+  ok(/_newSt = orderEarlyDoneFix\(/.test(src), 'scan: Засах→Хадгалах эрт-дууссан төлөвийг засна');
+}
+
 // ═══ «БОЛЬСОН»-ООС БУЦААХ ЗАМ (2026-09-27) ═══════════════════════════════════
 // Төлбөр орвол сэргэдэг болсон ч БҮРЭН ТӨЛӨГДСӨН захиалга гацдаг байв: үлдэгдэл 0
 // тул төлбөрийн товч гарахгүй, картан дээр «Сэргээх» ч байхгүй — цорын ганц зам нь

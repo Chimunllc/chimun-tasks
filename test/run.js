@@ -21714,6 +21714,79 @@ async function swFetchTests() {
   ok(/sm\.stuck = \[\.\.\.\(Array\.isArray\(sm\.stuck\)/.test(f) && /select=stage_meta/.test(f) && !/note:/.test(f), 'scan: шалтгаан stage_meta.stuck-д, серверийн сүүлийн утга дээр, note-д БИШ');
 }
 
+// ═══ ТОЙМЫН БҮТЭЦ: «Миний өнөөдөр» + хоосон картууд НЭГ мөр (2026-12-09, ҮАХ захирал) ═══
+{
+  const today = '2026-12-09';
+  const cfg = { from: '2026-01-01' };
+  const created = Date.parse('2026-12-01T01:00:00Z');
+  const tk = (id, o) => Object.assign({ id, title: id, assignee: 'me', createdBy: 'boss', status: 'open', due: today, created }, o || {});
+  const tasks = [
+    tk('a'),                                                   // өнөөдөр, хүлээн аваагүй
+    tk('b', { kpi_code: '⟦AK|1765000000000⟧' }),               // өнөөдөр, хүлээн авсан
+    tk('c', { due: '2026-12-01' }),                            // хоцорсон, хүлээн аваагүй
+    tk('d', { due: '2026-12-20', createdBy: 'me' }),           // өөртөө өгсөн — хүлээн авах шаардлагагүй
+    tk('e', { status: 'done', due: '2026-12-01' }),            // дууссан — тоологдохгүй
+    tk('f', { assignee: 'other' }),                            // өөр хүний ажил
+    tk('g', { due: today, createdBy: 'SYSTEM' }),              // автомат — өнөөдөрт орно, хүлээн авах чип гардаггүй
+    tk('h', { kind: 'finance_request' }),                      // санхүүгийн хүсэлт — орохгүй
+    tk('i', { due: '' }),                                      // хугацаагүй
+  ];
+  const c = F.myTaskCounts(tasks, 'me', today, cfg);
+  eq([c.today, c.ack, c.late], [3, 2, 1], 'Миний өнөөдөр: өнөөдөр 3 · хүлээн аваагүй 2 · хоцорсон 1');
+  eq(F.myTaskCounts(tasks, '', today, cfg), { today: 0, ack: 0, late: 0 }, 'Миний өнөөдөр: нэвтрээгүй бол 0');
+  eq(F.myTaskCounts(null, 'me', today, cfg).today, 0, 'Миний өнөөдөр: null → унахгүй');
+  // ⛔ «Хүлээн аваагүй» = мөрийн «👀 Хүлээн авлаа» чиптэй ИЖИЛ нөхцөл (тоо дарж ороход олдох ёстой)
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  ok(/t\.createdBy !== state\.me && taskPtsEligible\(t, taskPtsCfg\(\)\) && !taskAckTs\(t\)/.test(src) &&
+     /t\.createdBy !== me && taskPtsEligible\(t, cfg\) && !taskAckTs\(t\)/.test(src), 'scan: «Хүлээн аваагүй» тоо = мөрийн чипийн нөхцөл');
+
+  // Хоосон картууд: Тоймоос гадна «алга» карт хэвээр, Тойм дотор нэг мөр
+  const st = vm.runInContext('state', sandbox);
+  const keep = { sink: st._dashOkSink };
+  st._dashOkSink = null;
+  eq(F.dashOkCard('stuck', '<x>'), '<x>', 'хоосон карт: цуглуулагчгүй бол карт өөрөөрөө (Тоймоос гадна)');
+  st._dashOkSink = [];
+  eq(F.dashOkCard('stuck', '<x>'), '', 'хоосон карт: Тойм дотор картын оронд цуглуулна');
+  eq(st._dashOkSink, ['stuck'], 'хоосон карт: төрөл бүртгэгдэнэ');
+  st._dashOkSink = keep.sink;
+  const line = F.dashOkLineHtml(['ar', 'stuck', 'missed', 'po']);
+  ok(/✓ Хэвийн — гацсан 0 · <span[^>]*data-mcd-go="1"[^>]*>дуудлага 0<\/span> · бараа 0 · авлага 0/.test(line), 'хоосон мөр: тогтмол дараалал (гацсан · дуудлага · бараа · авлага), дуудлага нь дарагдана');
+  eq(F.dashOkLineHtml(['ar']).replace(/<[^>]+>/g, ''), '✓ Хэвийн — авлага 0', 'хоосон мөр: зөвхөн харж буй блок');
+  eq(F.dashOkLineHtml([]), '', 'хоосон мөр: хоосон блок байхгүй бол мөр гарахгүй');
+
+  // Тоймыг ҮНЭХЭЭР зурна: хоосон блокууд нэг мөр болж, тусдаа «алга» карт ГАРАХГҮЙ; дараа нь цуглуулагч цэвэрлэгдэнэ
+  const names = ['stuckBlockHtml', 'missedBlockHtml', 'poRecvBlockHtml', 'arBlockHtml'];
+  const own = {}; names.forEach(k => { own[k] = sandbox[k]; });
+  const T = vm.runInContext('TEAM', sandbox); const Tsave = T.slice();
+  const keep2 = { me: st.me, tasks: st.tasks, orders: st.appOrders };
+  try {
+    T.length = 0; T.push({ name: 'Тест Ажилтан', phone: '99000001', status: 'идэвхтэй', role: 'Нярав' });
+    sandbox.stuckBlockHtml = () => F.dashOkCard('stuck', '<div class="rv-card stk-card stk-ok">✓ Гацсан захиалга алга</div>');
+    sandbox.missedBlockHtml = () => F.dashOkCard('missed', '<div class="rv-card mcd-card mcd-ok">✓ Буцаж залгах дуудлага алга</div>');
+    sandbox.poRecvBlockHtml = () => '';   // харах эрхгүй
+    sandbox.arBlockHtml = () => '<div class="rv-card stk-card">💰 Авлага нэхэх 2</div>';   // хоосон биш
+    st.me = '99000001'; st.appOrders = []; st.tasks = [tk('z', { assignee: '99000001', due: vm.runInContext('todayStr()', sandbox) })];
+    let h = '', err = '';
+    try { h = vm.runInContext('renderDashboard()', sandbox); } catch (e) { err = String(e && e.message || e); }
+    eq(err, '', 'Тойм бүтэц: зурахад алдаа гарахгүй');
+    ok(/dash-allok/.test(h) && /✓ Хэвийн — гацсан 0 · .*дуудлага 0/.test(h) && !/бараа 0/.test(h) && !/авлага 0/.test(h), 'Тойм бүтэц: хоосон + харж буй блок л нэг мөрөнд');
+    ok(!/Гацсан захиалга алга/.test(h) && !/Буцаж залгах дуудлага алга/.test(h), 'Тойм бүтэц: тусдаа «алга» карт гарахгүй');
+    ok(/💰 Авлага нэхэх 2/.test(h), 'Тойм бүтэц: хоосон биш блок өмнөх шигээ');
+    ok(!/<!--dash-ok-->/.test(h), 'Тойм бүтэц: тэмдэглэгээ үлдэхгүй');
+    ok(/dash-me/.test(h) && /📅 Өнөөдөр <b>1<\/b>/.test(h) && /data-me-go="mine"/.test(h), 'Тойм бүтэц: «Миний өнөөдөр» тоо, дарахад Миний ажил');
+    ok(h.indexOf('dash-me') < h.indexOf('dash-idea-go') && h.indexOf('dash-idea-go') < h.indexOf('dash-allok'), 'Тойм бүтэц: дээд мөр (өнөөдөр + санал) → хэвийн мөр');
+    eq(st._dashOkSink, null, '⛔ Тойм бүтэц: зурсны дараа цуглуулагч цэвэрлэгдэнэ (бусад дэлгэцэд «алга» карт хэвээр)');
+  } finally {
+    names.forEach(k => { sandbox[k] = own[k]; });
+    T.length = 0; Tsave.forEach(x => T.push(x));
+    st.me = keep2.me; st.tasks = keep2.tasks; st.appOrders = keep2.orders; st._dashOkSink = keep.sink;
+  }
+  // Алдаа шидсэн ч цуглуулагч цэвэрлэгдэнэ (finally)
+  const d = src.slice(src.indexOf('function renderDashboard()'), src.indexOf('function renderDashboard()') + 8000);
+  ok(/finally \{ _okKinds = state\._dashOkSink \|\| \[\]; state\._dashOkSink = null; \}/.test(d), 'scan: цуглуулагч finally-д цэвэрлэгдэнэ');
+  ok(/data-me-go\]'\)\.forEach\(el => el\.addEventListener\('click', \(\) => \{ state\.view = 'mine'; render\(\); \}\)\)/.test(src), 'scan: «Миний өнөөдөр» дарахад Миний ажил');
+}
+
 // ═══ ТОЙМЫН ЖАГСААЛТ: эхний N мөр, үлдсэн нь «бусад» (2026-10-09) ═══════
 // `max-height + overflow-y:auto` нь утсанд хуудас доторх хоёр дахь гүйлгэлт —
 // нэг муу өдөр гурван блок эхний дэлгэцийг бүхлээр эзэлж календарь хүрэхгүй болдог байв.

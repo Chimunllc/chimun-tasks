@@ -8291,7 +8291,18 @@ select.no-asar-len {
 .rv-empty { padding:var(--space-2) 0; border-top:1px solid var(--border); margin-top:var(--space-2);
   font-size:var(--fs-sm); color:var(--muted); }
 /* Тоймын дээд «💡 Санал хүсэлт» товч — бүх ажилтанд */
-.dash-idea { display:flex; margin-bottom:var(--space-3); }
+.dash-idea { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); margin-bottom:var(--space-3); }
+/* «Миний өнөөдөр» — өөрийн ажлын 3 тоо (2026-12-09) */
+.dash-me { display:flex; flex-wrap:wrap; gap:var(--space-1); flex:1 1 auto; min-width:0; }
+.dash-me-n { min-height:var(--tap-sm); padding:var(--space-1) var(--space-2); border:1px solid var(--border); border-radius:var(--r-lg);
+  background:var(--panel); color:var(--muted); font-size:var(--fs-sm); cursor:pointer; white-space:nowrap; }
+.dash-me-n b { color:var(--text); }
+.dash-me-n.is-on b { color:var(--primary); }
+.dash-me-n.is-ack b { color:var(--primary); }
+.dash-me-n.is-late { border-color:var(--danger); }
+.dash-me-n.is-late b { color:var(--danger); }
+/* Хоосон блокуудын нэг мөр */
+.dash-ok-go { cursor:pointer; text-decoration:underline; }
 .dash-idea-go { min-height:var(--tap-sm); font-size:var(--fs-sm); padding:var(--space-1) var(--space-3); }
 /* «Цагтаа гарсан» — сараар, нэг мөр (2026-10-05). Картыг бүхэлд нь дарахад задаргаа. */
 .dsp-card { cursor:pointer; }

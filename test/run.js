@@ -13996,6 +13996,8 @@ need(['orderCustType']);
   st.isCEO = true;
   ok(/class="att-wrap"/.test(page) && /class="att-datebar"/.test(page), 'ирц: wrapper, огнооны мөр класстай');
   ok(!/style="/.test(page.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<img[^>]*>/g, '')), 'дизайн: ирцийн дэлгэц (svg, нийтлэг <img>-ээс бусад) inline style-гүй');
+  // 2026-12-09: «Ирэх 7 хоногийн ачаалал» картыг ирцийн дэлгэцээс нуусан
+  ok(vm.runInContext('ATT_SHOW_DAY_LOAD', sandbox) === false && !/Ирэх 7 хоногийн ачаалал|хүн-өдөр|class="dl-det"/.test(page), 'ирц: «Ирэх 7 хоногийн ачаалал» карт ирцийн дэлгэцэд ГАРАХГҮЙ');
 
   // «Ачааллын карт»: өдрийн мөрүүд нугалаанд, нээсэн төлөв хадгалагдана; гол тоо ба «чиглэл» тэмдэглэгээ ҮЛДЭНЭ
   st.appOrders = [{ id: 'l1', number: 1, status: 'reserved', starts_at: T + 'T09:00:00+08:00', stops_at: addDaysT(T, 1) + 'T18:00:00+08:00', items: [{ qty: 40 }], note: '' }];
@@ -20419,6 +20421,73 @@ async function swFetchTests() {
   st.isCEO = keep.c; st.appOrders = keep.a; st.dashMore = keep.m; st.dspMonth = keep.ym;
 }
 
+// ═══ ТОЙМ: ҮНЭЛГЭЭ САРААР + «💡 Санал хүсэлт» товч (2026-12-09, COO) ═════════
+{
+  const mk = (n, stars, at, text) => ({ id: 'm' + n, number: n, customer: 'Х' + n, status: 'archived',
+    stage_meta: { review: { stars, text: text || '', at } } });
+  const ords = [
+    mk(1, 5, '2026-11-03'), mk(2, 1, '2026-11-20', 'Хоцорсон'), mk(3, 4, '2026-11-25'),
+    mk(4, 3, '2026-10-05'), mk(5, 4, '2026-10-15'), mk(6, 2, '2026-09-01'),
+    mk(7, 5, ''),
+  ];
+  const m = F.reviewMonthStats(ords, '2026-11');
+  eq(m.n, 3, 'үнэлгээ/сар: зөвхөн сонгосон сарын хариулт');
+  eq(m.avg, 3.3, 'үнэлгээ/сар: тэр сарын дундаж');
+  eq(m.bad.map(r => r.number).join(','), '2', 'үнэлгээ/сар: муу нь тэр сараас');
+  eq(m.prevYm, '2026-10', 'үнэлгээ/сар: өмнөх сар');
+  eq(m.prevN, 2, 'үнэлгээ/сар: өмнөх сарын тоо');
+  eq(m.prevAvg, 3.5, 'үнэлгээ/сар: өмнөх сарын дундаж (≥2 хариулт)');
+  eq(m.delta, -0.2, 'үнэлгээ/сар: өөрчлөлт = энэ сар − өмнөх сар');
+  const m10 = F.reviewMonthStats(ords, '2026-10');
+  eq(m10.prevN, 1, 'үнэлгээ/сар: өмнөх сард 1 хариулт');
+  eq(m10.prevAvg, null, '⛔ үнэлгээ/сар: өмнөх сард 2-оос цөөн бол харьцуулахгүй');
+  eq(m10.delta, null, '⛔ үнэлгээ/сар: харьцуулалтгүй бол delta null');
+  const m0 = F.reviewMonthStats(ords, '2026-08');
+  eq(m0.n, 0, 'үнэлгээ/сар: хоосон сар 0');
+  eq(m0.avg, null, 'үнэлгээ/сар: хоосон сарын дундаж null (0 БИШ)');
+  eq(F.reviewMonthStats(ords, '2026-01').prevYm, '2025-12', 'үнэлгээ/сар: жилийн заагаар өмнөх сар');
+  eq(F.reviewMonthStats(null, '2026-11').n, 0, 'үнэлгээ/сар: null → унахгүй');
+  ok(!F.reviewMonthStats(ords, '2026-11').rows.some(r => r.number === 7), 'үнэлгээ/сар: огноогүй үнэлгээ сард орохгүй');
+  eq(F.reviewMonthStats([Object.assign(mk(8, 1, '2026-11-02'), { status: 'deleted' })], '2026-11').n, 0, 'үнэлгээ/сар: больсон захиалга тоологдохгүй');
+
+  // Блокийг ҮНЭХЭЭР зурна: сонгосон сар, муу нь эхэнд, сар сонгогч, харьцуулалт, хоосон сар
+  const st = vm.runInContext('state', sandbox);
+  const keep = { c: st.isCEO, show: st.dashRvShow, ym: st.dashRvYm, more: st.dashMore };
+  st.isCEO = true; st.dashMore = undefined;
+  st.dashRvShow = '2026-11';
+  const h = F.reviewBlockHtml(ords);
+  eq((h.match(/rv-row/g) || []).length, 3, 'үнэлгээ/блок: зөвхөн сонгосон сарын мөр');
+  ok(h.indexOf('#2 ') > 0 && h.indexOf('#2 ') < h.indexOf('#1 ') && h.indexOf('#2 ') < h.indexOf('#3 '), 'үнэлгээ/блок: муу үнэлгээ эхэнд');
+  ok(/id="dash-rv-ym"/.test(h) && /value="2026-11"/.test(h) && /type="month"/.test(h), 'үнэлгээ/блок: сар сонгогч');
+  ok(/3\.3 дундаж · 3 хариулт/.test(h), 'үнэлгээ/блок: сарын дундаж ба тоо');
+  ok(/rv-cmp down/.test(h) && /▼ 0\.2/.test(h) && /3\.5★ \(2 хариулт\)/.test(h), 'үнэлгээ/блок: өмнөх сартай харьцуулалт');
+  st.dashRvShow = '2026-10';
+  ok(!/rv-cmp/.test(F.reviewBlockHtml(ords)), 'үнэлгээ/блок: өмнөх сард <2 бол харьцуулалт гарахгүй');
+  st.dashRvShow = '2026-08';
+  const he = F.reviewBlockHtml(ords);
+  ok(/rv-card/.test(he) && /Энэ сард үнэлгээ алга/.test(he) && /id="dash-rv-ym"/.test(he), '⛔ үнэлгээ/блок: хоосон сард карт нуугдахгүй, «алга» гэж хэлнэ');
+  // БҮХ мөр гарна (нуугдахгүй — «бусад» дотор ч тоологдоно)
+  st.dashRvShow = '2026-11';
+  const lots = Array.from({ length: 9 }, (_, i) => mk(300 + i, 5, '2026-11-1' + i));
+  eq((F.reviewBlockHtml(lots).match(/rv-row/g) || []).length, 9, 'ИНВАРИАНТ: сарын бүх үнэлгээ гарна (таслагдахгүй)');
+  // Эрхгүй хүнд огт гарахгүй (canSeeOrders хаалга хэвээр)
+  st.isCEO = false;
+  const _cso = sandbox.canSeeOrders; sandbox.canSeeOrders = () => false;
+  eq(F.reviewBlockHtml(ords), '', '⛔ үнэлгээ/блок: захиалга харах эрхгүй бол гарахгүй');
+  sandbox.canSeeOrders = _cso;
+  st.isCEO = keep.c; st.dashRvShow = keep.show; st.dashRvYm = keep.ym; st.dashMore = keep.more;
+
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  const d = src.slice(src.indexOf('function renderDashboard()'), src.indexOf('function renderDashboard()') + 6000);
+  ok(/state\.dashRvShow = state\.dashRvYm \|\| todayStr\(\)\.slice\(0, 7\)/.test(d), 'scan: үнэлгээний сар өгөгдмөл = энэ сар');
+  const b = d.indexOf('sessionExpiredBannerHtml()'), i = d.indexOf('dash-idea-go'), s = d.indexOf('stuckBlockHtml(');
+  ok(b > 0 && i > b && i < s, 'scan: «💡 Санал хүсэлт» Тоймын хамгийн дээр (тууз → товч → гацсан)');
+  ok(/class="btn dash-idea-go" data-ic-write>💡 Санал хүсэлт</.test(d), 'scan: товч «Санал бичих»-тэй ижил data-ic-write-ийг ашиглана (шинэ маягт биш)');
+  ok(/getElementById\('dash-rv-ym'\)\?\.addEventListener\('change', \(e\) => \{ state\.dashRvYm = /.test(src), 'scan: үнэлгээний сар сонгогч ажиллана');
+  const rv = src.slice(src.indexOf('function reviewBlockHtml'), src.indexOf('function dispatchDayRows'));
+  ok(/if \(!canSeeOrders\(\)\) return '';/.test(rv), 'scan: үнэлгээний блокийн эрхийн хаалга хэвээр');
+}
+
 // ═══ ДАМЖЛАГЫН СХЕМ — PIPELINE-ээс өөрөө угсарна (2026-10-04, CEO) ═════
 {
   const S = F.pipelineSteps;
@@ -21487,6 +21556,186 @@ async function swFetchTests() {
   order.forEach(k => ok(at(k) > 0, `Тойм: ${k} байна`));
   ok(order.every((k, i) => i === 0 || at(order[i - 1]) < at(k)),
      'Тойм: гацсан → буцаж залгах → календарь → цагтаа хүрсэн → үнэлгээ → шилдэг гүйцэтгэгч дараалал');
+}
+
+// ═══ ТОЙМ: ГАЦСАН / АВЛАГА = МЕНЕЖЕР+, ХҮЛЭЭН АВААГҮЙ БАРАА = НЯРАВ·ЗАХИРАЛ·ҮҮСГЭГЧ (2026-12-09, ҮАХ захирал) ═══
+{
+  const st = vm.runInContext('state', sandbox);
+  const keep = { me: st.me, ceo: st.isCEO, pur: st.purchases, req: st._poDashReq };
+  const own = {};
+  ['canSeeOrders', 'findMember', 'canReceivePurchases', 'canSeePurchases', 'receivablesData', 'loadPurchases'].forEach(k => { own[k] = sandbox[k]; });
+  const people = {
+    ceo: { name: 'CEO', level: 100 }, dir: { name: 'Захирал', level: 80 }, mgr: { name: 'Менежер', level: 55 },
+    emp: { name: 'Ажилтан', level: 40 }, noLvlMgr: { name: 'Л', role: 'Эвент менежер' }, noLvl: { name: 'Т', role: 'Туслах' },
+    daily: { name: 'Өдөр', level: 60, worker_type: 'daily' },
+  };
+  let recv = false, seePo = false;
+  sandbox.canSeeOrders = () => true;
+  sandbox.findMember = (k) => people[k] || null;
+  sandbox.canReceivePurchases = () => recv;
+  sandbox.canSeePurchases = () => seePo || recv;
+  sandbox.receivablesData = () => ({ items: [] });
+  sandbox.loadPurchases = () => Promise.resolve();
+  const as = (me, fn, ceo) => { st.me = me; st.isCEO = !!ceo; try { return fn(); } finally { st.me = keep.me; st.isCEO = keep.ceo; } };
+  try {
+    eq(as('ceo', () => F.canSeeDashMgrBlocks(), true), true, 'Тойм эрх: CEO харна');
+    eq(as('dir', () => F.canSeeDashMgrBlocks()), true, 'Тойм эрх: захирал (≥80) харна');
+    eq(as('mgr', () => F.canSeeDashMgrBlocks()), true, 'Тойм эрх: менежер (55) харна');
+    eq(as('emp', () => F.canSeeDashMgrBlocks()), false, '⛔ Тойм эрх: энгийн ажилтан (<55) харахгүй');
+    eq(as('noLvlMgr', () => F.canSeeDashMgrBlocks()), true, 'Тойм эрх: түвшин хоосон менежерийг албан тушаалаар таана');
+    eq(as('noLvl', () => F.canSeeDashMgrBlocks()), false, 'Тойм эрх: түвшин хоосон туслах харахгүй');
+    eq(as('daily', () => F.canSeeDashMgrBlocks()), false, '⛔ Тойм эрх: өдрийн ажилтан түвшингээс үл хамааран харахгүй');
+    eq(as('nobody', () => F.canSeeDashMgrBlocks()), false, 'Тойм эрх: танигдахгүй хүн харахгүй');
+    // Блокууд: ажилтанд «✓ алга» карт ч ГАРАХГҮЙ, менежерт гарна
+    eq(as('emp', () => F.stuckBlockHtml([])), '', '⛔ Гацсан захиалга: ажилтанд огт гарахгүй («алга» ч биш)');
+    eq(as('emp', () => F.arBlockHtml([])), '', '⛔ Авлага нэхэх: ажилтанд огт гарахгүй («алга» ч биш)');
+    ok(/Гацсан захиалга алга/.test(as('mgr', () => F.stuckBlockHtml([]))), 'Гацсан захиалга: менежерт гарна');
+    ok(/авлага алга/.test(as('mgr', () => F.arBlockHtml([]))), 'Авлага нэхэх: менежерт гарна');
+    sandbox.canSeeOrders = () => false;
+    eq(as('dir', () => F.stuckBlockHtml([])), '', 'Гацсан захиалга: захиалга харах эрхгүй бол захиралд ч гарахгүй (хуучин хаалга хэвээр)');
+    eq(as('dir', () => F.arBlockHtml([])), '', 'Авлага нэхэх: захиалга харах эрхгүй бол гарахгүй (хуучин хаалга хэвээр)');
+    sandbox.canSeeOrders = () => true;
+
+    // Хүлээн аваагүй бараа
+    const mkPo = (id, no, by) => F.poNormalize({ id, no, status: 'ordered', supplier: 'S' + no, fx: 540, created_by: by,
+      lines: [{ id: 'l' + id, name: 'Бараа' + no, q: 4, c: 1, rcv: 0 }], history: [{ to: 'ordered', at: '2026-10-20T04:00:00Z' }] });
+    st.purchases = [mkPo('p1', 1, 'emp'), mkPo('p2', 2, 'mgr'), mkPo('p3', 3, 'emp')];
+    st._poDashReq = 'done';
+    recv = false; seePo = false;
+    eq(as('emp', () => F.poRecvScope()), '', '⛔ Хүлээн аваагүй: худалдан авалтын эрхгүй ажилтанд гарахгүй');
+    eq(as('dir', () => F.poRecvBlockHtml()), '', '⛔ Хүлээн аваагүй: DB-ээс уншиж чадахгүй захиралд гарахгүй (ачаалах алдааны карт гаргахгүй)');
+    recv = true;
+    ok(/3 захиалга/.test(as('emp', () => F.poRecvBlockHtml())) && /data-po-recv=/.test(as('emp', () => F.poRecvBlockHtml())), 'Хүлээн аваагүй: нярав бүгдийг товчтой харна');
+    recv = false;
+    ok(/3 захиалга/.test(as('x', () => F.poRecvBlockHtml(), true)), 'Хүлээн аваагүй: CEO бүгдийг харна');
+    seePo = true;
+    eq(as('dir', () => F.poRecvScope()), 'all', 'Хүлээн аваагүй: захирал бүгдийг');
+    const hD = as('dir', () => F.poRecvBlockHtml());
+    ok(/3 захиалга/.test(hD) && !/data-po-recv=/.test(hD), 'Хүлээн аваагүй: захирал бүгдийг харна, «Хүлээн авах» товчгүй');
+    eq(as('emp', () => F.poRecvScope()), 'own', 'Хүлээн аваагүй: үүсгэгч зөвхөн өөрийнхийг');
+    const hE = as('emp', () => F.poRecvBlockHtml());
+    ok(/2 захиалга/.test(hE) && /S1/.test(hE) && /S3/.test(hE) && !/S2/.test(hE), '⛔ Хүлээн аваагүй: үүсгэгч ЗӨВХӨН өөрийн захиалгыг харна');
+    eq(as('noLvl', () => F.poRecvBlockHtml()), '', 'Хүлээн аваагүй: өөрийн захиалгагүй бол карт гарахгүй («алга» ч биш)');
+    st.purchases = undefined; st._poDashReq = 'wait';
+    eq(as('emp', () => F.poRecvBlockHtml()), '', 'Хүлээн аваагүй: үүсгэгчид «ачаалж байна» карт гарахгүй');
+  } finally {
+    Object.keys(own).forEach(k => { sandbox[k] = own[k]; });
+    st.me = keep.me; st.isCEO = keep.ceo; st.purchases = keep.pur; st._poDashReq = keep.req;
+  }
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  ['function stuckBlockHtml', 'function arBlockHtml'].forEach(k => {
+    const b = src.slice(src.indexOf(k), src.indexOf(k) + 200);
+    ok(/if \(!canSeeOrders\(\) \|\| !canSeeDashMgrBlocks\(\)\) return '';/.test(b), `scan: ${k} — захиалгын эрх + менежер+ хаалга`);
+  });
+  ok(/DASH_MGR_LEVEL = 55/.test(src), 'scan: менежерийн босго = 55 (байгууллагын бүтэцтэй ижил)');
+}
+
+// ═══ ГАЦСАН ЗАХИАЛГА: «🔍 Шалтгаан» + «✍ Шалтгаан бичих» (2026-12-09, ҮАХ захирал) ═══
+{
+  const st = vm.runInContext('state', sandbox);
+  const keep = { me: st.me, ceo: st.isCEO, orders: st.appOrders, why: st.stkWhy };
+  const names = ['membersWithCap', 'memberName', 'canSeeOrders', 'canSeeDashMgrBlocks', 'showToast', 'render', 'showPrompt', 'fetchWithTimeout', 'saveTask', 'notifyTaskAssigned'];
+  const own = {}; names.forEach(k => { own[k] = sandbox[k]; });
+  const nm = { m1: 'Менежер Нэг', w1: 'Нярав', x: 'Цэвэрлэгч' };
+  const stubs = () => {
+    sandbox.membersWithCap = (cap) => cap === 'orders.dispatch' ? ['w1'] : [];
+    sandbox.memberName = (k) => nm[k] || '';
+    sandbox.canSeeOrders = () => true;
+    sandbox.canSeeDashMgrBlocks = () => true;
+  };
+  const restore = () => {
+    names.forEach(k => { sandbox[k] = own[k]; });
+    st.me = keep.me; st.isCEO = keep.ceo; st.appOrders = keep.orders; st.stkWhy = keep.why;
+  };
+  // «ready» → хүлээж буй алхам = «Бүртгэж гаргасан» (dispatch), эвент 2026-11-01-нд эхэлсэн → хоцорсон
+  const ord = (id, num, sm) => ({ id, number: num, customer: 'Х' + num, status: 'ready', starts_at: '2026-11-01T10:00:00', stops_at: '2026-11-02T10:00:00',
+    created_by: 'm1', stage_meta: sm || {} });
+  const o1 = ord('o1', 501, { clean: { at: '2026-10-30T02:00:00Z', by: 'x' }, prepare: { at: '2026-10-31T03:30:00Z', by: 'w1' },
+    stuck: [{ at: '2026-11-03T01:00:00Z', by: 'm1', step: 'dispatch', text: 'Үйлчлүүлэгч утсаа авахгүй' },
+            { at: '2026-11-04T02:05:00Z', by: 'w1', step: 'dispatch', text: 'Машин эвдэрсэн' }, { at: 'x', by: 'm1', text: '   ' }] });
+  stubs();
+  try {
+    const r = F.stuckOrders([o1], '2026-11-05')[0];
+    ok(!!r && r.key === 'dispatch', 'гацсан/шалтгаан: тест захиалга гацсан (dispatch)');
+    const d = F.stuckDiagnosis(o1, r);
+    eq(d.who, ['Нярав'], 'гацсан/шалтгаан: тэр алхмын эрхтэй хүн');
+    eq(d.last && d.last.key, 'prepare', 'гацсан/шалтгаан: сүүлд бүртгэгдсэн дамжлага (хамгийн сүүлийн цаг)');
+    eq(d.last && d.last.by, 'w1', 'гацсан/шалтгаан: сүүлийн бүртгэлийг хэн хийсэн');
+    const lines = F.stuckDiagLines(d).join('\n');
+    ok(/Хүлээж буй алхам: /.test(lines) && /4 хоног хоцорсон/.test(lines) && /Хариуцах: Нярав/.test(lines) && /Сүүлийн бүртгэл: .*Нярав · 2026-10-31 03:30/.test(lines), 'гацсан/шалтгаан: алхам · хоног · хариуцагч · сүүлийн бүртгэл');
+    ok(/дамжлага бүртгэгдээгүй/.test(F.stuckDiagLines(F.stuckDiagnosis(ord('o2', 502), r)).join('\n')), 'гацсан/шалтгаан: бүртгэлгүй бол ил хэлнэ');
+    ok(/эрхтэй хүн тохируулаагүй/.test(F.stuckDiagLines(Object.assign({}, d, { who: [] })).join('\n')), 'гацсан/шалтгаан: эрхтэй хүнгүй бол ил хэлнэ');
+    // Бичсэн шалтгаан: шинэ нь эхэнд, хоосон нь хасагдана
+    const rs = F.stuckReasons(o1);
+    eq(rs.map(x => x.text), ['Машин эвдэрсэн', 'Үйлчлүүлэгч утсаа авахгүй'], 'гацсан/бичсэн: шинэ нь эхэнд, хоосон текст хасагдана');
+    eq(F.stuckReasonLine(rs[0]), '✍ Машин эвдэрсэн · Нярав · 11-04 10:05', 'гацсан/бичсэн: «✍ текст · нэр · MM-DD HH:MM» (УБ цаг)');
+    eq(F.stuckReasons(ord('o3', 503)).length, 0, 'гацсан/бичсэн: шалтгаангүй бол хоосон');
+    eq(F.stuckReasons({ stage_meta: { stuck: 'эвдэрсэн' } }).length, 0, 'гацсан/бичсэн: буруу хэлбэр → унахгүй');
+    // Блок: сүүлийн шалтгаан мөрөнд, хуучин нь нугалаа дотор, захиалга ЖАГСААЛТАД ҮЛДЭНЭ
+    st.stkWhy = { o1: true };
+    const h = F.stuckBlockHtml([o1]);
+    ok(/data-rv-open="501"/.test(h), '⛔ гацсан/блок: шалтгаан бичсэн ч захиалга жагсаалтад ҮЛДЭНЭ');
+    const iLatest = h.indexOf('class="stk-reason"'), iDet = h.indexOf('<details class="stk-why"');
+    ok(iLatest > 0 && iLatest < iDet && /✍ Машин эвдэрсэн · Нярав/.test(h.slice(iLatest, iDet)), 'гацсан/блок: сүүлийн шалтгаан мөрөнд ил');
+    ok(/stk-why-old/.test(h) && h.indexOf('Үйлчлүүлэгч утсаа авахгүй') > iDet, 'гацсан/блок: хуучин шалтгаан «Шалтгаан» дотор');
+    ok(/<details class="stk-why" data-stk-why="o1" open>/.test(h) && /data-stk-reason="o1"/.test(h) && /✍ Шалтгаан бичих/.test(h), 'гацсан/блок: нугалаа (нээлттэй төлөв хадгалагдана) + «Шалтгаан бичих»');
+    ok(!/data-stk-send|Менежерт илгээх/.test(h), 'гацсан/блок: «Менежерт илгээх» БАЙХГҮЙ (ҮАХ захирал: шаардлагагүй)');
+    ok(!/class="stk-reason"/.test(F.stuckBlockHtml([ord('o4', 504)])), 'гацсан/блок: шалтгаангүй бол мөр нэмэгдэхгүй');
+  } finally { restore(); }
+
+  // «✍ Шалтгаан бичих»-ийг ҮНЭХЭЭР дуудна: серверийн хамгийн сүүлийн stage_meta дээр НЭМНЭ, бусдыг дарахгүй
+  (globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {
+    stubs();
+    const calls = [], tasks = [];
+    let server = { prepare: { at: '2026-10-31T03:30:00Z', by: 'w1' }, dispatch_claim_by_other: { by: 'w2' }, stuck: [{ at: '2026-11-03T01:00:00Z', by: 'm1', step: 'dispatch', text: 'Хуучин' }] };
+    sandbox.fetchWithTimeout = async (url, opt) => {
+      calls.push({ url: String(url), method: (opt && opt.method) || 'GET', body: opt && opt.body ? JSON.parse(opt.body) : null });
+      if ((opt && opt.method) === 'PATCH') return { ok: true, status: 204, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => [{ stage_meta: server }] };
+    };
+    sandbox.saveTask = async (t) => { tasks.push(t); };
+    sandbox.notifyTaskAssigned = (t) => { tasks.push(t); };
+    sandbox.showToast = () => {}; sandbox.render = () => {};
+    let answer = '  Нярав   өвчтэй  ';
+    sandbox.showPrompt = async () => answer;
+    try {
+      st.me = 'm1'; st.isCEO = false;
+      // Санах ойд ХУУЧИН stage_meta (серверт өөр хүний бүртгэл нэмэгдсэн)
+      const o = ord('o9', 509, { prepare: { at: '2026-10-31T03:30:00Z', by: 'w1' } });
+      st.appOrders = [o];
+      await F.stuckWriteReason('o9');
+      const p = calls.find(c => c.method === 'PATCH');
+      ok(!!p && /app_orders\?id=eq\.o9/.test(p.url), 'гацсан/бичих: захиалгыг байгаа PATCH замаар хадгална');
+      const sm = (p && p.body && p.body.stage_meta) || {};
+      ok(sm.dispatch_claim_by_other && sm.dispatch_claim_by_other.by === 'w2', '⛔ гацсан/бичих: серверт нэмэгдсэн бусдын бүртгэлийг ДАРАХГҮЙ (сүүлийн stage_meta дээр нэмнэ)');
+      eq((sm.stuck || []).map(x => x.text), ['Хуучин', 'Нярав өвчтэй'], 'гацсан/бичих: зөвхөн НЭМНЭ (хуучин шалтгаан үлдэнэ), зай цэвэрлэгдэнэ');
+      const last = (sm.stuck || [])[1] || {};
+      eq([last.by, last.step], ['m1', 'dispatch'], 'гацсан/бичих: хэн, аль алхам');
+      ok(/^\d{4}-\d{2}-\d{2}T/.test(String(last.at || '')), 'гацсан/бичих: цаг ISO');
+      ok(!Object.prototype.hasOwnProperty.call(p.body, 'status') && !Object.prototype.hasOwnProperty.call(p.body, 'note'), '⛔ гацсан/бичих: төлөв, тэмдэглэлд хүрэхгүй (захиалга жагсаалтад үлдэнэ)');
+      eq(tasks.length, 0, '⛔ гацсан/бичих: ажил/мэдэгдэл ҮҮСГЭХГҮЙ');
+      eq(F.stuckOrders([o], '2026-11-05').length, 1, '⛔ гацсан/бичих: хадгалсны дараа ч гацсан жагсаалтад үлдэнэ');
+      // Хоосон / болих → бичихгүй
+      const n0 = calls.length;
+      answer = '   '; await F.stuckWriteReason('o9');
+      answer = null; await F.stuckWriteReason('o9');
+      eq(calls.length, n0, 'гацсан/бичих: хоосон эсвэл болих бол юу ч бичихгүй');
+      // Урт текст таслагдана
+      answer = 'а'.repeat(500); server = {}; await F.stuckWriteReason('o9');
+      const p2 = calls.filter(c => c.method === 'PATCH').pop();
+      eq(((p2.body.stage_meta.stuck || [])[0] || {}).text.length, 300, 'гацсан/бичих: 300 тэмдэгтээр таслагдана');
+      // Менежерээс доош эрх → бичихгүй
+      sandbox.canSeeDashMgrBlocks = () => false;
+      const n1 = calls.length; answer = 'x'; await F.stuckWriteReason('o9');
+      eq(calls.length, n1, '⛔ гацсан/бичих: менежерээс доош эрхтэй хүн бичиж чадахгүй');
+    } finally { restore(); }
+  });
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  ok(/data-stk-reason\]'\)\.forEach\(el => el\.addEventListener\('click', \(e\) => \{\s*e\.stopPropagation\(\); stuckWriteReason\(/.test(src), 'scan: «Шалтгаан бичих» товч холбогдсон');
+  ok(!/stuckSendToManager|data-stk-send/.test(src), 'scan: «Менежерт илгээх» буцаж ирэхгүй');
+  // ⛔ Шалтгаан stage_meta-д — захиалгын засварт (`_FORM_TOKEN_RE`) note-ийн токен шиг хасагдах эрсдэлгүй
+  const f = src.slice(src.indexOf('async function stuckWriteReason'), src.indexOf('async function stuckWriteReason') + 2500);
+  ok(/sm\.stuck = \[\.\.\.\(Array\.isArray\(sm\.stuck\)/.test(f) && /select=stage_meta/.test(f) && !/note:/.test(f), 'scan: шалтгаан stage_meta.stuck-д, серверийн сүүлийн утга дээр, note-д БИШ');
 }
 
 // ═══ ТОЙМЫН ЖАГСААЛТ: эхний N мөр, үлдсэн нь «бусад» (2026-10-09) ═══════
@@ -28093,6 +28342,86 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   ok(!/\.(file-chip|notif-perm-block|npb-)[^{]*\{[^}]*!important/.test(cssFc), 'CSS: шинэ класст !important нэмээгүй');
 }
 
+/* ═══ САНХҮҮГИЙН ХАВСРАЛТЫН ЖАГСААЛТ = КЛАСС, inline style БИШ (2026-12-08) ═══
+   `renderFinanceFileList` нь 10 inline `style=`-тэй байв (зургийн тайл · өнцгийн ✕ ·
+   файлын мөр). Дизайны гэрээний #8: класс болгоход СУУРЬ дүрэм ЗААВАЛ бичигдсэн
+   байх — эс бөгөөс тайл нүцгэн товч болж санхүүгийн модал эвдэрнэ. */
+{
+  const srcFl = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const cssFl = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  const i0 = srcFl.indexOf('function renderFinanceFileList(');
+  ok(i0 > 0, 'renderFinanceFileList: функц олдов');
+  const body = srcFl.slice(i0, srcFl.indexOf('\n}', i0));
+  // ① Функцийн биед inline style ҮЛДЭЭГҮЙ
+  eq((body.match(/style="/g) || []).length, 0, 'хавсралтын жагсаалт: inline style= 0');
+  // ② Класс бүр ашиглагдсан
+  for (const cl of ['ffl-empty', 'ffl-ico', 'ffl-list', 'ffl-item', 'ffl-th', 'ffl-rm', 'ffl-link', 'ffl-file-rm']) {
+    ok(body.includes('class="' + cl + '"') || body.includes(' ' + cl + '"'),
+      `хавсралтын жагсаалт: «${cl}» класс HTML-д тавигдсан`);
+  }
+  // ③ Файлын мөр нь ЕРӨНХИЙ `.file-chip`-ийг дахин ашиглана (хоёр газар давхардуулахгүй)
+  ok(/<div class="file-chip ffl-file">/.test(body), 'хавсралтын жагсаалт: файлын мөр .file-chip-ийг дахин ашиглана');
+  ok(/class="file-chip-name ffl-link"/.test(body), 'хавсралтын жагсаалт: нэрийн хэсэг .file-chip-name-тай');
+  // ④ СУУРЬ ДҮРЭМ — класс бүр CSS-д тодорхойлогдсон
+  for (const cl of ['ffl-empty', 'ffl-ico', 'ffl-list', 'ffl-item', 'ffl-th', 'ffl-rm', 'ffl-file', 'ffl-link', 'ffl-file-rm']) {
+    ok(new RegExp('\\.' + cl + '[^-\\w]').test(cssFl), `CSS: «.${cl}» тодорхойлогдсон (суурь дүрэм бий)`);
+  }
+  // ⑤ `.modal` угтвар — `.modal button` (0,1,1) энгийн классыг давдаг тул товчны дүрэмд ЗААВАЛ
+  for (const cl of ['ffl-th', 'ffl-rm', 'ffl-file-rm']) {
+    ok(new RegExp('\\.modal \\.' + cl + '[^-\\w]').test(cssFl), `CSS: «.${cl}» нь .modal угтвартай (товчны глобал дүрмийг давна)`);
+  }
+  // ⑥ Тайлын тал = ГАНЦ токен (хайрцаг ба зураг зөрөхгүй)
+  ok(/--ffl-th:\s*\d+px/.test(cssFl), 'токен: --ffl-th тодорхойлогдсон');
+  eq((cssFl.match(/var\(--ffl-th\)/g) || []).length, 3, 'токен: --ffl-th гурван газарт (мөр + тайлын өргөн/өндөр)');
+  // ⑦ Шинэ !important ба хатуу px фонт нэмээгүй
+  ok(!/\.(modal )?\.?ffl-[^{]*\{[^}]*!important/.test(cssFl), 'CSS: ffl- класст !important нэмээгүй');
+  ok(!/\.ffl-[^{]*\{[^}]*font-size:\s*[\d.]+px/.test(cssFl), 'CSS: ffl- класст хатуу px фонт байхгүй (токен л)');
+  // ⑧ Хатуу цагаан өнгө app.js-ээс хасагдсан — токен (`--on-primary`) CSS-д
+  ok(/\.modal \.ffl-rm\s*\{[^}]*var\(--on-primary\)/.test(cssFl), 'CSS: өнцгийн ✕-ийн цагаан нь --on-primary токен');
+}
+
+/* ═══ ШИЛЖҮҮЛГИЙН БАРИМТЫН УРЬДЧИЛАН ХАРАХ = КЛАСС (2026-12-09) ═══
+   `renderProofPreview` нь 5 inline `style=`-тэй байв (баримтгүй бичвэр · 180×180
+   тайл · зураг · файлын холбоос · дүрс). Дизайны гэрээний #1 (давхардлыг нэгтгэ):
+   түүний тайл нь `renderFinanceFileList`-ийн `.ffl-th` тайлтай ЯГ ИЖИЛ бөгөөд
+   ИЖИЛ модалын дотор тул шинэ класс үүсгэсэнгүй — `.ffl-*`-ыг дахин ашиглана.
+   ⚙ Гол эрсдэл: `.modal .ffl-th` нь `.modal` угтвартай тул тайл модалын ГАДНА
+     нүцгэн товч болно — тиймээс дуудагч нь үргэлж `#finance-modal`-ын дотор байхыг шалгана. */
+{
+  const srcPp = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const cssPp = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  const htmlPp = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const i0 = srcPp.indexOf('function renderProofPreview(');
+  ok(i0 > 0, 'renderProofPreview: функц олдов');
+  const bodyPp = srcPp.slice(i0, srcPp.indexOf('\n}', i0));
+  // ① Функцийн биед inline style ҮЛДЭЭГҮЙ
+  eq((bodyPp.match(/style="/g) || []).length, 0, 'баримтын урьдчилан харах: inline style= 0');
+  // ② Гурван салаа бүр өөрийн класстай
+  ok(/<span class="ffl-empty">/.test(bodyPp), 'баримтгүй бичвэр = .ffl-empty');
+  ok(/class="ffl-th"/.test(bodyPp), 'зургийн тайл = .ffl-th');
+  ok(/class="ffl-link"/.test(bodyPp), 'файлын холбоос = .ffl-link');
+  ok(/class="ffl-ico"/.test(bodyPp), 'хавсралтын дүрс = .ffl-ico');
+  // ③ СУУРЬ ДҮРЭМ — класс бүр CSS-д тодорхойлогдсон (нүцгэн болохгүй)
+  for (const cl of ['ffl-empty', 'ffl-th', 'ffl-link', 'ffl-ico']) {
+    ok(new RegExp('\\.' + cl + '[^-\\w]').test(cssPp), `CSS: «.${cl}» тодорхойлогдсон (суурь дүрэм бий)`);
+  }
+  // ④ Зургийн дотоод дүрэм = дэд сонгогч (img-д тусдаа класс бичихгүй)
+  ok(/\.modal \.ffl-th img\s*\{[^}]*object-fit:\s*cover/.test(cssPp),
+    'CSS: тайлын зураг нь `.modal .ffl-th img` дэд дүрмээр');
+  // ⑤ Дуудагч нь `.modal` дотор — тайлын дүрэм хүрнэ
+  ok(/renderProofPreview\('f-payment-preview'/.test(srcPp), 'scan: дуудагч = #f-payment-preview');
+  const iFm = htmlPp.indexOf('id="finance-modal"');
+  const iPv = htmlPp.indexOf('id="f-payment-preview"');
+  ok(iFm > 0 && iPv > iFm, 'DOM: #f-payment-preview нь #finance-modal-ын дотор (`.modal .ffl-th` хүрнэ)');
+  // ⑥ Таслалт ЗӨВХӨН файлын чипийн дотор — бүтэн өргөнтэй холбоос босоо мөрт багтана
+  ok(/\.ffl-link\s*\{\s*color:\s*var\(--primary\);\s*text-decoration:\s*underline;\s*\}/.test(cssPp),
+    'CSS: `.ffl-link` суурь нь зөвхөн өнгө + доогуур зураас');
+  ok(/\.ffl-file \.ffl-link\s*\{[^}]*white-space:\s*nowrap/.test(cssPp),
+    'CSS: таслалт нь `.ffl-file .ffl-link` дэд дүрмээр');
+  // ⑦ Шинэ !important ба хатуу px нэмээгүй
+  ok(!/\.ffl-file \.ffl-link\s*\{[^}]*!important/.test(cssPp), 'CSS: таслалтын дүрэмд !important байхгүй');
+}
+
 /* ХАМТРАГЧИЙН PR-ЫН ХАМГААЛАЛТ (tools/pr-guard.js, 2026-12-08): ҮАХ захирал fork-оос PR илгээнэ. Мөнгө, цалин,
    урамшуулал, эрх, DB, CI, дүрэм хөндсөн засвар CEO-гийн шошгогүйгээр ОРОХГҮЙ; бусад нь өөрөө орно. */
 {
@@ -28120,14 +28449,66 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   ok(G.analyze([f('app.js', P(["+  { no: '5222003099', iban: 'MN670005005222003099' },"], 'const MEVENT_ACCTS = ['))]).sensitive, 'pr-guard: харилцагчид очих ДАНС өөрчлөх хамгаалалттай');
   ok(G.analyze([f('app.js', P(['+  return MEVENT_PAY;'], 'function meventPayFor(o) {'))]).sensitive, 'pr-guard: аль дансыг харуулах дүрэм хамгаалалттай');
   ok(G.analyze([]).sensitive, 'pr-guard: файлын жагсаалт хоосон бол (уншиж чадаагүй) мэдрэмтгий');
-  const lab = [{ name: G.APPROVE_LABEL }];
-  ok(G.approvedBy(lab, [{ event: 'labeled', label: { name: G.APPROVE_LABEL }, actor: { login: 'Chimunllc' } }], 'Chimunllc'), 'pr-guard: эзэн тавьсан шошго = баталсан');
-  ok(!G.approvedBy(lab, [{ event: 'labeled', label: { name: G.APPROVE_LABEL }, actor: { login: 'partner1' } }], 'Chimunllc'), 'pr-guard: өөр хүн тавьсан шошго баталгаа БИШ');
-  ok(!G.approvedBy([], [{ event: 'labeled', label: { name: G.APPROVE_LABEL }, actor: { login: 'Chimunllc' } }], 'Chimunllc'), 'pr-guard: шошго авагдсан бол баталгаа БИШ');
+  const SHA = 'abc1234def5678abc1234def5678abc1234def56';
+  const cm = (login, body) => ({ user: { login }, body });
+  ok(G.approvedBy([cm('Chimunllc', 'CEO-баталсан abc1234')], 'Chimunllc', SHA), 'pr-guard: эзэн тухайн commit-ыг баталсан');
+  ok(!G.approvedBy([cm('coo-stack', 'CEO-баталсан abc1234')], 'Chimunllc', SHA), 'pr-guard: өөр хүний «баталсан» сэтгэгдэл баталгаа БИШ');
+  ok(!G.approvedBy([cm('Chimunllc', 'CEO-баталсан 9999999')], 'Chimunllc', SHA), 'pr-guard: ӨӨР commit-ын баталгаа (шинэ commit ирсэн) хүчингүй');
+  ok(!G.approvedBy([cm('Chimunllc', 'баталлаа')], 'Chimunllc', SHA), 'pr-guard: commit заагаагүй баталгаа хүчингүй');
   eq(G.partnerList(' Abc, def ghi '), ['abc', 'def', 'ghi'], 'pr-guard: хамтрагчийн жагсаалт');
-  ok(G.commentBody({ sensitive: true, reasons: ['app.js: x'] }, false).startsWith(G.MARK), 'pr-guard: тайлбар тэмдэгтэй (нэг сэтгэгдлийг шинэчилнэ)');
+  const cb = G.commentBody({ sensitive: true, reasons: ['app.js: x'] }, false, SHA);
+  ok(cb.startsWith(G.MARK) && cb.includes('CEO-баталсан abc1234'), 'pr-guard: тайлбар тэмдэгтэй, CEO юу бичихийг (commit-тай) заана');
   // Workflow: PR-ын кодыг ажиллуулахгүй, main-ын кодоор ажиллана.
   const wf = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'pr-guard.yml'), 'utf8');
-  ok(/pull_request_target:/.test(wf), 'pr-guard.yml: pull_request_target (main-ын кодоор)');
-  ok(!/ref:\s*\$\{\{\s*github\.event\.pull_request\.(head|merge)|ref:\s*refs\/pull/.test(wf) && /ref:\s*\$\{\{\s*github\.event\.repository\.default_branch/.test(wf), 'pr-guard.yml: зөвхөн main-ыг checkout хийнэ (PR-ын код БИШ)');
+  ok(!/pull_request_target|pull_request:/.test(wf.replace(/^\s*#.*$/gm, '')), 'pr-guard.yml: PR-ын үйл явдлаар АЖИЛЛАХГҮЙ (GitHub pull_request_target-ыг хаасан; PR-ын код нууцад хүрэхгүй)');
+  ok(/schedule:/.test(wf) && /workflow_dispatch:/.test(wf), 'pr-guard.yml: 10 минут тутам + гараар');
+  ok(/workflow_run:\s*\n\s*workflows:\s*\[Lint\]/.test(wf) && /workflow_run\.event == 'pull_request'/.test(wf), 'pr-guard.yml: Lint-ийн дараа ажиллана (schedule найдваргүй), зөвхөн PR-ын Lint-ээр');
+  ok(/ref:\s*\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}/.test(wf), 'pr-guard.yml: main-ыг ил checkout хийнэ (workflow_run-д ч)');
+  ok(!/ref:\s*\$\{\{\s*github\.event\.pull_request|refs\/pull/.test(wf), 'pr-guard.yml: PR-ын кодыг checkout ХИЙХГҮЙ');
 }
+
+/* pr-guard-ийг ҮНЭХЭЭР ажиллуулна (хуурамч GitHub API): энгийн PR → CI зөвшөөрч auto-merge (тэр commit-д);
+   мэдрэмтгий PR → auto-merge унтарч CI зөвшөөрөгдөхгүй; хамтрагч биш хүний PR-д хүрэхгүй. */
+(globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {
+  const G = require('../tools/pr-guard.js');
+  const calls = [];
+  const pr = (number, login, sha) => ({ number, user: { login }, head: { sha }, node_id: 'N' + number, draft: false });
+  const S1 = '1111111aaaaaaa', S2 = '2222222bbbbbbb';
+  const files = {
+    1: [{ filename: 'app.js', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1 @@ function renderAttendance() {\n+  const x = 1;' }],
+    2: [{ filename: 'app.js', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1 @@ function monthPayBreakdown(b) {\n+  return b * 2;' }],
+  };
+  const route = (m, u, body) => {
+    calls.push(m + ' ' + u + (body && body.query ? ' ' + (body.query.match(/(enable|disable)PullRequestAutoMerge/) || [''])[0] + ' ' + JSON.stringify(body.variables) : ''));
+    if (m === 'GET' && /\/pulls\?state=open/.test(u)) return [pr(1, 'coo-stack', S1), pr(2, 'COO-STACK', S2), pr(3, 'stranger', '333')];
+    let mm = u.match(/\/pulls\/(\d+)\/files\?per_page=100&page=(\d+)/); if (mm) return mm[2] === '1' ? files[mm[1]] : [];
+    if (/\/comments\?per_page/.test(u)) return [];
+    if (/\/actions\/workflows\?per_page/.test(u)) return { workflows: [{ id: 7, state: 'active' }] };
+    // Амьд GitHub шиг: head_sha шүүлттэй асуулга fork-ын хүлээгдэж буй гүйлтийг БУЦААХГҮЙ, шүүлтгүй нь буцаана.
+    if (/\/workflows\/7\/runs\?.*head_sha=/.test(u)) return { workflow_runs: [] };
+    if (/\/workflows\/7\/runs\?per_page/.test(u)) return { workflow_runs: [{ id: 98, head_sha: 'other', conclusion: 'action_required' }, { id: 99, head_sha: S1, conclusion: 'action_required' }] };
+    if (/\/graphql$/.test(u)) return { data: {} };
+    return {};
+  };
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, o) => {
+    const body = o && o.body ? JSON.parse(o.body) : null;
+    const res = route((o && o.method) || 'GET', String(url).replace('https://api.github.com', ''), body);
+    return { ok: true, status: 200, text: async () => JSON.stringify(res) };
+  };
+  const prevLog = console.log; console.log = () => {};
+  try {
+    await (async () => {
+      const env = { REPO: 'o/r', OWNER_LOGIN: 'Chimunllc', GH_TOKEN: 't', PAT: 'p', PARTNER_LOGINS: 'coo-stack' };
+      // run() нь module-ийн дотоод функц: CLI-ээр биш, шууд дуудна.
+      const mod = require('../tools/pr-guard.js');
+      await mod.run(env, false);
+    })();
+  } finally { globalThis.fetch = prevFetch; console.log = prevLog; }
+  ok(calls.includes('POST /repos/o/r/actions/runs/99/approve'), 'pr-guard ажиллагаа: энгийн PR-ын CI-г зөвшөөрнө');
+  ok(!calls.includes('POST /repos/o/r/actions/runs/98/approve'), 'pr-guard ажиллагаа: өөр commit-ын гүйлтийг зөвшөөрөхгүй');
+  ok(calls.some(c => /enablePullRequestAutoMerge.*"id":"N1".*"sha":"1111111aaaaaaa"/.test(c)), 'pr-guard ажиллагаа: энгийн PR-д auto-merge ЗӨВХӨН тэр commit-д');
+  ok(calls.some(c => /disablePullRequestAutoMerge.*"id":"N2"/.test(c)) && !calls.some(c => /enablePullRequestAutoMerge.*"N2"/.test(c)), 'pr-guard ажиллагаа: мэдрэмтгий PR-д auto-merge унтарна');
+  ok(!calls.some(c => /\/pulls\/3\/|issues\/3\//.test(c)), 'pr-guard ажиллагаа: хамтрагч биш хүний PR-д хүрэхгүй');
+  ok(calls.filter(c => /^POST \/repos\/o\/r\/issues\/[12]\/comments$/.test(c)).length === 2, 'pr-guard ажиллагаа: PR бүрт тайлбар бичнэ');
+});

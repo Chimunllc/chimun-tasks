@@ -3116,11 +3116,16 @@ function toggleFinanceFileInput(inputId, show) {
   }
 }
 
+/* Шилжүүлгийн баримтын урьдчилан харах — зураг бол тайл, бусад файл бол холбоос (2026-12-09).
+   ⚠ Загвар нь `renderFinanceFileList`-тэй ИЖИЛ `.ffl-*` фамилыг ДАХИН АШИГЛАНА
+     (тэр хоёр ижил тайл, ижил модалын дотор) — шинэ класс үүсгэхгүй.
+   ⚠ `.modal .ffl-th` нь `.modal` угтвар шаарддаг — `#f-payment-preview` нь `#finance-modal > .modal`-ын дотор байгааг баталсан.
+     Шинэ газарт дуудвал түүнийг ЗААВАЛ шалга (өгөгдмөл бол тайл нүцгэн товч болно). */
 function renderProofPreview(elId, url, label) {
   const el = document.getElementById(elId);
   if (!el) return;
   if (!url) {
-    el.innerHTML = `<span style="color:var(--muted);font-size:11px;">${label} баримт хавсаргаагүй</span>`;
+    el.innerHTML = `<span class="ffl-empty">${label} баримт хавсаргаагүй</span>`;
     return;
   }
   const m = String(url).match(/[?&]id=([\w-]+)|\/d\/([\w-]+)/);
@@ -3129,9 +3134,9 @@ function renderProofPreview(elId, url, label) {
   const isImage = id || /\.(jpe?g|png|gif|webp|heic|bmp)(\?|$)/i.test(url);
   if (isImage) {
     const full = id ? `https://lh3.googleusercontent.com/d/${id}=w1600` : url;
-    el.innerHTML = `<button type="button" data-lightbox="${escapeHtml(full)}" title="${escapeHtml(label)} баримт" style="display:inline-block;width:180px;height:180px;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:var(--panel-hover);padding:0;cursor:zoom-in;"><img src="${escapeHtml(thumb)}" alt="${escapeHtml(label)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" /></button>`;
+    el.innerHTML = `<button type="button" data-lightbox="${escapeHtml(full)}" title="${escapeHtml(label)} баримт" class="ffl-th"><img src="${escapeHtml(thumb)}" alt="${escapeHtml(label)}" loading="lazy" /></button>`;
   } else {
-    el.innerHTML = `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:underline;"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>${escapeHtml(label)} баримтыг харах</a>`;
+    el.innerHTML = `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="ffl-link"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ffl-ico"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>${escapeHtml(label)} баримтыг харах</a>`;
   }
 }
 
@@ -3741,8 +3746,8 @@ function openFinanceModal(id = null, cardMode = false) {
 function renderFinanceFileList(containerId, urls, removable) {
   const el = document.getElementById(containerId);
   if (!el) return;
-  if (!urls || !urls.length) { el.innerHTML = '<div style="color:var(--muted);font-size:11px;">Хавсралт алга</div>'; return; }
-  const icon = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>';
+  if (!urls || !urls.length) { el.innerHTML = '<div class="ffl-empty">Хавсралт алга</div>'; return; }
+  const icon = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ffl-ico"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>';
   // Google Drive view link → шууд thumbnail (lh3 нь CORS зөвшөөрөгдсөн)
   const toThumb = (u) => {
     const m = String(u||'').match(/[?&]id=([\w-]+)|\/d\/([\w-]+)/);
@@ -3751,23 +3756,23 @@ function renderFinanceFileList(containerId, urls, removable) {
     return u;
   };
   const isImage = (u) => /\.(jpe?g|png|gif|webp|heic|bmp)(\?|$)/i.test(u) || /drive\.google\.com/.test(u);
-  el.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:10px;">` + urls.map((u, i) => {
+  el.innerHTML = `<div class="ffl-list">` + urls.map((u, i) => {
     const safe = escapeHtml(u);
     if (isImage(u)) {
       const fullThumb = `https://lh3.googleusercontent.com/d/${(String(u).match(/[?&]id=([\w-]+)|\/d\/([\w-]+)/)||[])[1]||(String(u).match(/[?&]id=([\w-]+)|\/d\/([\w-]+)/)||[])[2]||''}=w1600`;
       return `
-        <div style="position:relative;width:180px;">
-          <button type="button" data-lightbox="${escapeHtml(fullThumb)}" style="display:block;width:180px;height:180px;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:var(--panel-hover);padding:0;cursor:zoom-in;">
-            <img src="${escapeHtml(toThumb(u))}" alt="Хавсралт ${i+1}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" />
+        <div class="ffl-item">
+          <button type="button" data-lightbox="${escapeHtml(fullThumb)}" class="ffl-th">
+            <img src="${escapeHtml(toThumb(u))}" alt="Хавсралт ${i+1}" loading="lazy" />
           </button>
-          ${removable ? `<button type="button" data-rm-idx="${i}" data-rm-container="${containerId}" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:var(--danger);color:#fff;border:2px solid var(--panel);cursor:pointer;font-size:14px;line-height:1;padding:0;display:flex;align-items:center;justify-content:center;">×</button>` : ''}
+          ${removable ? `<button type="button" data-rm-idx="${i}" data-rm-container="${containerId}" class="ffl-rm">×</button>` : ''}
         </div>
       `;
     }
     return `
-      <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--panel-hover);border-radius:6px;font-size:13px;width:100%;">
-        <a href="${safe}" target="_blank" rel="noopener" style="flex:1;color:var(--primary);text-decoration:underline;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${icon}Файл ${i+1}</a>
-        ${removable ? `<button type="button" data-rm-idx="${i}" data-rm-container="${containerId}" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:18px;line-height:1;">×</button>` : ''}
+      <div class="file-chip ffl-file">
+        <a href="${safe}" target="_blank" rel="noopener" class="file-chip-name ffl-link">${icon}Файл ${i+1}</a>
+        ${removable ? `<button type="button" data-rm-idx="${i}" data-rm-container="${containerId}" class="ffl-file-rm">×</button>` : ''}
       </div>
     `;
   }).join('') + `</div>`;
@@ -5053,6 +5058,7 @@ function renderTaskList() {
     wrap.querySelectorAll('[data-po-recv]').forEach(el => el.addEventListener('click', (e) => { e.stopPropagation(); openPoReceiveModal(el.dataset.poRecv); }));
     wrap.querySelectorAll('[data-ic-write]').forEach(el => el.addEventListener('click', () => { state.view = 'ideas'; render(); }));
     document.getElementById('dash-top-ym')?.addEventListener('change', (e) => { state.dashTopYm = e.target.value || ''; render(); });
+    document.getElementById('dash-rv-ym')?.addEventListener('change', (e) => { state.dashRvYm = e.target.value || ''; render(); });
     return;
   } else if (state.view === 'orders') {
     if (tableHead) tableHead.style.display = 'none';
@@ -16347,6 +16353,9 @@ function renderAttReqPanel() {
 /* «Хэдэн хүн хэрэгтэй вэ» карт — Ирц дэлгэцийн дээд талд.
    ⛔ Өдрийн тоог ГОЛ тоо болгож БҮҮ харуул — нэг өдрийн нарийвчлал r=0.44 (худал
      нарийвчлал). 7 хоногийн дүн r=0.77 тул тэр нь гол тоо; өдрийн мөр нь чиглэл. */
+/* «Ирэх 7 хоногийн ачаалал» картыг ирцийн дэлгэцэд харуулах эсэх (2026-12-09: нуусан).
+   Карт ба `dayLoadForecast` устгагдаагүй — зөвхөн ирцийн дэлгэц рүү гаргахаа больсон. */
+const ATT_SHOW_DAY_LOAD = false;
 function dayLoadCardHtml() {
   const rows = dayLoadForecast(state.appOrders || [], todayStr(), 7);
   const tTouch = rows.reduce((t, r) => t + r.touches, 0);
@@ -16435,7 +16444,7 @@ function renderAttendance() {
     </div>`;
   const body = monthMode ? renderAttendanceMonth(day.slice(0, 7)) : renderAttendanceRows();
   return `<div class="att-wrap">
-    ${loadCard}${scanCard}${renderAttReqPanel()}${renderAttLeavePanel()}${dateBar}
+    ${ATT_SHOW_DAY_LOAD ? loadCard : ''}${scanCard}${renderAttReqPanel()}${renderAttLeavePanel()}${dateBar}
     <div id="att-list">${body}</div>
   </div>`;
 }
@@ -36152,10 +36161,16 @@ const REVIEW_BAD_MAX = 2;
 // Тоймын блок. ⛔ ЗӨВХӨН ЗАХИАЛГЫН КАРТАД харуулах нь ХАНГАЛТГҮЙ байв: 1★
 //   гомдол 6 хоног хэн ч хардаггүй нэг картан дээр хэвтсэн (амьд систем,
 //   захиалга дугаар 1526). Муу үнэлгээ бол ажил — Тойм дээр эхэнд гарна.
+/* ⛔ САРААР (2026-12-09, COO): Тойм дээр сонгосон САРЫН үнэлгээ л гарна —
+   сар сонгогч «Шилдэг гүйцэтгэгч»-тэй ижил (`state.dashRvYm`, өгөгдмөл = энэ сар).
+   Сонгосон сарыг `renderDashboard` нь `state.dashRvShow`-д тавьдаг; тавиагүй
+   (Тоймоос бус) дуудалт бүх үнэлгээг харуулна. Сард үнэлгээгүй бол карт
+   НУУГДАХГҮЙ — «алга» гэж ил хэлнэ (нуувал «блок эвдэрсэн үү» гэж ойлгоно). */
 function reviewBlockHtml(orders) {
   if (!canSeeOrders()) return '';
-  const st = reviewStats(orders);
-  if (!st.n) return '';
+  const ym = state.dashRvShow || '';
+  const st = ym ? reviewMonthStats(orders, ym) : reviewStats(orders);
+  if (!st.n && !ym) return '';
   /* ⛔ БҮХ ҮНЭЛГЭЭ, ГЭХДЭЭ НЭГ МӨРӨӨР (2026-10-05, CEO). Өмнө нь сэтгэгдлийн
      бүтэн бичвэр мөрөнд наалддаг тул НЭГ үнэлгээ дэлгэцийн тал хувийг эзэлж,
      үлдсэнийг нь харахын тулд гүйлгэх ч шаардлагагүй — ердөө 3-ыг л гаргадаг
@@ -36174,11 +36189,17 @@ function reviewBlockHtml(orders) {
     : `<div class="rv-row rv-plain" data-rv-open="${escapeHtml(String(r.number ?? ''))}">${head(r)}<span class="rv-more" aria-hidden="true"></span></div>`;
   // Муу үнэлгээ нь АЖИЛ — эхэнд. Бусад нь шинээр нь.
   const show = [...st.bad, ...st.rows.filter(r => r.stars > REVIEW_BAD_MAX)];
+  const picker = ym ? `<input type="month" class="ui-raw dash-top-ym rv-ym" id="dash-rv-ym" value="${escapeHtml(ym)}" max="${todayStr().slice(0, 7)}" aria-label="Үнэлгээний сар">` : '';
+  // Өмнөх сартай харьцуулалт — өмнөх сард REVIEW_CMP_MIN_N-ээс цөөн бол ГАРАХГҮЙ (1 хариулт = утгагүй дундаж)
+  const cmp = (ym && st.delta !== null)
+    ? `<div class="rv-cmp ${st.delta > 0 ? 'up' : st.delta < 0 ? 'down' : ''}">${st.delta > 0 ? '▲ ' + st.delta : st.delta < 0 ? '▼ ' + Math.abs(st.delta) : 'өөрчлөлтгүй'} · ${escapeHtml(dspMonthLabel(st.prevYm, ym))}: ${st.prevAvg}★ (${st.prevN} хариулт)</div>`
+    : '';
   return `<div class="rv-card">
     <div class="rv-head">★ Хэрэглэгчийн үнэлгээ
-      <span class="rv-sum">${st.avg} дундаж · ${st.n} хариулт</span></div>
+      <span class="rv-sum">${st.n ? `${st.avg} дундаж · ${st.n} хариулт` : ''}</span>${picker}</div>
+    ${cmp}
     ${st.bad.length ? `<div class="rv-warn">${st.bad.length} хүн сэтгэл дундуур байна — залгаж уучлал хүс.</div>` : ''}
-    ${dashListHtml('rv', show.map(row), Math.max(5, st.bad.length))}
+    ${st.n ? dashListHtml('rv', show.map(row), Math.max(5, st.bad.length)) : '<div class="rv-empty">Энэ сард үнэлгээ алга</div>'}
   </div>`;
 }
 // Сарын өдөр бүрийн задаргаа. Цэвэр функц — тестлэгдэнэ.
@@ -36269,6 +36290,88 @@ function stuckOrders(orders, today) {
   });
   return out.sort((a, b) => b.late - a.late || String(a.number).localeCompare(String(b.number)));
 }
+/* ═══ ГАЦСАН ЗАХИАЛГА: «🔍 Шалтгаан» + «✍ Шалтгаан бичих» (2026-12-09, ҮАХ захирал) ═══
+   «Шалтгааныг бичээд цааш нь хийдэг болгох, менежерт илгээх шаардлагагүй, дуусаагүй
+   захиалга нь тэндээ үлддэг» — ҮАХ захирал. Тиймээс ажил/мэдэгдэл ҮҮСГЭХГҮЙ.
+   • Шалтгааныг БАЙГАА өгөгдлөөс л гаргана (шинэ дата зам БАЙХГҮЙ): хүлээж буй алхам
+     (`stuckOrders`), тэр алхмын эрхтэй хүмүүс (`membersWithCap(PIPELINE.cap)`), хоцорсон
+     хоног, сүүлд бүртгэгдсэн дамжлага (`stage_meta[key].at/by`).
+   • Бичсэн шалтгаан = `stage_meta.stuck` [{at, by, step, text}] — ЗӨВХӨН НЭМНЭ (append-only),
+     `stage_meta.ar`-тай ижил газар. ⛔ Серверийн ХАМГИЙН СҮҮЛИЙН stage_meta дээр нэмнэ
+     (`appendClaimInvoiceRef`-ийн загвар) — санах ойн хуучин хувилбараар бусдын дамжлагын
+     бүртгэлийг ДАРАХГҮЙ. `stage_meta` нь мөнгөн талбар биш тул хаасан сарын түгжээ хаахгүй.
+   • Шалтгаан бичсэн ч захиалга жагсаалтад ҮЛДЭНЭ — алхам үнэхээр хийгдэхэд л гарна. */
+const STUCK_REASON_MAX = 300;
+function stuckLastAction(o) {
+  const sm = (o && o.stage_meta && typeof o.stage_meta === 'object') ? o.stage_meta : {};
+  let best = null;
+  PIPELINE.forEach(p => {
+    const e = sm[p.key];
+    if (!e || typeof e !== 'object' || !e.at || e.skipped) return;
+    if (!best || String(e.at) > String(best.at)) best = { key: p.key, label: stageLabel(p), by: String(e.driver || e.by || ''), at: String(e.at) };
+  });
+  return best;
+}
+// Бичсэн шалтгаанууд — ШИНЭ нь эхэнд. Цэвэр функц.
+function stuckReasons(o) {
+  const a = o && o.stage_meta && Array.isArray(o.stage_meta.stuck) ? o.stage_meta.stuck : [];
+  return a.filter(x => x && typeof x === 'object' && String(x.text || '').trim())
+    .map(x => ({ at: String(x.at || ''), by: String(x.by || ''), step: String(x.step || ''), text: String(x.text).trim() }))
+    .sort((a, b) => b.at.localeCompare(a.at));
+}
+// Цэвэр функц — тестлэгдэнэ. r = `stuckOrders`-ийн мөр.
+function stuckDiagnosis(o, r) {
+  const row = pipelineRow(o && o.status, orderPipelineCtx(o));
+  const who = row && row.cap ? membersWithCap(row.cap).map(k => memberName(k)).filter(Boolean) : [];
+  return { number: r.number, label: r.label, late: r.late, due: r.due, who, last: stuckLastAction(o) };
+}
+function stuckDiagLines(d) {
+  return [
+    `Хүлээж буй алхам: ${d.label}`,
+    `Хугацаа: ${d.due} · ${d.late} хоног хоцорсон`,
+    `Хариуцах: ${d.who.length ? d.who.slice(0, 4).join(', ') + (d.who.length > 4 ? ` +${d.who.length - 4}` : '') : 'энэ алхмын эрхтэй хүн тохируулаагүй'}`,
+    `Сүүлийн бүртгэл: ${d.last ? `${d.last.label} · ${memberName(d.last.by) || '—'} · ${d.last.at.slice(0, 16).replace('T', ' ')}` : 'дамжлага бүртгэгдээгүй'}`,
+  ];
+}
+// «✍ текст · нэр · MM-DD HH:MM» — цагийг УБ-аар (UTC+8)
+function stuckReasonLine(x) {
+  const ms = Date.parse(x.at);
+  const when = isFinite(ms) ? ubDay(ms).slice(5) + ' ' + ubHM(ms) : '';
+  return `✍ ${x.text} · ${memberName(x.by) || '—'}${when ? ' · ' + when : ''}`;
+}
+function stuckWhyHtml(orders, r) {
+  const o = (orders || []).find(x => x && String(x.id) === String(r.id));
+  if (!o) return '';
+  const d = stuckDiagnosis(o, r);
+  const rs = stuckReasons(o);
+  const open = !!(state.stkWhy && state.stkWhy[r.id]);
+  const latest = rs.length ? `<div class="stk-reason">${escapeHtml(stuckReasonLine(rs[0]))}</div>` : '';
+  const older = rs.length > 1 ? `<div class="stk-why-old">${rs.slice(1).map(x => `<div>${escapeHtml(stuckReasonLine(x))}</div>`).join('')}</div>` : '';
+  return `${latest}<details class="stk-why" data-stk-why="${escapeHtml(String(r.id))}"${open ? ' open' : ''}><summary class="stk-why-sum">🔍 Шалтгаан</summary>
+    <div class="stk-why-body">${stuckDiagLines(d).map(l => `<div>${escapeHtml(l)}</div>`).join('')}${older}
+    <div class="rv-acts"><button type="button" class="btn ar-btn" data-stk-reason="${escapeHtml(String(r.id))}">✍ Шалтгаан бичих</button></div></div></details>`;
+}
+async function stuckWriteReason(orderId) {
+  if (!canSeeDashMgrBlocks()) return;
+  const o = (state.appOrders || []).find(x => x && String(x.id) === String(orderId));
+  const r = o ? stuckOrders([o], todayStr())[0] : null;
+  if (!r) { showToast('Энэ захиалга гацаагүй болсон байна', 'info', 2500); render(); return; }
+  const txt = await showPrompt(`#${r.number} · ${r.label} — яагаад гацсан бэ?`, { title: '✍ Шалтгаан бичих', placeholder: 'Жиш. үйлчлүүлэгч бараагаа буцааж өгөөгүй', okText: 'Хадгалах' });
+  const text = String(txt || '').replace(/\s+/g, ' ').trim().slice(0, STUCK_REASON_MAX);
+  if (!text) return;
+  let baseSm = o.stage_meta;
+  try {
+    const gr = await fetchWithTimeout(`${DB_URL}/rest/v1/app_orders?id=eq.${encodeURIComponent(o.id)}&select=stage_meta`,
+      { headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() } }, 8000);
+    if (gr.ok) { const rr = await gr.json(); if (rr && rr[0] && rr[0].stage_meta != null) baseSm = rr[0].stage_meta; }
+  } catch (_) { /* сүлжээ унавал санах ойн утгаар */ }
+  const sm = (baseSm && typeof baseSm === 'object' && !Array.isArray(baseSm)) ? { ...baseSm } : {};
+  sm.stuck = [...(Array.isArray(sm.stuck) ? sm.stuck : []), { at: new Date().toISOString(), by: state.me || '', step: r.key, text }];
+  try { await patchOrderFields(o, { stage_meta: sm }); }
+  catch (e) { showToast('⚠ Хадгалагдсангүй: ' + (e && e.message || e), 'error', 5000); return; }
+  showToast('✍ Шалтгаан хадгалагдлаа', 'success', 2000);
+  render();
+}
 /* ═══ БУЦАЖ ЗАЛГААГҮЙ ДУУДЛАГА — Тойм (2026-10-05, CEO) ═══════════════════
    «📵 Алдсан дуудлага» дэлгэцийн шийдэгдээгүй мөрүүд — ИЖИЛ дүрэм
    (`pbxFollowups` → `pbxOpenCalls`), тусад нь бодохгүй. Мөр дарахад тэр
@@ -36338,8 +36441,19 @@ function arRows(items, orders, today) {
     })
     .sort((a, b) => (a.snoozed === b.snoozed ? Number(b.balance) - Number(a.balance) : (a.snoozed ? 1 : -1)));
 }
+/* ⛔ «Гацсан захиалга», «Авлага нэхэх» = МЕНЕЖЕР БА ТҮҮНЭЭС ДЭЭШ (2026-12-09, ҮАХ захирал).
+   Энгийн ажилтанд (<55, өдрийн ажилтан) «✓ алга» карт ч ГАРАХГҮЙ. Босго = байгууллагын
+   бүтцийн түвшин (`_orgTier`: ≥80 удирдлага, 55–79 менежер). Захиалга/Авлага дэлгэц өөрчлөгдөөгүй.
+   ⚠ Түвшин хоосон бол `_orgLevel` албан тушаалын нэрээс таана (менежер/нярав/ахлах = 60, бусад 40). */
+const DASH_MGR_LEVEL = 55;
+function canSeeDashMgrBlocks() {
+  if (state.isCEO) return true;
+  const m = findMember(state.me);
+  if (!m || m.worker_type === 'daily') return false;
+  return _orgLevel(m) >= DASH_MGR_LEVEL;
+}
 function arBlockHtml(orders) {
-  if (!canSeeOrders()) return '';
+  if (!canSeeOrders() || !canSeeDashMgrBlocks()) return '';
   const rows = arRows(receivablesData().items, orders, todayStr());
   if (!rows.length) return `<div class="rv-card stk-card stk-ok">✓ Хугацаа хэтэрсэн авлага алга</div>`;
   const open = rows.filter(r => !r.snoozed);
@@ -36371,15 +36485,28 @@ async function arMarkCalled(id) {
 /* ━━━ ХҮЛЭЭН АВААГҮЙ БАРАА — Тойм (2026-10-27, CEO) ━━━━━━━━━━━━━━━━━━━━━━━
    «Худалдан авсан» боловч бүрэн ирээгүй бараа хүлээн авагчийн ажил болж гарна (өөрөө үүсдэг — гараар бичих зүйлгүй).
    Харагдах: хүлээн авагч (товчтой) БА CEO (мэдээлэл). ⛔ Тоог ДАХИН БОДОХГҮЙ — `poOutstanding` (= `poLineLeft`). */
+/* Харагдах (2026-12-09): хүлээн авагч (нярав) · захирал (≥80) · CEO — БҮГДИЙГ; захиалга үүсгэсэн
+   хүн — ЗӨВХӨН ӨӨРИЙНХИЙГ (`created_by`). ⚠ DB (`purchases_rw`) = `canSeePurchases`-ийн толь —
+   тэр эрхгүй хүн уншиж чадахгүй тул захирал/үүсгэгч ч тэр эрхтэй үед л. Үүсгэгчид өөрийнх нь
+   хүлээгдэж буй бараа байхгүй бол карт ГАРАХГҮЙ («алга» ч биш). */
+function poRecvScope() {
+  if (canReceivePurchases() || state.isCEO) return 'all';
+  if (!canSeePurchases()) return '';
+  const m = findMember(state.me);
+  return (m && _orgLevel(m) >= 80) ? 'all' : 'own';
+}
 function poRecvBlockHtml() {
   const mine = canReceivePurchases();
-  if (!mine && !state.isCEO) return '';
+  const scope = poRecvScope();
+  if (!scope) return '';
   if (!Array.isArray(state.purchases)) {
     if (!state._poDashReq) { state._poDashReq = 'wait'; loadPurchases(true).then(() => { state._poDashReq = 'done'; render(); }); }
+    if (scope === 'own') return '';   // үүсгэгчид ачаалж байна/алдааны карт харуулахгүй — өөрийнх нь байвал л гарна
     return `<div class="rv-card stk-card"><div class="rv-head">📦 Хүлээн аваагүй бараа</div><div class="mcd-sub">${state._poDashReq === 'done' ? 'Ачаалагдсангүй — дахин нээнэ үү' : 'Ачаалж байна…'}</div></div>`;
   }
-  const list = poOutstanding(state.purchases, todayStr());
-  if (!list.length) return `<div class="rv-card stk-card stk-ok">✓ Хүлээн аваагүй бараа алга</div>`;
+  const pos = scope === 'own' ? state.purchases.filter(p => p && String(p.created_by || '') === String(state.me || '')) : state.purchases;
+  const list = poOutstanding(pos, todayStr());
+  if (!list.length) return scope === 'own' ? '' : `<div class="rv-card stk-card stk-ok">✓ Хүлээн аваагүй бараа алга</div>`;
   const pcs = list.reduce((n, r) => n + r.pcs, 0);
   const rows = list.map(r => `<div class="por-row">
       <button type="button" class="ui-raw por-main" data-po-go="1">
@@ -36394,13 +36521,13 @@ function poRecvBlockHtml() {
   </div>`;
 }
 function stuckBlockHtml(orders) {
-  if (!canSeeOrders()) return '';
+  if (!canSeeOrders() || !canSeeDashMgrBlocks()) return '';
   const list = stuckOrders(orders, todayStr());
   if (!list.length) return `<div class="rv-card stk-card stk-ok">✓ Гацсан захиалга алга — бүх дамжлага хугацаандаа</div>`;
   const rows = list.map(r => `<button type="button" class="stk-row ui-raw" data-rv-open="${escapeHtml(String(r.number ?? ''))}">
       <span class="stk-no">#${escapeHtml(String(r.number ?? ''))}</span>
       <span class="stk-main"><span class="stk-cust">${escapeHtml(r.customer || '—')}</span><span class="stk-step">хүлээж буй: ${escapeHtml(r.label)}</span></span>
-      <span class="stk-late">${r.late} хоног</span></button>`);
+      <span class="stk-late">${r.late} хоног</span></button>${stuckWhyHtml(orders, r)}`);
   return `<div class="rv-card stk-card">
     <div class="rv-head">⏳ Гацсан захиалга <span class="rv-sum">${list.length} · дараагийн алхам хугацаанаасаа хоцорсон</span></div>
     <div class="stk-list">${dashListHtml('stk', rows)}</div>
@@ -36469,6 +36596,13 @@ function attachReviewBlock(root) {
   (root || document).querySelectorAll('[data-ar-called]').forEach(el => el.addEventListener('click', (e) => {
     e.stopPropagation(); el.disabled = true; arMarkCalled(el.dataset.arCalled);
   }));
+  // Гацсан захиалга: «🔍 Шалтгаан» нээлттэй төлөв render()-ийг давна; «✍ Шалтгаан бичих»
+  (root || document).querySelectorAll('[data-stk-why]').forEach(d => d.addEventListener('toggle', () => {
+    (state.stkWhy = state.stkWhy || {})[d.dataset.stkWhy] = d.open;
+  }));
+  (root || document).querySelectorAll('[data-stk-reason]').forEach(el => el.addEventListener('click', (e) => {
+    e.stopPropagation(); stuckWriteReason(el.dataset.stkReason);
+  }));
 }
 function reviewStats(orders) {
   const rows = [];
@@ -36486,6 +36620,28 @@ function reviewStats(orders) {
     avg: n ? Math.round((sum / n) * 10) / 10 : null,   // ⚠ хариултгүй бол null, 0 БИШ
     bad: rows.filter(x => x.stars <= REVIEW_BAD_MAX),
     rows,
+  };
+}
+/* Сонгосон САРЫН үнэлгээ + өмнөх сартай харьцуулалт. Цэвэр функц — тестлэгдэнэ.
+   ⛔ Дүрмийг ДАХИН БОДОХГҮЙ — `reviewStats`-ийн мөрөөс огноогоор (`at`) шүүнэ.
+   ⚠ Огноогүй (`at` хоосон) үнэлгээ аль ч сард орохгүй.
+   ⚠ Өмнөх сард REVIEW_CMP_MIN_N-ээс цөөн хариулт бол prevAvg/delta = null. */
+const REVIEW_CMP_MIN_N = 2;
+function reviewMonthStats(orders, ym) {
+  const all = reviewStats(orders).rows;
+  const prevYm = dspMonthShift(ym, -1);
+  const avgOf = rs => rs.length ? Math.round((rs.reduce((t, x) => t + x.stars, 0) / rs.length) * 10) / 10 : null;
+  const rows = all.filter(r => String(r.at || '').slice(0, 7) === ym);
+  const prev = all.filter(r => String(r.at || '').slice(0, 7) === prevYm);
+  const avg = avgOf(rows);
+  const prevAvg = prev.length >= REVIEW_CMP_MIN_N ? avgOf(prev) : null;
+  return {
+    ym, prevYm,
+    n: rows.length, avg,
+    bad: rows.filter(x => x.stars <= REVIEW_BAD_MAX),
+    rows,
+    prevN: prev.length, prevAvg,
+    delta: (avg !== null && prevAvg !== null) ? Math.round((avg - prevAvg) * 10) / 10 : null,
   };
 }
 function orderReviewHtml(o) {
@@ -49694,10 +49850,15 @@ function renderDashboard() {
   const _topLens = effectiveBranchLens() || 'all';
   const topRoster = TEAM.filter(m => (m.status || 'идэвхтэй') === 'идэвхтэй' && m.worker_type !== 'daily' && _inHubBranch(m, _topLens)).map(personKey).filter(Boolean);
   const topPerformers = stageTopPerformers(state.appOrders || [], topYm, topRoster);
+  // Үнэлгээний блокийн сар — сонгоогүй бол энэ сар (dashTopYm-тэй ижил: сар солигдоход өөрөө шилжинэ)
+  state.dashRvShow = state.dashRvYm || todayStr().slice(0, 7);
 
   return `
     <div class="dashboard">
       ${sessionExpiredBannerHtml()}
+      ${/* «💡 Санал хүсэлт» — БҮХ ажилтанд, хамгийн дээр (2026-12-09, COO). Шинэ маягт БИШ —
+          «✍ Санал бичих»-тэй ИЖИЛ `data-ic-write` → санал санаачлагын дэлгэц. */ ''}
+      <div class="dash-idea"><button type="button" class="btn dash-idea-go" data-ic-write>💡 Санал хүсэлт</button></div>
       ${/* ⛔ ДАРААЛАЛ = CEO-гийн шийдвэр (2026-10-05): ① гацсан захиалга ② буцаж залгаагүй дуудлага ③ календарь
           ④ цагтаа хүрсэн % ⑤ үнэлгээ (муу нь дээр) ⑥ шилдэг гүйцэтгэгч. Scan-тест хаана. */ ''}
       ${stuckBlockHtml(state.appOrders || [])}

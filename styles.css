@@ -112,6 +112,10 @@
        хажууд мөрийн өндрийг тогтоох тул тусдаа токен (`--tap` 40-ээс том). */
     --file-chip-th: 48px;
 
+    /* Санхүүгийн хүсэлтийн зургийн хавсралтын тал (`.ffl-th`) — хайрцаг БА зураг
+       ижил байх ЁСТОЙ тул ганц токен (гурван газарт давтагдаж байв). */
+    --ffl-th: 180px;
+
     /* Цагийн ажилтны мөрийн зураг — `.staff-row`-гийн 36px-ээс том (нэр+банк 2 мөр) */
     --hw-av: 42px;
     /* Цагийн ажилтны идэвхийн таб ба хяналтын эгнээний ЖИЖИГ зай — `--space-1` (4)
@@ -8279,6 +8283,16 @@ select.no-asar-len {
 .rv-tx { color:var(--text-soft); min-width:0; font-size:var(--fs-sm); line-height:1.5;
   padding:var(--space-2) 0 0; }
 .rv-at { color:var(--muted); font-size:var(--fs-xs); white-space:nowrap; }
+/* Үнэлгээ САРААР (2026-12-09): сар сонгогч баруун талд, өмнөх сартай харьцуулалт, хоосон сар */
+.rv-ym { margin-left:auto; }
+.rv-cmp { margin-top:var(--space-1); font-size:var(--fs-sm); color:var(--muted); }
+.rv-cmp.up { color:var(--ok); }
+.rv-cmp.down { color:var(--danger); }
+.rv-empty { padding:var(--space-2) 0; border-top:1px solid var(--border); margin-top:var(--space-2);
+  font-size:var(--fs-sm); color:var(--muted); }
+/* Тоймын дээд «💡 Санал хүсэлт» товч — бүх ажилтанд */
+.dash-idea { display:flex; margin-bottom:var(--space-3); }
+.dash-idea-go { min-height:var(--tap-sm); font-size:var(--fs-sm); padding:var(--space-1) var(--space-3); }
 /* «Цагтаа гарсан» — сараар, нэг мөр (2026-10-05). Картыг бүхэлд нь дарахад задаргаа. */
 .dsp-card { cursor:pointer; }
 .dsp-top { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); }
@@ -10278,6 +10292,14 @@ select.no-asar-len {
 .stk-cust { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stk-step { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stk-late { font-weight: 800; color: var(--danger); white-space: nowrap; }
+/* Гацсан захиалгын «🔍 Шалтгаан» — мөрийн доор нээгдэнэ (2026-12-09) */
+.stk-why { margin: 0 0 var(--space-2); }
+.stk-why-sum { cursor: pointer; font-size: var(--fs-xs); color: var(--primary); list-style: none; padding: var(--space-1) 0; }
+.stk-why-sum::-webkit-details-marker { display: none; }
+.stk-why-body { font-size: var(--fs-sm); color: var(--text-soft); line-height: 1.5; padding-left: var(--space-2);
+  border-left: 2px solid var(--border); }
+.stk-reason { font-size: var(--fs-xs); color: var(--text); padding: 0 0 var(--space-1); overflow-wrap: anywhere; }
+.stk-why-old { margin-top: var(--space-1); color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 
 /* Алдсан дуудлага — дугаарын дуудлагын түүх (2026-10-05) */
 .mc-tl { margin-top: var(--space-2); border-left: 2px solid var(--border); padding-left: var(--space-2); }
@@ -11371,12 +11393,57 @@ select.no-asar-len {
 
 /* ═══ Хавсаргасан файлын «чип» мөр (2026-11-22) ══════════════════════════
    Санхүүгийн модалын шилжүүлгийн баримт сонгоход гарах урьдчилан харах мөр:
-   [зураглал] нэр. Ижил хэв маяг `renderFinanceFileList`-ийн файлын мөрөнд ч
-   байгаа тул ерөнхий нэртэй — тэр хэсэгт хүрэх үед дахин ашиглана. */
+   [зураглал] нэр. 2026-12-08-наас `renderFinanceFileList`-ийн файлын мөр ч ЭНЭ
+   классыг дахин ашиглана (`.ffl-file` зөвхөн `width`-ээр нэмнэ) — ижил чипийг хоёр газар тусад нь бичихгүй. */
 .file-chip { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2);
   background: var(--panel-hover); border-radius: var(--r-sm); font-size: var(--fs-md); }
 .file-chip-th { width: var(--file-chip-th); height: var(--file-chip-th); object-fit: cover; border-radius: var(--r-sm); }
 .file-chip-name { flex: 1; }
+
+/* ═══ САНХҮҮГИЙН ХҮСЭЛТИЙН ХАВСРАЛТЫН ЖАГСААЛТ (`renderFinanceFileList`, 2026-12-08) ═══
+   Зураг бол 180×180 тайл (дарвал lightbox-оор томорно), бусад файл бол дээрх
+   `.file-chip` мөр. Өмнө нь 10 inline `style=` байв.
+   ⚠ Товчнууд `ui-raw` БИШ — тиймээс `.modal button:not(.ui-raw)` flatten дүрэм
+     (хүчлэгдсэн padding/font-size/border) хуучнаараа давсаар байна. Inline загвар
+     ч тэр дүрмийг давдаггүй байсан тул харагдах байдал ХӨНДӨГДӨХГҮЙ. Тайлыг
+     flatten-аас чөлөөлөх нь ТУСДАА шийдвэр (тэр үед `ui-raw` нэмнэ).
+   ⚠ `.modal` угтвар ЗААВАЛ — `.modal button` (0,1,1) энгийн классыг (0,1,0) давна. */
+.ffl-empty { color: var(--muted); font-size: var(--fs-xs); }
+.ffl-ico { vertical-align: -2px; margin-right: var(--space-1); }
+.ffl-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.ffl-item { position: relative; width: var(--ffl-th); }
+.modal .ffl-th {
+  display: block; width: var(--ffl-th); height: var(--ffl-th);
+  border-radius: var(--r-md); overflow: hidden;
+  border: 1px solid var(--border); background: var(--panel-hover);
+  padding: 0; cursor: zoom-in;
+}
+.modal .ffl-th img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* Тайлын өнцөг дэх ✕ — `.rf-rm`/`.sa-rm`-тэй ижил хэв маяг, гэхдээ хайрцгийн
+   ГАДНА (top/right сөрөг) тул хэмжээ нь тусдаа. */
+.modal .ffl-rm {
+  position: absolute; top: -6px; right: -6px;
+  width: 22px; height: 22px;
+  border-radius: var(--r-full); border: 2px solid var(--panel);
+  background: var(--danger); color: var(--on-primary);
+  font-size: var(--fs-md); line-height: 1; padding: 0; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+/* Файлын мөр = дээрх `.file-chip` + бүтэн өргөн. ⚠ Хуучин inline загвар нь босоо
+   зай 6px байсан; чипийн нийтлэг `--space-2` (8px)-д НЭГТГЭВ — мөр 4px өндөр
+   болсон, бусад бүх тооцоолсон утга ЯГ ижил (390/1200px-д хэмжиж баталсан). */
+.ffl-file { width: 100%; }
+/* Холбоосын СУУРЬ дүрэм — `renderProofPreview`-ийн «баримтыг харах» холбоос ч дахин ашиглана (2026-12-09).
+   ⚠ Таслалт (`nowrap`/`ellipsis`) ЗӨВХӨН файлын чипийн дотор: тэнд нэр нь `.file-chip-name`-ийн
+     `flex: 1` flex item тул урт файлын нэр чипийг тэлэх ёстой биш. Бүтэн өргөнтэй
+     баримтын холбоосод `nowrap` тавивал 320px-д хэвтээ гүйлт үүснэ. */
+.ffl-link { color: var(--primary); text-decoration: underline; }
+.ffl-file .ffl-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Файлын мөрийн ✕ — `.pm-bi-rm`-тэй ижил (нүцгэн, улаан бичвэр) */
+.modal .ffl-file-rm {
+  background: none; border: none; color: var(--danger);
+  font-size: var(--fs-lg); line-height: 1; cursor: pointer;
+}
 
 /* ═══ Тохиргоо → Push мэдэгдлийн эрхийн хайрцаг (`notif-perm-block`) ══════
    Товч нь `.btn.btn-primary`-гийн хэмжээг хэрэглэнэ — тусдаа дүрэм бичихгүй. */

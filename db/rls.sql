@@ -344,19 +344,24 @@ create policy app_config_upd on public.app_config for update to authenticated
 -- аппын кодоор баригдаж байсныг өгөгдлийн санд хатууруулна. Апп үнэхээр
 -- DELETE дууддаг 5 зам үлдэнэ (бараа, эрхийн мөр, баримтын файл, толь).
 
+-- ⛔ ХАРАГДАЦ ч (relkind v/m) — шинэчлэгдэх (auto-updatable) харагдацаар DELETE хийвэл ҮНДСЭН хүснэгтийн мөр
+--    эзний эрхээр (RLS-гүй) устна. 2026-12-10 хүртэл зөвхөн хүснэгтийг ('r') хурааж байсан тул v_salary_fin,
+--    v_att_leaves_team, app_config_public, rh_v_* -ээр устгах боломжтой байв. Дэлгэрэнгүй: db/no_delete.sql.
 do $$
 declare t record;
 begin
   for t in
     select c.relname
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
-     where n.nspname = 'public' and c.relkind = 'r'
+     where n.nspname = 'public' and c.relkind in ('r', 'v', 'm', 'p', 'f')
        and c.relname not in ('products', 'member_perms', 'role_perms',
                              'company_docs', 'product_aliases')
   loop
-    execute format('revoke delete on public.%I from authenticated', t.relname);
+    execute format('revoke delete, truncate on public.%I from authenticated, anon', t.relname);
   end loop;
 end $$;
+-- Шинэ хүснэгт/харагдац DELETE эрхтэй ТӨРӨХГҮЙ (эзний default privileges өмнө нь arwd олгодог байв).
+alter default privileges for role chimun in schema public revoke delete, truncate on tables from authenticated, anon;
 
 -- ═══ 10. ҮХСЭН ХҮСНЭГТЭЭС ЭРХ ХУРААХ ══════════════════════════════════════
 -- Ашиглагдахаа больсон: нүүлгэлтийн нөөц хуулбар, хоосон legacy `quotes`

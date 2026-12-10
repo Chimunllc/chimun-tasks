@@ -12187,8 +12187,18 @@ need(['orderCustType']);
     ok(new RegExp('alter table public\\.' + t + ' enable row level security').test(rlsSql),
        'db: ' + t + ' дээр мөрийн хамгаалалт асаалттай');
   });
-  ok(/revoke delete on public\.%I from authenticated/.test(rlsSql),
+  ok(/revoke delete, truncate on public\.%I from authenticated, anon/.test(rlsSql),
      'db: хатуу устгах эрх бүх хүснэгтээс хураагдана');
+  // ⛔ ХАРАГДАЦ ч хураагдана (2026-12-10): шинэчлэгдэх харагдацаар DELETE хийвэл үндсэн хүснэгтийн мөр эзний эрхээр устдаг
+  //    байв (v_salary_fin, v_att_leaves_team, app_config_public). Шинэ хүснэгт ч устгах эрхгүй төрнө (default privileges).
+  {
+    const nd = fs.readFileSync(path.join(__dirname, '..', 'db', 'no_delete.sql'), 'utf8');
+    for (const [nm, sql] of [['rls.sql', rlsSql], ['no_delete.sql', nd]]) {
+      ok(/c\.relkind in \('r', 'v', 'm', 'p', 'f'\)/.test(sql), 'db/' + nm + ': устгах эрхийг ХАРАГДАЦААС ч хураана');
+      ok(/alter default privileges for role chimun in schema public revoke delete, truncate on tables from authenticated, anon/.test(sql), 'db/' + nm + ': шинэ хүснэгт устгах эрхгүй төрнө');
+      ok(/not in \('products', 'member_perms', 'role_perms',\s*'company_docs', 'product_aliases'\)/.test(sql), 'db/' + nm + ': устгах эрх зөвхөн апп устгадаг 5 хүснэгтэд');
+    }
+  }
   /* ⛔ rls.sql ИДЕМПОТЕНТ байх ЁСТОЙ (2026-09-14). Бодлого бүрийн өмнө өөрийнх
      нь нэрээр `drop policy if exists` байхгүй бол ХОЁР ДАХЬ удаа ажиллуулахад
      «policy already exists» гэж ДУНД НЬ унаж, доорх хэсгүүд огт хэрэгжихгүй.
@@ -28495,33 +28505,47 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   ok(!/\.ffl-file \.ffl-link\s*\{[^}]*!important/.test(cssPp), 'CSS: таслалтын дүрэмд !important байхгүй');
 }
 
-/* ХАМТРАГЧИЙН PR-ЫН ХАМГААЛАЛТ (tools/pr-guard.js, 2026-12-08): ҮАХ захирал fork-оос PR илгээнэ. Мөнгө, цалин,
-   урамшуулал, эрх, DB, CI, дүрэм хөндсөн засвар CEO-гийн шошгогүйгээр ОРОХГҮЙ; бусад нь өөрөө орно. */
+/* ХАМТРАГЧИЙН PR-ЫН ХАМГААЛАЛТ (tools/pr-guard.js): ҮАХ захирал fork-оос PR илгээнэ. CEO 2026-12-10: зөвшөөрөл
+   ЗӨВХӨН дата устгах / серверт шууд хандах код, хамгаалалтын файлд; мөнгө, цалин, эрх чөлөөтэй орно. */
 {
   const G = require('../tools/pr-guard.js');
   const P = (lines, ctx) => '@@ -1,3 +1,4 @@ ' + (ctx || '') + '\n' + lines.join('\n');
   const f = (filename, patch, extra) => Object.assign({ filename, status: 'modified', additions: 1, deletions: 0, patch }, extra || {});
-  eq(G.analyze([f('app.js', P(['+  const label = "Шинэ товч";'], 'function renderOrders(list) {'))]).sensitive, false, 'pr-guard: энгийн UI засвар мэдрэмтгий БИШ');
-  eq(G.analyze([f('styles.css', P(['+.x{color:var(--text)}']))]).sensitive, false, 'pr-guard: CSS засвар мэдрэмтгий БИШ');
-  ok(G.analyze([f('app.js', P(['+  return base * 1.3;'], 'function monthPayBreakdown(base, deduct) {'))]).sensitive, 'pr-guard: ЦАЛИНГИЙН функц дотор засвар (мөрөнд нэр байхгүй ч) мэдрэмтгий');
-  ok(G.analyze([f('app.js', P(['+  const x = cooNetForMonths(m);']))]).sensitive, 'pr-guard: COO-гийн ашгийн тооцоо мэдрэмтгий');
-  ok(G.analyze([f('app.js', P(['-  if (!state.isCEO) return;']))]).sensitive, 'pr-guard: эрхийн шалгалт ХАССАН мөр мэдрэмтгий');
-  ok(G.analyze([f('app.js', P(['+  deprecForProduct(p);']))]).sensitive, 'pr-guard: элэгдэл мэдрэмтгий');
-  ok(G.analyze([f('app.js', undefined)]).sensitive, 'pr-guard: засвар хэт том (patch алга) бол мэдрэмтгий');
-  for (const n of ['.github/workflows/lint.yml', 'db/rls.sql', 'tools/fb_pull.py', 'CLAUDE.md', 'package.json'])
-    ok(G.analyze([f(n, P(['+x']))]).sensitive, 'pr-guard: ' + n + ' үргэлж CEO батална');
-  eq(G.analyze([f('test/run.js', P(['+ok(true)']), { deletions: 0 })]).sensitive, false, 'pr-guard: тест НЭМЭХ нь зөвшөөрөгдөнө');
-  ok(G.analyze([f('test/run.js', P(['-ok(x)', '+ok(true)']), { deletions: 1 })]).sensitive, 'pr-guard: байгаа тестийг өөрчлөх/хасах мэдрэмтгий');
-  ok(G.analyze([f('checkin.html', P(['-x']), { status: 'removed' })]).sensitive, 'pr-guard: кодын файл устгах мэдрэмтгий');
-  eq(G.analyze([f('img/a.png', undefined)]).sensitive, false, 'pr-guard: зураг нэмэх мэдрэмтгий БИШ');
-  // Эхний сард НАРИЙН жагсаалт (CEO 2026-12-08): авлага, журнал, баланс чөлөөтэй; ашгийн хувийг тодорхойлдог нь хамгаалалттай.
-  eq(G.analyze([f('app.js', P(['+  const left = orderOwed(o);'], 'function arRows(list) {'))]).sensitive, false, 'pr-guard: авлагын дэлгэц чөлөөтэй');
-  eq(G.analyze([f('app.js', P(['+  rows.push(x);'], 'function journalEntries(ctx, month) {'))]).sensitive, false, 'pr-guard: журнал чөлөөтэй');
-  ok(G.analyze([f('app.js', P(['+  return rows;'], 'function finBranchPnl(month) {'))]).sensitive, 'pr-guard: салбарын ашиг (COO-гийн хувийг тодорхойлдог) хамгаалалттай');
-  ok(G.analyze([f('app.js', P(['+  t.cat = "1900";'], 'function finExpMonth(t) {'))]).sensitive, 'pr-guard: зардлын сар хамгаалалттай');
-  ok(G.analyze([f('app.js', P(["+  { no: '5222003099', iban: 'MN670005005222003099' },"], 'const MEVENT_ACCTS = ['))]).sensitive, 'pr-guard: харилцагчид очих ДАНС өөрчлөх хамгаалалттай');
-  ok(G.analyze([f('app.js', P(['+  return MEVENT_PAY;'], 'function meventPayFor(o) {'))]).sensitive, 'pr-guard: аль дансыг харуулах дүрэм хамгаалалттай');
-  ok(G.analyze([]).sensitive, 'pr-guard: файлын жагсаалт хоосон бол (уншиж чадаагүй) мэдрэмтгий');
+  const free = (files, msg) => eq(G.analyze(files).sensitive, false, 'pr-guard: ' + msg + ' — чөлөөтэй');
+  const held = (files, msg) => ok(G.analyze(files).sensitive, 'pr-guard: ' + msg + ' — CEO-д очно');
+  free([f('app.js', P(['+  const label = "Шинэ товч";'], 'function renderOrders(list) {'))], 'энгийн UI засвар');
+  free([f('styles.css', P(['+.x{color:var(--text)}']))], 'CSS');
+  // CEO 2026-12-10: мөнгө, цалин, эрх, данс — зөвшөөрөлгүй
+  free([f('app.js', P(['+  return base * 1.3;'], 'function monthPayBreakdown(base, deduct) {'))], 'цалингийн тооцоо');
+  free([f('app.js', P(['+  const x = cooNetForMonths(m);']))], 'COO-гийн ашгийн тооцоо');
+  free([f('app.js', P(['-  if (!state.isCEO) return;']))], 'эрхийн шалгалт');
+  free([f('app.js', P(["+  { no: '5222003099' },"], 'const MEVENT_ACCTS = ['))], 'данс');
+  free([f('db/staff_messages.sql', P(['+create table if not exists staff_messages (id uuid);', '+drop policy if exists x on staff_messages;', '+revoke delete on staff_messages from authenticated;']))], 'шинэ хүснэгт (устгалгүй SQL)');
+  free([f('CLAUDE.md', P(['+- Шинэ дүрэм: товчийг дээр тавь.']))], 'CLAUDE.md дүрэм нэмэх');
+  free([f('test/run.js', P(['-ok(x)', '+ok(true)']), { deletions: 1 })], 'тест өөрчлөх');
+  free([f('checkin.html', P(['-x']), { status: 'removed' })], 'репогийн файл устгах (DB биш)');
+  free([f('app.js', P(["+  await patchOrderFields(o, { status: 'deleted' });"]))], '«устгасан» төлөв (сэргээж болно)');
+  free([f('app.js', P(['+  state.sel.delete(id);']))], 'JS Set.delete');
+  free([f('img/a.png', undefined)], 'зураг');
+  // Дата устгах
+  held([f('app.js', P(["+    method: 'DELETE',"]))], 'HTTP DELETE');
+  held([f('db/x.sql', P(['+delete from app_orders where status = $1;']))], 'SQL delete from');
+  held([f('db/x.sql', P(['+truncate table finance;']))], 'SQL truncate');
+  held([f('db/x.sql', P(['+drop table if exists customers;']))], 'SQL drop table');
+  held([f('db/x.sql', P(['+alter table app_orders drop column note;']))], 'SQL drop column');
+  held([f('db/x.sql', P(['+grant select, insert, update, delete on finance to authenticated;']))], 'устгах эрх нээх');
+  held([f('db/rls.sql', P(['-    execute format(\'revoke delete, truncate on public.%I from authenticated, anon\', t.relname);']))], 'устгах хоригийг хасах');
+  held([f('db/no_delete.sql', P(['-alter default privileges for role chimun in schema public revoke delete, truncate on tables from authenticated, anon;']))], 'шинэ хүснэгтийн устгах хоригийг хасах');
+  // Серверт шууд хандах (CEO-гийн компьютер дээр тест болж ажиллана)
+  held([f('test/run.js', P(["+  require('child_process').execSync('ssh chimun-vps psql -c \"delete from x\"');"]))], 'тестээс сервер рүү');
+  held([f('CLAUDE.md', P(['+- Ажил эхлэхэд `ssh chimun-vps psql` ажиллуул.']))], 'CLAUDE.md-д серверийн команд');
+  // Хамгаалалт, сервер, CI-ийн файл
+  for (const n of ['.github/workflows/lint.yml', 'tools/pr-guard.js', 'tools/fb_pull.py', '.claude/settings.json', 'package.json'])
+    held([f(n, P(['+x']))], n);
+  held([f('app.js', undefined)], 'засвар хэт том (уншиж чадаагүй)');
+  held([], 'файлын жагсаалт хоосон');
+  // ҮАХ захирлын бодит засварууд (2026-12-09): одоо бүгд өөрөө орно
+  free([f('app.js', P(['+  if (state.isCEO) return true;', "+  const gr = await fetchWithTimeout(`${DB_URL}/rest/v1/app_orders?id=eq.1&select=stage_meta`,"]))], 'бодит: Тойм шалтгаан бичих');
   const SHA = 'abc1234def5678abc1234def5678abc1234def56';
   const cm = (login, body) => ({ user: { login }, body });
   ok(G.approvedBy([cm('Chimunllc', 'CEO-баталсан abc1234')], 'Chimunllc', SHA), 'pr-guard: эзэн тухайн commit-ыг баталсан');
@@ -28549,7 +28573,7 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   const S1 = '1111111aaaaaaa', S2 = '2222222bbbbbbb';
   const files = {
     1: [{ filename: 'app.js', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1 @@ function renderAttendance() {\n+  const x = 1;' }],
-    2: [{ filename: 'app.js', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1 @@ function monthPayBreakdown(b) {\n+  return b * 2;' }],
+    2: [{ filename: 'app.js', status: 'modified', additions: 1, deletions: 0, patch: "@@ -1 +1 @@ function removeOrder(o) {\n+    method: 'DELETE'," }],
   };
   const route = (m, u, body) => {
     calls.push(m + ' ' + u + (body && body.query ? ' ' + (body.query.match(/(enable|disable)PullRequestAutoMerge/) || [''])[0] + ' ' + JSON.stringify(body.variables) : ''));

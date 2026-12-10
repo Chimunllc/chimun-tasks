@@ -35,6 +35,7 @@
   .pstate.in{background:#E6F0E6;color:var(--ok)}
   .pstate.none{background:#F0EAD9;color:var(--muted)}
 
+  .grp{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em;margin:14px 4px 2px}
   .msg{text-align:center;color:var(--muted);padding:40px 10px;font-size:14px}
   .spin{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp 1s linear infinite;margin:0 auto 12px}
   @keyframes sp{to{transform:rotate(360deg)}}
@@ -107,6 +108,7 @@
   function avaStyle(m){ if(m.photo){ var u=/^https?:/.test(m.photo)?m.photo:CFG.IMG+m.photo; return 'background-image:url('+u+')'; } return ''; }
 
   var MEMBERS=[], STATE={}, filtered=[];
+  function isHourly(m){ return /цагийн ажилтан/i.test(String(m.role||'')); }
 
   // (Гарсан/идэвхгүй ажилтныг шүүх нь одоо СЕРВЕР талд — `status`/`left_at`
   //  браузерт ирэхээ больсон тул энд шүүх зүйл байхгүй.)
@@ -116,7 +118,14 @@
     .then(function(r){return r.ok?r.json():null;}).catch(function(){return null;})
     .then(function(res){
     var team = (res && res.team) || [];
-    MEMBERS = team.slice().sort(function(a,b){return String(a.name||'').localeCompare(String(b.name||''),'mn');});
+    // Үндсэн ажилтан ЭХЭНД, цагийн ажилтан ДООР (2026-12-10, ҮАЗ): цагийн ажилтан
+    // олон тул үндсэн ажилтан нэрээ олохын тулд доош гүйлгэдэг байв. Сервер зөвхөн
+    // `role`-г өгдөг тул «Цагийн ажилтан» гэсэн role-оор ялгана. Хэнийг ч НУУХГҮЙ.
+    MEMBERS = team.slice().sort(function(a,b){
+      var ha=isHourly(a)?1:0, hb=isHourly(b)?1:0;
+      if(ha!==hb) return ha-hb;
+      return String(a.name||'').localeCompare(String(b.name||''),'mn');
+    });
     MEMBERS.forEach(function(m){ if(m.state) STATE[key(m)] = [{kind:m.state}]; });
     if(!MEMBERS.length){ document.getElementById('list').innerHTML='<div class="msg">Ажилтны жагсаалт ачаалж чадсангүй.<br>Сүлжээгээ шалгаад дахин уншуулна уу.</div>'; return; }
     document.getElementById('foot').textContent = MEMBERS.length + ' ажилтан';
@@ -129,10 +138,14 @@
   function render(qv){
     qv=(qv||'').toLowerCase().trim();
     filtered = qv ? MEMBERS.filter(function(m){return String(m.name||'').toLowerCase().indexOf(qv)>=0 || String(m.role||'').toLowerCase().indexOf(qv)>=0;}) : MEMBERS;
+    var hourlyShown=false;
     var html = filtered.map(function(m){
       var k=key(m), lk=lastKind(k);
+      // Цагийн ажилтны эхний мөрийн өмнө гарчиг (үндсэн ажилтан байгаа үед л).
+      var head='';
+      if(isHourly(m) && !hourlyShown){ hourlyShown=true; if(filtered[0]!==m) head='<div class="grp">ЦАГИЙН АЖИЛТАН</div>'; }
       var badge = lk==='in' ? '<span class="pstate in">Ирсэн</span>' : (lk==='out' ? '<span class="pstate none">Явсан</span>' : '');
-      return '<div class="person" data-k="'+esc(k)+'"><div class="ava" style="'+avaStyle(m)+'">'+(avaStyle(m)?'':esc(initials(m.name)))+'</div>'+
+      return head+'<div class="person" data-k="'+esc(k)+'"><div class="ava" style="'+avaStyle(m)+'">'+(avaStyle(m)?'':esc(initials(m.name)))+'</div>'+
         '<div class="pmain"><div class="pname">'+esc(m.name)+'</div><div class="prole">'+esc(m.role||'')+'</div></div>'+badge+'</div>';
     }).join('');
     document.getElementById('list').innerHTML = html || '<div class="msg">Олдсонгүй</div>';

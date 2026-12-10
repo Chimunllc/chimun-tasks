@@ -9528,6 +9528,25 @@ need(['orderCustType']);
       ok(_g('PERM_MENUS').find(m => m.key === 'orders').actions.some(a => a.key === 'orders.credit'),
          'эрх: чагт захиалгын цэсэнд гарна');
     }
+    {
+      // ✓ Цуцлах хүсэлт батлах эрх (2026-12-10) — CEO эсвэл ИЛ олгосон, can() биш
+      const _g = n => vm.runInContext(n, sandbox);
+      const fn = src.slice(src.indexOf('function canApproveCancel'), src.indexOf('async function approveOrderCancel'));
+      ok(/capValue\('orders\.cancel_approve'\) === true/.test(fn), 'ИНВАРИАНТ: цуцлах хүсэлт батлах эрх зөвхөн ил олгосноор');
+      ok(!/\bcan\(/.test(fn), 'ИНВАРИАНТ: батлах эрх can()-оор (default зөвшөөрөх) шалгагдахгүй');
+      ok(_g('DENY_DEFAULT_ACTIONS').has('orders.cancel_approve'), 'эрх: orders.cancel_approve өгөгдмөлөөр ХОРИГ');
+      ok(_g('MANAGED_ACTIONS').has('orders.cancel_approve'), 'эрх: orders.cancel_approve эрхийн матрицад удирдагдана');
+      ok(_g('PERM_MENUS').find(m => m.key === 'orders').actions.some(a => a.key === 'orders.cancel_approve'), 'эрх: батлах чагт захиалгын цэсэнд гарна');
+      ok(_g("rolePresetFor('ҮАХ захирал')").actions.includes('orders.cancel_approve'), 'эрх: ҮАХ захирлын багцад цуцлах хүсэлт батлах эрх бий');
+      ok(!_g("rolePresetFor('Менежер')").actions.includes('orders.cancel_approve'), 'эрх: менежер өөрийн хүсэлтээ батлахгүй');
+      const ap = src.slice(src.indexOf('async function approveOrderCancel'), src.indexOf('// ── Хүргэлтийн төлбөр'));
+      ok((ap.match(/canApproveCancel\(\)/g) || []).length >= 2 && !/state\.isCEO/.test(ap), 'батлах/татгалзах хоёулаа canApproveCancel-аар хамгаалагдана');
+      const has = _g('orderHasOpenCancelReq');
+      const nt = _g('setCancelReq')('x', '99', '2026-12-10', 'харилцагч больсон');
+      ok(has({ status: 'reserved', note: nt }) === true, 'цуцлах хүсэлт: идэвхтэй захиалга жагсаалтад орно');
+      ok(has({ status: 'canceled', note: nt }) === false, 'цуцлах хүсэлт: цуцалсан захиалга жагсаалтаас гарна');
+      ok(has({ status: 'reserved', note: 'x' }) === false, 'цуцлах хүсэлт: хүсэлтгүй захиалга орохгүй');
+    }
   }
 
   // ── АВЛАГА = ӨДРИЙН АЖИЛ (2026-10-07) ──────────────────────────────────

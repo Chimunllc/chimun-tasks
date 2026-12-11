@@ -2936,6 +2936,79 @@ function finish() {
   st.appOrders = saved.ao; st.bqOrders = saved.bo; st.orders = saved.o;
 }
 
+// 34б) Захиалгын хуудас — табууд, тойм карт, «Дууссан, архив» цэс, хуудаслалт (2026-12-10 шинэ загвар)
+{
+  const st = vm.runInContext('state', sandbox);
+  const RO = vm.runInContext('renderOrders', sandbox);
+  const saved = { ceo: st.isCEO, me: st.me, mp: st.memberPerms, rp: st.rolePerms, ao: st.appOrders, bo: st.bqOrders, o: st.orders,
+    f: st.ordersFilter, ym: st.ordersYM, q: st.ordersSearch, pg: st.ordersPage, cal: st.ordersCal, sel: st.ordersSelect };
+  const _d = new Date(), pad = n => String(n).padStart(2, '0');
+  const iso = (k) => { const x = new Date(_d.getFullYear(), _d.getMonth(), _d.getDate() + k); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
+  const mkO = (id, status, extra) => Object.assign({ id, number: id, status, customer: 'Х' + id, total_mnt: 100000, paid_mnt: 0, starts_at: iso(10), stops_at: iso(11), items: [] }, extra || {});
+  st.orders = []; st.bqOrders = []; st.rolePerms = {}; st.ordersYM = ''; st.ordersSearch = ''; st.ordersCal = false; st.ordersSelect = false;
+  st.appOrders = [
+    mkO(1, 'draft'), mkO(2, 'draft', { stage_meta: { quotes: [{ at: '2026-12-01', amount: 1 }] } }),
+    mkO(3, 'reserved', { starts_at: iso(0), stops_at: iso(1), paid_mnt: 100000 }), mkO(4, 'reserved', { starts_at: iso(1), stops_at: iso(2), paid_mnt: 50000 }),
+    mkO(5, 'returned', { starts_at: iso(-5), stops_at: iso(-4), paid_mnt: 100000 }), mkO(6, 'archived', { starts_at: iso(-30), stops_at: iso(-29) }),
+    mkO(7, 'canceled'), mkO(8, 'deleted'),
+  ];
+  st.isCEO = true; st.me = 'CEO1'; st.memberPerms = {};
+  st.ordersFilter = 'all';
+  let h = String(RO());
+  ok(/class="ordv-tabs"/.test(h) && !/ordv-side/.test(h), 'захиалга: зүүн цэсний оронд дээд табууд');
+  ['Бүгд', 'Өнөөдөр', 'Маргааш', 'Ноорог', 'Төлбөр дутуу', 'Илгээгээгүй'].forEach(l => ok(h.includes('>' + l + '<span class="ordv-tab-n">'), 'захиалга таб: «' + l + '»'));
+  const tabN = (k) => { const m = h.match(new RegExp('data-ofilter="' + k + '">[^<]*<span class="ordv-tab-n">(\\d+)')); return m ? Number(m[1]) : -1; };
+  eq(tabN('all'), 4, 'Бүгд = ноорог + захиалсан (дууссан/архив/цуцалсан цэс рүү)');
+  eq(tabN('today'), 1, 'Өнөөдөр = өнөөдөр эхлэх идэвхтэй захиалга');
+  eq(tabN('tomorrow'), 1, 'Маргааш = маргааш эхлэх');
+  eq(tabN('draft'), 2, 'Ноорог таб');
+  eq(tabN('unpaid'), 1, 'Төлбөр дутуу = идэвхтэй/дууссан, үлдэгдэлтэй (ноорог биш)');
+  eq(tabN('unsent'), 1, 'Илгээгээгүй = үнийн санал илгээгээгүй ноорог');
+  ok(/class="okpis"/.test(h) && /Борлуулалт/.test(h) && /class="okpi okpi-warn sum-unsent" data-ofilter="unsent"/.test(h), 'тойм: 5 карт, «Илгээгээгүй» дарахад шүүнэ');
+  ok(/<details class="oarch">/.test(h) && ['done', 'archived', 'canceled', 'deleted'].every(k => h.includes('class="oarch-i" data-ofilter="' + k + '"')), '«Дууссан, архив» цэс: 4 бүлэг');
+  ok(/id="orders-report-btn"/.test(h) && /id="orders-manage-btn"/.test(h), '«Дууссан, архив» цэс: 📥 тайлан + CEO ☑ Удирдах');
+  ok(/data-ocalmode="list"/.test(h) && /data-ocalmode="cal"/.test(h) && (h.match(/id="new-order-btn"/g) || []).length === 1, 'толгой: Жагсаалт|Календарь + ГАНЦ шинэ захиалгын товч');
+  ok(/class="ofilt-toggle[^"]*" id="orders-filt-toggle"/.test(h) && /Эрэмбэ: /.test(h) && /Баримтаас данс нөхөх/.test(h), 'шүүлт: Шүүлтүүр попап (CEO данс нөхөх дотор) + Эрэмбэ');
+  // ⛔ Борлуулалтын тоо таб солиход өөрчлөгдөхгүй (өмнөх тоймын мөртэй ижил багц)
+  const rev = (x) => (x.match(/class="osum-rev">([^<]*)</) || [])[1];
+  const r0 = rev(h);
+  st.ordersFilter = 'draft'; const hD = String(RO());
+  eq(rev(hD), r0, 'тойм: Ноорог таб дээр ч борлуулалт ижил');
+  ok(!/>Х3</.test(hD.slice(hD.indexOf('class="olist"'))) , 'Ноорог таб: захиалсан мөр харагдахгүй');
+  // Архивын бүлэг идэвхтэй үед ✕-тэй таб гарч ирнэ, Дууссан дээр архивлах самбар хэвээр
+  st.ordersFilter = 'done'; const hDone = String(RO());
+  ok(/ordv-tab on[^"]*" data-ofilter="all"[^>]*>Дууссан<span class="ordv-tab-n">1<\/span><span class="ordv-tab-x"/.test(hDone), 'Дууссан: ✕-тэй таб (дарвал Бүгд рүү)');
+  ok(/class="ordv-archbar"/.test(hDone), 'Дууссан: сараар архивлах самбар хэвээр');
+  // Хайлт: «Бүгд» нь хайлттай үед дууссан/архивыг ч олно (хуучин захиалгыг дугаараар хайх)
+  st.ordersFilter = 'all'; st.ordersSearch = 'х6'; const hQ = String(RO());
+  ok(/data-row-oid="6"|#6\b/.test(hQ), 'хайлт: архивласан захиалга «Бүгд»-ээс олдоно');
+  st.ordersSearch = '';
+  // Хуучин түлхүүр ('active') → Бүгд
+  st.ordersFilter = 'active'; RO(); eq(st.ordersFilter, 'all', 'хуучин «Захиалсан» түлхүүр → Бүгд (хоосон жагсаалтад гацахгүй)');
+  // Хуудаслалт — 30 мөр
+  const many = []; for (let i = 100; i < 135; i++) many.push(mkO(i, 'reserved'));
+  st.appOrders = many; st.ordersFilter = 'all'; st.ordersPage = 1;
+  let hp = String(RO());
+  eq((hp.match(/<details class="olist-row/g) || []).length, 30, 'хуудаслалт: 1-р хуудас 30 мөр');
+  ok(/1–30 \/ 35 захиалга/.test(hp) && /data-opage="2"/.test(hp), 'хуудаслалт: «1–30 / 35» + 2-р хуудасны товч');
+  ok(/· 35 захиалга/.test(hp), 'хуудаслалт: бүлгийн гарчгийн тоо БҮХ жагсаалтаас');
+  st.ordersPage = 2; hp = String(RO());
+  eq((hp.match(/<details class="olist-row/g) || []).length, 5, 'хуудаслалт: 2-р хуудас үлдсэн 5');
+  st.ordersSearch = '1'; RO(); eq(st.ordersPage, 1, 'хуудаслалт: шүүлт өөрчлөгдвөл 1-р хуудас руу');
+  st.ordersSearch = '';
+  const PN = vm.runInContext('orderPagerNums', sandbox);
+  eq(JSON.stringify(PN(5, 10)), JSON.stringify([1, '…', 4, 5, 6, '…', 10]), 'хуудасны дугаар: завсар «…»');
+  eq(JSON.stringify(PN(1, 2)), JSON.stringify([1, 2]), 'хуудасны дугаар: 2 хуудас');
+  // Ажилтан — табын багц хумигдсан
+  st.appOrders = [mkO(3, 'reserved', { starts_at: iso(0), stops_at: iso(1) }), mkO(5, 'returned', { starts_at: iso(-5), stops_at: iso(-4) })];
+  st.isCEO = false; st.me = 'W1'; st.memberPerms = { W1: { orders: true, 'orders.pay': false } }; st.ordersFilter = 'all';
+  const hs = String(RO());
+  ok(!/data-ofilter="draft"|data-ofilter="unpaid"|data-ofilter="unsent"|data-ofilter="archived"|data-ofilter="canceled"/.test(hs), 'ажилтан: ноорог/төлбөр/архив/цуцалсан таб алга');
+  ok(/data-ofilter="done"/.test(hs) && !/okpi-warn|Борлуулалт/.test(hs), 'ажилтан: Дууссан цэсэнд бий, мөнгөний карт алга');
+  Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, rolePerms: saved.rp, appOrders: saved.ao, bqOrders: saved.bo, orders: saved.o,
+    ordersFilter: saved.f, ordersYM: saved.ym, ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersSelect: saved.sel });
+}
+
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон
 {
   const ON  = vm.runInContext('STAGE_AUTOTASK_ENABLED', sandbox);
@@ -13961,7 +14034,7 @@ need(['orderCustType']);
   eq(seenSel, '.filter-pill.active', 'чип мөр: selector өгөөгүй бол хуучин «.filter-pill.active» (ажлын шүүлтүүр эвдрэхгүй)');
   const ah = srcU.slice(srcU.indexOf('function attachOrdersHandlers'), srcU.indexOf('function attachOrdersHandlers') + 1300);
   ok(/state\.ordersSideX = _side\.scrollLeft/.test(ah) && /_side\.scrollLeft = state\.ordersSideX/.test(ah), 'чип мөр: гүйлгэлт render-ээс render-д хадгалагдана (DOM шинээр үүсдэг)');
-  ok(/revealActivePill\(_side, '\.ordv-st\.on'\)/.test(ah) && /updatePillFade\(_side\)/.test(ah), 'чип мөр: идэвхтэй чип харагдана + бүдгэрэлт');
+  ok(/querySelector\('\.ordv-tabs'\)/.test(ah) && /revealActivePill\(_side, '\.ordv-tab\.on'\)/.test(ah) && /updatePillFade\(_side\)/.test(ah), 'таб мөр: идэвхтэй таб харагдана + бүдгэрэлт (2026-12-10: зүүн цэс → дээд таб)');
   // CSS: бүдгэрэлт нь чип мөрийг ХЭВТЭЭ болгодог ИЖИЛ @media дотор (≤1320px — өргөн дэлгэцэд мөр босоо, гүйлгэлтгүй)
   const cssU = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
   const mediaBlocks = [];
@@ -13970,13 +14043,13 @@ need(['orderCustType']);
     while (i < cssU.length && d > 0) { if (cssU[i] === '{') d++; else if (cssU[i] === '}') d--; i++; }
     mediaBlocks.push(cssU.slice(from, i));
   }
-  const rowBlock = mediaBlocks.find(b => /\.ordv-side \{ flex-direction: row;/.test(b));
-  ok(!!rowBlock, 'чип мөр: хэвтээ байршлын media олдлоо');
-  const fadeRe = /\.ordv-side\[data-fade=/g;
-  eq(JSON.stringify([(cssU.match(fadeRe) || []).length, rowBlock ? (rowBlock.match(fadeRe) || []).length : -1]), JSON.stringify([3, 3]),
-     'ИНВАРИАНТ: чипийн бүдгэрэлт ЗӨВХӨН мөрийг хэвтээ болгодог media дотор (босоо баганад бүдгэрэлт утгагүй)');
-  ok(/\.orders-sumline \{ font-weight: 500;/.test(cssU) && !/\.orders-sumline \{ font-weight: 700/.test(cssU), 'тоймын мөр: бүхэлдээ тод БИШ (4 мөр болж юу чухал нь ялгарахгүй байв)');
-  ok(/\.osum-rev \{[^}]*font-weight: 800/.test(cssU), 'тоймын мөр: борлуулалт тодорно');
+  // 2026-12-10: табууд БҮХ өргөнд хэвтээ (гүйлгэдэг) тул бүдгэрэлт media-гүй, гэхдээ яг 3 (r/l/lr)
+  const fadeRe = /\.ordv-tabs\[data-fade=/g;
+  eq((cssU.match(fadeRe) || []).length, 3, 'таб мөр: бүдгэрэлт r/l/lr — гурвуулаа');
+  ok(/\.ordv-tabs \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto/.test(cssU), 'таб мөр: нэг мөрөнд, багтахгүй бол хэвтээ гүйлгэнэ');
+  ok(!/\.ordv-side\b/.test(cssU) && !/ordv-side/.test(srcU), 'зүүн цэс бүрэн хасагдсан (үхсэн CSS/код үлдээгүй)');
+  ok(/\.okpi-v \{[^}]*font-weight: 700/.test(cssU) && /\.okpi-l, \.okpi-s \{[^}]*font-weight: 500/.test(cssU), 'тойм карт: тоо тод, тайлбар энгийн (юу чухал нь ялгарна)');
+  ok(/\.osum-rev \{[^}]*font-weight: 800/.test(cssU), 'тойм: борлуулалт тодорно');
 }
 
 // ═══ САНХҮҮ: ШҮҮЛТИЙН ЧИП ТООТОЙ, КАРТ НЯГТ, КЛАСС (2026-10-09) ═════════════

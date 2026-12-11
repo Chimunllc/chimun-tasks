@@ -11275,6 +11275,40 @@ const ROW_ICONS = {
 function rowIcon(k) {
   return `<svg class="ricon" viewBox="0 0 24 24" aria-hidden="true">${ROW_ICONS[k] || ''}</svg>`;
 }
+// ── ОЛНООР СОНГОХ (2026-12-10, PR C) ─────────────────────────────────────────
+// ⛔ Бөөн үйлдэл ШИНЭ дүрэм нэмэхгүй — захиалга БҮРД одоогийн нэг-нэгээр үйлдлийг (төлбөрийн цонх,
+//    үнийн саналын цонх, дараагийн шатны цонх) ДАРААЛАН нээнэ. Юу ч автоматаар төлөгдөхгүй/шилжихгүй.
+function orderCanBulkSelect() { return canSeeOrderMoney() || !!state.isCEO; }
+// Сонгосон захиалгуудаас тухайн үйлдэлд тохирохыг ялгана. skip = [{ n: дугаар, why: шалтгаан }]
+function orderBulkPlan(kind, orders) {
+  const ok = [], skip = [];
+  (orders || []).forEach(o => {
+    if (!o) return;
+    const st = String(o.status || ''), n = o.number ?? '';
+    let why = '';
+    if (kind === 'pay') {
+      // Мөрийн «Төлбөр бүртгэх» товчтой ЯГ ижил нөхцөл
+      if (!can('orders.pay')) why = 'төлбөр бүртгэх эрхгүй';
+      else if (st === 'canceled') why = 'цуцалсан';
+      else if (!(orderOwed(o) > 0)) why = 'үлдэгдэлгүй';
+    } else if (kind === 'send') {
+      // Үнийн санал = апп захиалга, ноорог, бараатай (картын «📄 Үнийн санал» товчны нөхцөл + ноорог)
+      if (!o._app && !(state.appOrders || []).some(x => String(x.id) === String(o.id))) why = 'хуучин системийн захиалга';
+      else if (st !== 'draft') why = 'ноорог биш';
+      else if (!(o.items && o.items.length)) why = 'бараагүй';
+    } else if (kind === 'advance') {
+      // Картын дараагийн шатны товчтой ЯГ ижил нөхцөл: дараагийн шат бий, ноорог биш, тухайн шатны эрхтэй
+      const isApp = !!o._app || (state.appOrders || []).some(x => String(x.id) === String(o.id));
+      const next = isApp ? orderNextStep(o) : BQ_NEXT[st];
+      if (st === 'draft') why = 'ноорог — эхлээд төлбөр/баталгаажуулалт';
+      else if (!next) why = 'дараагийн шат алга';
+      else if (!canStage(next.cap || 'orders.advance')) why = 'энэ шатны эрхгүй';
+      else { ok.push({ id: String(o.id), to: next.to, label: next.label, isApp }); return; }
+    }
+    if (why) skip.push({ n, why }); else ok.push({ id: String(o.id) });
+  });
+  return { ok, skip };
+}
 function orderListRow(e, k, todayStr) {
   const o = e.o;
   const rank = orderUrgRank(o, k, todayStr);
@@ -11329,7 +11363,8 @@ function orderListRow(e, k, todayStr) {
         : `<button type="button" class="br-pay-btn pay-none" data-bq-pay="${id}">+ Төлбөр бүртгэх</button>`;
     }
   }
-  const selBox = state.ordersSelect ? `<input type="checkbox" class="olist-sel" data-sel-id="${id}" ${(state.ordersSelected && state.ordersSelected.has(String(o.id))) ? 'checked' : ''} onclick="event.stopPropagation()">` : '';
+  // Сонгох нүд (2026-12-10, PR C): мөнгө харах эрхтэй хүн + CEO-д ҮРГЭЛЖ (өмнө нь зөвхөн CEO «☑ Удирдах» горимд).
+  const selBox = orderCanBulkSelect() ? `<input type="checkbox" class="olist-sel" data-sel-id="${id}" aria-label="#${o.number ?? ''} сонгох" ${(state.ordersSelected && state.ordersSelected.has(String(o.id))) ? 'checked' : ''} onclick="event.stopPropagation()">` : '';
   const _rowOpen = state.ordersRowOpen instanceof Set && state.ordersRowOpen.has(String(o.id));
   // НӨАТ статус — НОМААД шиг тод шошго (🧾 НӨАТ ✓/дутуу/илүү, өнгөт дэвсгэр)
   const vatChip = (typeof vatBadge === 'function') ? vatBadge(o.number, o.total_mnt) : '';
@@ -11832,9 +11867,8 @@ function renderOrders() {
       <summary class="oarch-btn">Дууссан, архив →</summary>
       <div class="oarch-pop">
         ${_ARCH.map(a => `<button type="button" class="oarch-i${state.ordersFilter === a.key ? ' on' : ''}" data-ofilter="${a.key}"><span>${escapeHtml(a.label)}</span><span class="oarch-n">${_nOf(a.key)}</span></button>`).join('')}
-        ${canSeeOrderMoney() || state.isCEO ? '<div class="oarch-sep"></div>' : ''}
+        ${canSeeOrderMoney() ? '<div class="oarch-sep"></div>' : ''}
         ${canSeeOrderMoney() ? '<button type="button" class="oarch-i" id="orders-report-btn" title="Дууссан захиалгыг огноогоор харах + татах">📥 Дууссан захиалгын тайлан</button>' : ''}
-        ${state.isCEO ? `<button type="button" class="oarch-i${state.ordersSelect ? ' on' : ''}" id="orders-manage-btn">${state.ordersSelect ? '✕ Удирдахыг болих' : '☑ Удирдах (сэргээх · архивлах · больсон)'}</button>` : ''}
       </div>
     </details>`;
   // «Шүүлтүүр N» — сар, эрэмбэ ил тул тоонд ОРОХГҮЙ; зөвхөн попап доторх шүүлт.
@@ -11888,7 +11922,7 @@ function renderOrders() {
   const sumTotal = _saleE.reduce((s, e) => s + (typeof orderRevenue === 'function' ? orderRevenue(e.o, 'accrual') : e.total), 0);
   const saleN = _saleE.length;
   const _seeMoney = canSeeOrderMoney();   // ⚠ otableHead-д хэрэглэгддэг тул түүнээс ӨМНӨ
-  const otableHead = `<div class="otable-head"><span></span><span>#</span><span>Харилцагч</span><span>Төлөв</span><span>Авах хэлбэр</span><span>Хугацаа</span>${_seeMoney ? '<span class="r" title="Дүн = борлуулалт = нийт − барьцаа (буцаадаг тул орлогод ороогүй)">Дүн</span><span class="r">Төлбөр</span>' : '<span></span><span></span>'}</div>`;
+  const otableHead = `<div class="otable-head"><span>${orderCanBulkSelect() ? '<input type="checkbox" class="olist-sel" data-sel-all aria-label="Энэ хуудсын бүх мөрийг сонгох">' : ''}</span><span>#</span><span>Харилцагч</span><span>Төлөв</span><span>Авах хэлбэр</span><span>Хугацаа</span>${_seeMoney ? '<span class="r" title="Дүн = борлуулалт = нийт − барьцаа (буцаадаг тул орлогод ороогүй)">Дүн</span><span class="r">Төлбөр</span>' : '<span></span><span></span>'}</div>`;
   const _unsentN = _seeMoney ? _draftE.filter(e => quotesOf(e.o).length === 0).length : 0;
   const _ls = leadStats(_sumE.map(e => e.o));
   const _kpi = (cls, label, big, small, title) => `<div class="okpi${cls ? ' ' + cls : ''}"${title ? ` title="${escapeHtml(title)}"` : ''}><span class="okpi-l">${label}</span><b class="okpi-v">${big}</b><span class="okpi-s">${small}</span></div>`;
@@ -11916,15 +11950,23 @@ function renderOrders() {
   state.ordersPage = _page;
   const _from = (_page - 1) * ORDER_PAGE_SIZE;
   const pager = shown.length ? `<div class="opager-row"><span class="opager-info">${_from + 1}–${Math.min(_from + ORDER_PAGE_SIZE, shown.length)} / ${shown.length} захиалга</span>${_pages > 1 ? `<div class="opager"><button type="button" class="opager-b" data-opage="${_page - 1}" aria-label="Өмнөх"${_page <= 1 ? ' disabled' : ''}>‹</button>${orderPagerNums(_page, _pages).map(p => p === '…' ? '<span class="opager-gap">…</span>' : `<button type="button" class="opager-b${p === _page ? ' on' : ''}" data-opage="${p}"${p === _page ? ' aria-current="page"' : ''}>${p}</button>`).join('')}<button type="button" class="opager-b" data-opage="${_page + 1}" aria-label="Дараах"${_page >= _pages ? ' disabled' : ''}>›</button></div>` : ''}</div>` : '';
-  // CEO-гийн «☑ Удирдах» горим — бөөн сэргээх/устгах (өмнө зөвхөн Самбарт байсан тул
-  // жагсаалтад чагт гарч ирээд ҮЙЛДЛИЙН ТОВЧГҮЙ үлддэг байв).
-  const selN = state.ordersSelected ? state.ordersSelected.size : 0;
-  const bulkBar = state.ordersSelect
-    ? `<div class="olist-bulk"><label class="obulk-all"><input type="checkbox" id="bulk-all">Бүгдийг</label><span>Сонгосон: <b id="bulk-n">${selN}</b></span><span class="obulk-sp"></span><button class="btn btn-sm" id="bulk-restore">↩ Сэргээх</button><button class="btn btn-sm" id="bulk-archive">🗄 Архивлах</button><button class="btn btn-sm btn-danger" id="bulk-delete">🚫 Больсон</button><button class="btn btn-sm" id="bulk-clear">Цэвэрлэх</button></div>`
+  // ── Олноор сонгох самбар (PR C) — 1+ мөр сонгогдоход гарна. Хаалтанд = тухайн үйлдэл хийгдэх захиалгын тоо.
+  // CEO-гийн бөөн сэргээх/архивлах/больсон (өмнө «☑ Удирдах» горимд) энд хэвээр.
+  if (!(state.ordersSelected instanceof Set)) state.ordersSelected = new Set();
+  const _selO = [...state.ordersSelected].map(id => combined.find(e => String(e.o.id) === id)).filter(Boolean).map(e => e.o);
+  const selN = _selO.length;
+  const _bp = (k) => orderBulkPlan(k, _selO).ok.length;
+  const _bb = (id, label, n, title) => `<button type="button" class="btn btn-sm" id="${id}"${n ? '' : ' disabled'} title="${escapeHtml(title)}">${label} <span class="obulk-k">${n}</span></button>`;
+  const bulkBar = (orderCanBulkSelect() && selN)
+    ? `<div class="olist-bulk" role="region" aria-label="Сонгосон захиалга"><label class="obulk-all"><input type="checkbox" class="olist-sel" data-sel-all>Хуудсыг бүгдийг</label><span><b id="bulk-n">${selN}</b> сонгосон:</span>${
+      can('orders.pay') ? _bb('bulk-pay', 'Төлбөр бүртгэх', _bp('pay'), 'Сонгосон захиалга бүрийн төлбөрийн цонхыг ДАРААЛАН нээнэ — та цонх бүрт баримтаа оруулж бүртгэнэ') : ''}${
+      _bb('bulk-send', 'Илгээх', _bp('send'), 'Илгээгээгүй ноорог бүрийн үнийн саналын цонхыг дараалан нээнэ')}${
+      _bb('bulk-advance', 'Төлөв солих', _bp('advance'), 'Захиалга бүрийг дараагийн шат руу — шат бүрийн ердийн цонх, эрхийн шалгалттай')}<span class="obulk-sp"></span>${
+      state.isCEO ? '<button class="btn btn-sm" id="bulk-restore">↩ Сэргээх</button><button class="btn btn-sm" id="bulk-archive">🗄 Архивлах</button><button class="btn btn-sm btn-danger" id="bulk-delete">🚫 Больсон</button>' : ''}<button class="btn btn-sm" id="bulk-clear">✕ Цэвэрлэх</button></div>`
     : '';
   const body = shown.length
-    ? cxSum + bulkBar + orderListHtml(shown, todayStr, ORDER_PAGE_SIZE, state.ordersSort === 'smart', otableHead, _from) + pager
-    : cxSum + `<div class="orders-empty"><div class="icon">🔍</div><div>Энэ шүүлтэд захиалга алга.</div></div>`;
+    ? cxSum + orderQueueBar() + bulkBar + orderListHtml(shown, todayStr, ORDER_PAGE_SIZE, state.ordersSort === 'smart', otableHead, _from) + pager
+    : cxSum + orderQueueBar() + `<div class="orders-empty"><div class="icon">🔍</div><div>Энэ шүүлтэд захиалга алга.</div></div>`;
 
   // (Банкны тулгалт нь Санхүүгийн хяналт тул захиалгаас хассан — Санхүү хуулгыг тусдаа уншина.)
   // ── «Дууссан» бүлэг: сараар нэг товчоор архивлах. Нэг нэгээр дарах нь
@@ -11971,21 +12013,31 @@ function attachOrdersHandlers() {
   // Утасны «+» (≤640px). Аппын хуучин дүрэм #new-order-btn-ийг утсанд нуудаг тул тусдаа товч.
   document.getElementById('orders-new-plus')?.addEventListener('click', () => openNewOrder());
   document.getElementById('orders-report-btn')?.addEventListener('click', openCompletedReport);
-  document.getElementById('orders-manage-btn')?.addEventListener('click', () => { state.ordersSelect = !state.ordersSelect; if (!state.ordersSelect) state.ordersSelected = new Set(); render(); });
+  // Сонгох — самбар сонголтоос хамаарч гарч/алга болдог тул render (мөрийн нээлттэй төлөв state-д хадгалагдсан)
   document.querySelectorAll('[data-sel-id]').forEach(cb => cb.addEventListener('change', () => {
-    state.ordersSelected = state.ordersSelected || new Set();
+    state.ordersSelected = state.ordersSelected instanceof Set ? state.ordersSelected : new Set();
     if (cb.checked) state.ordersSelected.add(cb.dataset.selId); else state.ordersSelected.delete(cb.dataset.selId);
-    const c = document.getElementById('bulk-n'); if (c) c.textContent = state.ordersSelected.size;
+    render();
   }));
-  // «Бүгдийг» = яг одоо ХАРАГДАЖ буй мөрүүд (шүүлт/хайлтын үр дүн) — бүх захиалга БИШ
-  document.getElementById('bulk-all')?.addEventListener('change', (ev) => {
-    state.ordersSelected = state.ordersSelected || new Set();
-    document.querySelectorAll('[data-sel-id]').forEach(cb => {
-      cb.checked = ev.target.checked;
-      if (ev.target.checked) state.ordersSelected.add(cb.dataset.selId); else state.ordersSelected.delete(cb.dataset.selId);
+  // Толгойн нүд = яг одоо ХАРАГДАЖ буй хуудсын мөрүүд (шүүлт/хайлт/хуудасны үр дүн) — бүх захиалга БИШ
+  document.querySelectorAll('[data-sel-all]').forEach(all => {
+    const ids = [...document.querySelectorAll('[data-sel-id]')].map(cb => cb.dataset.selId);
+    const sel = state.ordersSelected instanceof Set ? state.ordersSelected : new Set();
+    all.checked = ids.length > 0 && ids.every(id => sel.has(id));
+    all.addEventListener('click', (ev) => ev.stopPropagation());
+    all.addEventListener('change', () => {
+      state.ordersSelected = sel;
+      ids.forEach(id => { if (all.checked) sel.add(id); else sel.delete(id); });
+      render();
     });
-    const c = document.getElementById('bulk-n'); if (c) c.textContent = state.ordersSelected.size;
   });
+  const _selList = () => [...(state.ordersSelected || [])].map(id => unifiedOrders().find(e => String(e.o.id) === id)).filter(Boolean).map(e => e.o);
+  document.getElementById('bulk-pay')?.addEventListener('click', () => orderBulkRun('pay', _selList()));
+  document.getElementById('bulk-send')?.addEventListener('click', () => orderBulkRun('send', _selList()));
+  document.getElementById('bulk-advance')?.addEventListener('click', () => orderBulkRun('advance', _selList()));
+  document.getElementById('oqueue-next')?.addEventListener('click', () => orderQueueStep(true));
+  document.getElementById('oqueue-stop')?.addEventListener('click', () => orderQueueFinish(true));
+  document.getElementById('oqueue-res-x')?.addEventListener('click', () => { state._oQueueRes = null; render(); });
   document.getElementById('bulk-clear')?.addEventListener('click', () => { state.ordersSelected = new Set(); render(); });
   document.getElementById('bulk-archive')?.addEventListener('click', async () => {
     const ids = [...(state.ordersSelected || [])];
@@ -12213,6 +12265,78 @@ function attachOrdersHandlers() {
     });
   }
 
+}
+
+// ── Бөөн үйлдлийн ДАРААЛАЛ (PR C) ─────────────────────────────────────────────
+// 💵 Төлбөр / 🔁 Төлөв: захиалга бүрийн ердийн цонхыг нээж, ХААГДМАГЦ дараагийнхыг нээнэ.
+// 📄 Илгээх: үнийн санал шинэ цонхонд нээгддэг — хөтөч popup-ыг ЗӨВХӨН дарахад зөвшөөрдөг тул
+//    дараагийнхыг «Дараагийх» товчоор нээнэ. Тохирохгүй захиалга алгасагдаж, шалтгаантай жагсагдана.
+// ⚠ ТҮР ЗУУРЫН зан төлөв — хэрэглэгч батлах хүртэл (PR C тайлбарт тэмдэглэв).
+const _OQ_LABEL = { pay: 'Төлбөр бүртгэх', send: 'Үнийн санал илгээх', advance: 'Төлөв солих' };
+function orderBulkRun(kind, orders) {
+  if (state._oQueue) { showToast('Өмнөх дараалал дуусаагүй байна', 'warn', 3000); return; }
+  const plan = orderBulkPlan(kind, orders);
+  if (!plan.ok.length) { showToast(`${_OQ_LABEL[kind]}: тохирох захиалга алга${plan.skip.length ? ' — ' + plan.skip.map(s => '#' + s.n + ' (' + s.why + ')').join(', ') : ''}`, 'warn', 6000); return; }
+  state._oQueueRes = null;
+  state._oQueue = { kind, items: plan.ok, i: 0, done: 0, skip: plan.skip.slice() };
+  if (kind === 'send') { render(); return; }   // эхний цонхыг хэрэглэгч «Нээх» дарж нээнэ (popup)
+  orderQueueStep(false);
+}
+function orderQueueBar() {
+  const q = state._oQueue, r = state._oQueueRes;
+  if (q) {
+    const it = q.items[q.i], o = it && unifiedOrders().map(e => e.o).find(x => String(x.id) === it.id);
+    const num = o ? '#' + (o.number ?? '') : '';
+    return `<div class="oqueue" role="status"><span class="oqueue-l">${_OQ_LABEL[q.kind]} · <b>${Math.min(q.i + 1, q.items.length)} / ${q.items.length}</b>${num ? ' · ' + escapeHtml(num) : ''}</span>${
+      q.kind === 'send' ? `<button type="button" class="btn btn-sm btn-primary" id="oqueue-next">📄 ${escapeHtml(num)} үнийн санал нээх</button>` : '<span class="oqueue-h">Цонхыг хаахад дараагийнх нээгдэнэ</span>'}<button type="button" class="btn btn-sm" id="oqueue-stop">Зогсоох</button></div>`;
+  }
+  if (r) return `<div class="oqueue oqueue-res" role="status"><span class="oqueue-l">${escapeHtml(r.text)}</span><button type="button" class="btn btn-sm" id="oqueue-res-x" aria-label="Хаах">✕</button></div>`;
+  return '';
+}
+function orderQueueFinish(stopped) {
+  const q = state._oQueue; if (!q) return;
+  state._oQueue = null;
+  const left = q.items.length - q.i;
+  const parts = [`${_OQ_LABEL[q.kind]}: ${q.i} нээгдсэн`];
+  if (stopped && left > 0) parts.push(`${left} зогсоосон`);
+  if (q.skip.length) parts.push('алгассан: ' + q.skip.map(s => '#' + s.n + ' (' + s.why + ')').join(', '));
+  state._oQueueRes = { text: parts.join(' · ') };
+  if (!stopped) state.ordersSelected = new Set();
+  render();
+}
+// Нэг алхам: q.i-р захиалгын ердийн цонхыг нээнэ. Шинээр нээгдсэн .modal-bg ХААГДТАЛ хүлээгээд дараагийнх.
+function orderQueueStep(fromClick) {
+  const q = state._oQueue; if (!q) return;
+  if (q.i >= q.items.length) { orderQueueFinish(false); return; }
+  const it = q.items[q.i];
+  const advanceNext = () => { if (state._oQueue !== q) return; q.i++; if (q.i >= q.items.length) orderQueueFinish(false); else if (q.kind === 'send') render(); else orderQueueStep(false); };
+  if (q.kind === 'send') {
+    if (!fromClick) { render(); return; }
+    openOrderQuote(it.id);   // одоогийн урсгал: popup дээрээс илгээхэд түүхэд бүртгэгдэнэ
+    advanceNext(); return;
+  }
+  const before = new Set(document.querySelectorAll('.modal-bg'));
+  let ret;
+  try {
+    if (q.kind === 'pay') ret = openBqPaymentModal(it.id);
+    else {
+      // Картын «дараагийн шат» товчны урсгал (data-bq-advance) — эрх, зураг/тайлбар, баталгаажуулалттай
+      const o = (state.appOrders || []).find(x => String(x.id) === it.id);
+      if (o && stageActionFor(String(o.status || ''), it.to).key !== 'archive') ret = openStageAdvanceModal(it.id, it.to);
+      else {
+        const act = (BQ_STATUS[it.to] || {}).label || it.label || it.to;
+        ret = bqUpdateStatus(it.id, it.to, { confirm: `#${o ? (o.number ?? '') : ''} — «${act}» гэж тэмдэглэх үү?`, okText: act, toast: `${act} ✓` });
+      }
+    }
+  } catch (e) { console.warn('bulk step', e); }
+  render();   // дарааллын мөр шинэчлэгдэнэ (цонх body-д тул хөндөгдөхгүй)
+  const opened = [...document.querySelectorAll('.modal-bg')].filter(m => !before.has(m));
+  if (ret && typeof ret.then === 'function' && !opened.length) { ret.then(advanceNext, advanceNext); return; }
+  if (!opened.length) { advanceNext(); return; }   // цонх нээгдээгүй (эрхгүй г.м.) — дараагийнх
+  const t = setInterval(() => {
+    if (state._oQueue !== q) { clearInterval(t); return; }
+    if (opened.every(m => !m.isConnected || !m.classList.contains('open'))) { clearInterval(t); setTimeout(advanceNext, 150); }
+  }, 400);
 }
 
 /* Вэбсайт шиг бүрэн захиалга гараар үүсгэх (үйлчлүүлэгч + бараа + дүн) →

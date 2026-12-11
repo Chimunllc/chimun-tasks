@@ -2966,7 +2966,7 @@ function finish() {
   eq(tabN('unsent'), 1, 'Илгээгээгүй = үнийн санал илгээгээгүй ноорог');
   ok(/class="okpis"/.test(h) && /Борлуулалт/.test(h) && /class="okpi okpi-warn sum-unsent" data-ofilter="unsent"/.test(h), 'тойм: 5 карт, «Илгээгээгүй» дарахад шүүнэ');
   ok(/<details class="oarch">/.test(h) && ['done', 'archived', 'canceled', 'deleted'].every(k => h.includes('class="oarch-i" data-ofilter="' + k + '"')), '«Дууссан, архив» цэс: 4 бүлэг');
-  ok(/id="orders-report-btn"/.test(h) && /id="orders-manage-btn"/.test(h), '«Дууссан, архив» цэс: 📥 тайлан + CEO ☑ Удирдах');
+  ok(/id="orders-report-btn"/.test(h) && !/orders-manage-btn/.test(h), '«Дууссан, архив» цэс: 📥 тайлан (☑ Удирдах горим PR C-д хасагдсан — сонгох нүд үргэлж бий)');
   ok(/data-ocalmode="list"/.test(h) && /data-ocalmode="cal"/.test(h) && (h.match(/id="new-order-btn"/g) || []).length === 1, 'толгой: Жагсаалт|Календарь + ГАНЦ шинэ захиалгын товч');
   ok(/class="ofilt-toggle[^"]*" id="orders-filt-toggle"/.test(h) && /Эрэмбэ: /.test(h) && /Баримтаас данс нөхөх/.test(h), 'шүүлт: Шүүлтүүр попап (CEO данс нөхөх дотор) + Эрэмбэ');
   // ⛔ Борлуулалтын тоо таб солиход өөрчлөгдөхгүй (өмнөх тоймын мөртэй ижил багц)
@@ -3007,6 +3007,60 @@ function finish() {
   ok(/data-ofilter="done"/.test(hs) && !/okpi-warn|Борлуулалт/.test(hs), 'ажилтан: Дууссан цэсэнд бий, мөнгөний карт алга');
   Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, rolePerms: saved.rp, appOrders: saved.ao, bqOrders: saved.bo, orders: saved.o,
     ordersFilter: saved.f, ordersYM: saved.ym, ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersSelect: saved.sel });
+}
+
+// 34в) Олноор сонгох (PR C, 2026-12-10) — шинэ дүрэм нэмэхгүй, захиалга бүрийн одоогийн цонхыг дараалан нээнэ
+{
+  const st = vm.runInContext('state', sandbox);
+  const RO = vm.runInContext('renderOrders', sandbox);
+  const PLAN = vm.runInContext('orderBulkPlan', sandbox);
+  const QB = vm.runInContext('orderQueueBar', sandbox);
+  const RUN = vm.runInContext('orderBulkRun', sandbox);
+  const saved = { ceo: st.isCEO, me: st.me, mp: st.memberPerms, rp: st.rolePerms, ao: st.appOrders, bo: st.bqOrders, o: st.orders,
+    f: st.ordersFilter, sel: st.ordersSelected, q: st.ordersSearch, ym: st.ordersYM, qu: st._oQueue, qr: st._oQueueRes };
+  const mkO = (id, status, extra) => Object.assign({ id: 'p' + id, _app: true, number: id, status, customer: 'Х' + id, total_mnt: 100000, paid_mnt: 0, starts_at: '2099-01-10', stops_at: '2099-01-11', items: [{ name: 'Сандал', qty: 1, price: 100000 }] }, extra || {});
+  const A = mkO(1, 'draft'), B = mkO(2, 'reserved', { paid_mnt: 50000 }), Cc = mkO(3, 'reserved', { paid_mnt: 100000 }), D = mkO(4, 'canceled'),
+        E = mkO(5, 'draft', { items: [] }), G = mkO(6, 'returned', { paid_mnt: 100000 });
+  st.orders = []; st.bqOrders = []; st.rolePerms = {}; st.appOrders = [A, B, Cc, D, E, G]; st.ordersSearch = ''; st.ordersYM = '';
+  st.isCEO = true; st.me = 'CEO1'; st.memberPerms = {}; st._oQueue = null; st._oQueueRes = null;
+  const ids = (p) => p.ok.map(x => x.id).join(',');
+  const pay = PLAN('pay', [A, B, Cc, D]);
+  eq(ids(pay), 'p1,p2', 'бөөн төлбөр: зөвхөн үлдэгдэлтэй, цуцлаагүй (мөрийн товчтой ижил нөхцөл)');
+  ok(pay.skip.some(s => s.n === 3 && /үлдэгдэлгүй/.test(s.why)) && pay.skip.some(s => s.n === 4 && /цуцалсан/.test(s.why)), 'бөөн төлбөр: алгассаныг шалтгаантай жагсаана');
+  const snd = PLAN('send', [A, B, E]);
+  eq(ids(snd), 'p1', 'бөөн илгээх: бараатай ноорог л');
+  ok(snd.skip.some(s => s.n === 2 && /ноорог биш/.test(s.why)) && snd.skip.some(s => s.n === 5 && /бараагүй/.test(s.why)), 'бөөн илгээх: ноорог биш / бараагүйг алгасна');
+  const adv = PLAN('advance', [A, B]);
+  ok(adv.ok.length === 1 && adv.ok[0].id === 'p2' && adv.ok[0].to, 'бөөн төлөв: идэвхтэй захиалга дараагийн шаттай');
+  ok(adv.skip.some(s => s.n === 1 && /ноорог/.test(s.why)), 'бөөн төлөв: ноорог алгасагдана (картанд ч шатны товчгүй)');
+  // Эрхгүй ажилтан — төлбөр алгасагдана
+  st.isCEO = false; st.me = 'W1'; st.memberPerms = { W1: { orders: true, 'orders.pay': false } };
+  ok(PLAN('pay', [B]).skip.some(s => /эрхгүй/.test(s.why)), 'бөөн төлбөр: эрхгүй бол алгасна');
+  // Ажилтанд сонгох нүд, самбар байхгүй (өмнөхтэй ижил)
+  st.ordersFilter = 'all'; st.ordersSelected = new Set(['p2']);
+  let h = String(RO());
+  ok(!/data-sel-id=/.test(h) && !/olist-bulk/.test(h), 'ажилтан: сонгох нүд, бөөн самбар алга');
+  // CEO — нүд үргэлж, сонгоход самбар тоотой
+  st.isCEO = true; st.me = 'CEO1'; st.memberPerms = {}; st.ordersSelected = new Set();
+  h = String(RO());
+  ok(/data-sel-id="p2"/.test(h) && /data-sel-all/.test(h) && !/class="olist-bulk"/.test(h), 'CEO: сонгох нүд үргэлж, сонгоогүй үед самбаргүй');
+  st.ordersSelected = new Set(['p1', 'p2', 'p3']);
+  h = String(RO());
+  const k = (id) => Number((h.match(new RegExp('id="' + id + '"[^>]*>[^<]*<span class="obulk-k">(\\d+)')) || [])[1]);
+  ok(/class="olist-bulk"/.test(h) && /<b id="bulk-n">3<\/b> сонгосон/.test(h), 'самбар: «3 сонгосон»');
+  eq([k('bulk-pay'), k('bulk-send'), k('bulk-advance')].join(','), '2,1,2', 'самбар: үйлдэл бүрт хийгдэх захиалгын тоо');
+  ok(/id="bulk-restore"/.test(h) && /id="bulk-archive"/.test(h) && /id="bulk-delete"/.test(h), 'самбар: CEO-гийн сэргээх/архивлах/больсон хэвээр');
+  // Тохирох захиалгагүй бол дараалал эхлэхгүй
+  RUN('send', [B, Cc]);
+  ok(!st._oQueue, 'дараалал: тохирох захиалгагүй бол эхлэхгүй (юу ч нээгдэхгүй)');
+  // Илгээх дараалал — эхний цонхыг хэрэглэгч дарж нээнэ (popup)
+  st._oQueue = { kind: 'send', items: [{ id: 'p1' }], i: 0, done: 0, skip: [{ n: 2, why: 'ноорог биш' }] };
+  ok(/id="oqueue-next"/.test(QB()) && /1 \/ 1/.test(QB()) && /#1/.test(QB()), 'дараалал: «#1 үнийн санал нээх» товч + 1 / 1');
+  vm.runInContext('orderQueueFinish', sandbox)(true);
+  ok(!st._oQueue && /алгассан: #2 \(ноорог биш\)/.test(QB()), 'дараалал: дууссаны дараа алгассаныг шалтгаантай харуулна');
+  ok(!/automatic|paid_mnt\s*=/.test(String(vm.runInContext('orderQueueStep', sandbox))), 'дараалал: төлбөр/дүнд шууд бичихгүй — зөвхөн одоогийн цонхыг нээнэ');
+  Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, rolePerms: saved.rp, appOrders: saved.ao, bqOrders: saved.bo, orders: saved.o,
+    ordersFilter: saved.f, ordersSelected: saved.sel, ordersSearch: saved.q, ordersYM: saved.ym, _oQueue: saved.qu, _oQueueRes: saved.qr });
 }
 
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон

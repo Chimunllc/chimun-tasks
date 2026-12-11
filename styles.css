@@ -5279,6 +5279,12 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--warn) 22
 .olist-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); background: var(--panel); border: 1px solid var(--border-strong, var(--border)); border-radius: var(--r-md); padding: var(--space-2) var(--space-3); margin-bottom: 10px; font-size: var(--fs-sm); position: sticky; top: 4px; z-index: 5; }
 .olist-bulk b { font-size: var(--fs-base); }
 .obulk-all { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.obulk-k { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); background: var(--panel-hover); border-radius: var(--r-full); padding: 0 6px; }
+/* Бөөн үйлдлийн дараалал — «Төлбөр бүртгэх · 2 / 5 · #1833» + Зогсоох */
+.oqueue { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-bottom: 10px; padding: var(--space-2) var(--space-3); font-size: var(--fs-md); color: var(--text); background: color-mix(in srgb, var(--ord-primary) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--ord-primary) 35%, var(--border)); border-radius: var(--r-md); }
+.oqueue-l { flex: 1 1 auto; min-width: 0; }
+.oqueue-h { font-size: var(--fs-sm); color: var(--muted); }
+.oqueue-res { background: var(--panel); border-color: var(--border); }
 .obulk-sp { flex: 1; }
 
 /* ═══ УТСАНД / НОУТБУКТ (≤1320px) — мөр бүр КАРТ ═══════════════════════════

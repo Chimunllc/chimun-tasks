@@ -82,9 +82,9 @@
        Сүүлийн багана ТОГТМОЛ: «auto» байхад «💵 Төлбөр авах» товчтой мөр
        өргөн, товчгүй мөр 0 болж, 1fr өөр тооцогдон бүх багана мөр бүрт
        өөр байрлалд шилждэг байв (2026-09-04 алдаа). */
-    --otable-cols: 24px 64px minmax(180px, 1fr) 148px 124px 104px 112px 140px;
+    --otable-cols: 20px 56px minmax(160px, 1fr) 140px 120px 96px 100px 132px;
     /* Төлбөрийн товч — «✓ Төлсөн / Дутуу · бүртгэх / + Төлбөр бүртгэх» бүгд ИЖИЛ өргөн */
-    --pay-btn-w: 136px;
+    --pay-btn-w: 128px;
 
     /* ── ЗАХИАЛГЫН ЖАГСААЛТ (2026-12-10 шинэ загвар) ──
        ⚠ Өнгө бүр styles.css-д АЛЬ ХЭДИЙН байгаа бичиглэл эсвэл color-mix — debt-check
@@ -5157,11 +5157,12 @@ summary.order-items-toggle { cursor: pointer; }
 
 /* ── Хүснэгт: толгой ба мөр НЭГ баганын тодорхойлолтоос (--otable-cols) ──
    Багана бүр ТОГТСОН өргөнтэй — төлөв, нэр, товч ТАСРАХГҮЙ (2026-12-10). */
-.otable { border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; background: var(--panel); }
-.otable-head { display: grid; grid-template-columns: var(--otable-cols); align-items: center; gap: 10px; padding: 10px var(--space-4); background: var(--panel-hover); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+/* Нарийн үед хүснэгт ХАЖУУ ТИЙШ гүйлгэгдэнэ — өмнө нь overflow:hidden тул баруун талын товч ТАСАРДАГ байв. */
+.otable { border: 1px solid var(--border); border-radius: var(--r-lg); overflow-x: auto; overflow-y: hidden; background: var(--panel); }
+.otable-head { display: grid; grid-template-columns: var(--otable-cols); align-items: center; gap: var(--space-2); padding: 10px var(--space-4); background: var(--panel-hover); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
 .otable-head .r { text-align: right; }
 .olist-row { margin: 0; }
-.olist-row > summary { list-style: none; display: grid; grid-template-columns: var(--otable-cols); align-items: center; gap: 10px; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); background: var(--panel); cursor: pointer; font-size: var(--fs-md); transition: background .12s ease; }
+.olist-row > summary { list-style: none; display: grid; grid-template-columns: var(--otable-cols); align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); background: var(--panel); cursor: pointer; font-size: var(--fs-md); transition: background .12s ease; }
 .olist-row > summary::-webkit-details-marker { display: none; }
 .olist-row > summary:hover { background: var(--panel-hover); }
 .olist-row:last-child > summary { border-bottom: none; }
@@ -5179,10 +5180,10 @@ summary.order-items-toggle { cursor: pointer; }
 .br-av { width: 32px; height: 32px; border-radius: 50%; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; background: var(--av, var(--muted)); color: var(--on-primary); font-size: var(--fs-xs); font-weight: 700; }
 .br-cust-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 /* Нэр ТАСРАХГҮЙ — урт нэр 2 мөрт ороно (цэгтэй тасрах нь алдааны 2-р зүйл байв). */
-.br-cust { min-width: 0; overflow-wrap: anywhere; font-weight: 600; color: var(--text); line-height: 1.3; }
+.br-cust { min-width: 0; white-space: normal; overflow-wrap: anywhere; font-weight: 600; color: var(--text); line-height: 1.3; }
 
 /* ── Шошго = нэрний доорх ЖИЖИГ САРААЛ мөр. Зөвхөн анхааруулга өнгөтэй ── */
-.br-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; font-size: var(--fs-sm); color: var(--muted); line-height: 1.4; }
+.br-chips { display: flex; align-items: center; flex-wrap: wrap; white-space: normal; gap: 2px 10px; font-size: var(--fs-sm); color: var(--muted); line-height: 1.4; }
 .olist .br-chips > span { display: inline-flex; align-items: center; gap: 4px; padding: 0; border-radius: 0; background: none; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
 .br-chips .ricon { display: none; }
 /* «Илгээгээгүй» · «Цуцлах хүсэлт» = анхааруулга: шар бичвэр + цэг */

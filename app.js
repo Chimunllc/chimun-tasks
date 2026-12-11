@@ -11322,9 +11322,9 @@ function orderListRow(e, k, todayStr) {
   // Барьцаа — жагсаалтад шууд текстээр (нээхгүйгээр): буцаасан бол ✓ Буцаасан, буцаагаагүй бол 🔒 Барьцаатай.
   // Held зөвхөн апп/M-Event (Booqable түүхийн барьцаа гадна эргэсэн); буцаасан badge бүх эх сурвалжид.
   const _depAmt = Number(o.deposit_mnt) || 0;
-  const _depRet = _depAmt > 0 ? depositReturnState(o) : null;
+  const _depRet = _depAmt > 0 ? depositShownReturned(o) : null;   // харагдац — гар тэмдэг (⟦RD⟧) ч орно
   const depWarn = _depAmt > 0
-    ? (_depRet ? `<span class="br-depchip dep-ret" title="${_depRet.kind === 'pre' ? '8-р сараас өмнөх — өмнө буцаагдсан гэж үзсэн' : _depRet.kind === 'refund' ? 'Буцаан олгох модалаар барьцаа буцаасан гэж тэмдэглэсэн' : 'Барьцаа буцаагдсан — хуулгаар баталгаажсан'}">✓ Буцаасан</span>`
+    ? (_depRet ? `<span class="br-depchip dep-ret" title="${_depRet.kind === 'pre' ? '8-р сараас өмнөх — өмнө буцаагдсан гэж үзсэн' : _depRet.kind === 'refund' ? 'Барьцаа буцаах цонхоор барьцаа буцаасан гэж тэмдэглэсэн' : _depRet.kind === 'mark' ? 'Баримтгүйгээр «буцаасан» гэж гараар тэмдэглэсэн' : 'Барьцаа буцаагдсан — хуулгаар баталгаажсан'}">✓ Буцаасан</span>`
       : (!!o._app ? `<span class="br-depchip dep-hold"${canSeeOrderMoney() ? ` title="Барьцаа ${escapeHtml(fmtMoney(_depAmt))} — буцаагаагүй"` : ' title="Барьцаатай захиалга"'}>${rowIcon('lock')}Барьцаатай</span>` : ''))
     : '';
   // Илгээсэн үнийн санал — жагсаалтаас шууд харагдана (өмнө зөвхөн «✎ Засах» цонхонд байсан).
@@ -11806,6 +11806,8 @@ function renderOrders() {
     if (f === 'rfq') return orderRefundDue(e.o).total > 0;   // ↩ буцаах ёстой мөнгө (барьцаа/цуцлалт/илүү төлөлт)
     if (f === 'ebq') return orderNeedsEbarimt(e.o, ebarimtMatchedNos());   // 🧾 e-barimt шивээгүй байгууллага
     const b = bucketOf(e.o.status);
+    // 🚚 Хүргэлттэй / 🏬 Ирж авна (2026-12-11) — идэвхтэй (ноорог + захиалсан) захиалгаас, авах хэлбэрээр
+    if (f === 'dlv' || f === 'pick') return _OPEN_B.includes(b) && isDeliveryOrder(e.o) === (f === 'dlv');
     if (f === 'all') return q ? !['canceled', 'deleted'].includes(b) : _OPEN_B.includes(b);
     if (f === 'today' || f === 'tomorrow') return _OPEN_B.includes(b) && orderTimeGroup(e.o, todayStr) === f;
     if (f === 'unpaid') return (b === 'active' || b === 'done') && orderOwed(e.o) > 0;   // авлага үүссэн, дутуу
@@ -11822,6 +11824,8 @@ function renderOrders() {
   // ⏳ Цуцлах хүсэлт — батлах эрхтэй хүнд ҮРГЭЛЖ, бусдад хүсэлт байвал л (хүсэлтээ хаана явааг харна)
   const _cxN = _staffOnly ? 0 : combined.filter(e => orderHasOpenCancelReq(e.o)).length;
   if (!_staffOnly && (_cxN > 0 || canApproveCancel())) _TABS.push({ key: 'cxreq', label: 'Цуцлах хүсэлт', hot: _cxN > 0 && canApproveCancel() });
+  // 🚚 Хүргэлттэй / Ирж авна — «Цуцлах хүсэлт»-ийн хажууд (гүйцэтгэгчид ч хэрэгтэй: жолооч, нярав)
+  _TABS.push({ key: 'dlv', label: 'Хүргэлттэй' }, { key: 'pick', label: 'Ирж авна' });
   // ↩ Буцаалт · барьцаа / 🧾 e-barimt — мөнгө харах эрхтэй хүнд. Хийгдмэгц (буцаан олгох бүртгэх,
   // ДДТД шивэх, «буцаахгүй») тухайн захиалга эндээс өөрөө хасагдана.
   if (!_staffOnly && canSeeOrderMoney()) {
@@ -11853,16 +11857,26 @@ function renderOrders() {
 
   const payOf = (e) => { const t = e.total, p = Number(e.o.paid_mnt) || 0; if (t <= 0) return 'none'; if (p <= 0) return 'unpaid'; if (p < t) return 'partial'; return 'paid'; };
   // Фасет предикатууд — Барьцаа / Харилцагч
-  const depMatch = (e) => { if (!depF) return true; const amt = Number(e.o.deposit_mnt) || 0; if (depF === 'none') return amt <= 0; if (amt <= 0) return false; const ret = !!depositReturnState(e.o); return depF === 'returned' ? ret : depF === 'held' ? !ret : true; };
+  const depMatch = (e) => { if (!depF) return true; const amt = Number(e.o.deposit_mnt) || 0; if (depF === 'none') return amt <= 0; if (amt <= 0) return false; const ret = !!depositShownReturned(e.o); return depF === 'returned' ? ret : depF === 'held' ? !ret : true; };
   const custMatch = (e) => !custF || orderCustType(e.o) === custF;
   // Суурь багц = сар · хайлт · шүүлтүүр. Табын тоо, тойм карт, жагсаалт БҮГД үүнээс — тоо хоорондоо таарна.
   const base = combined.filter(e => (!ymF || e.ym === ymF) && (!q || e.hay.includes(q)) && (!payF || payOf(e) === payF) && depMatch(e) && custMatch(e));
   const _nOf = (k) => base.filter(e => matchFilter(e, k)).length;
-  const shown = base.filter(e => matchFilter(e, state.ordersFilter));
+  // «Өнөөдөр» доторх дэд шүүлт (2026-12-11): Бүгд · Өнөөдөр гарах (эхлэх өдөр) · Өнөөдөр буцаж ирэх (дуусах өдөр)
+  const _tdSub = state.ordersFilter === 'today' ? (state.ordersTodaySub || '') : '';
+  const _tdOut = (e) => String(e.o.starts_at || '').slice(0, 10) === todayStr;
+  const _tdBack = (e) => String(e.o.stops_at || '').slice(0, 10) === todayStr;
+  const shown = base.filter(e => matchFilter(e, state.ordersFilter)
+    && (_tdSub === 'out' ? _tdOut(e) : _tdSub === 'back' ? _tdBack(e) : true));
 
   const _inArch = _ARCH.some(a => a.key === state.ordersFilter);
   const _tabBtn = (t, on, n, back) => `<button type="button" role="tab" aria-selected="${on}" class="ordv-tab${on ? ' on' : ''}${t.hot ? ' ordv-tab-hot' : ''}${t.warn && n ? ' ordv-tab-warn' : ''}" data-ofilter="${back ? 'all' : t.key}"${back ? ' title="Идэвхтэй захиалга руу буцах"' : ''}>${escapeHtml(t.label)}<span class="ordv-tab-n">${n}</span>${back ? '<span class="ordv-tab-x" aria-hidden="true">✕</span>' : ''}</button>`;
-  const tabsHtml = `<div class="ordv-tabs" role="tablist" aria-label="Захиалгын бүлэг">${_TABS.map(t => _tabBtn(t, state.ordersFilter === t.key, _nOf(t.key))).join('')}${_inArch ? _tabBtn(_ARCH.find(a => a.key === state.ordersFilter), true, _nOf(state.ordersFilter), true) : ''}</div>`;
+  let tabsHtml = `<div class="ordv-tabs" role="tablist" aria-label="Захиалгын бүлэг">${_TABS.map(t => _tabBtn(t, state.ordersFilter === t.key, _nOf(t.key))).join('')}${_inArch ? _tabBtn(_ARCH.find(a => a.key === state.ordersFilter), true, _nOf(state.ordersFilter), true) : ''}</div>`;
+  if (state.ordersFilter === 'today') {
+    const _tdAll = base.filter(e => matchFilter(e, 'today'));
+    const _chip = (k, label, n) => `<button type="button" class="ordv-chip${_tdSub === k ? ' on' : ''}" data-otoday="${k}" aria-pressed="${_tdSub === k}">${label}<span class="ordv-chip-n">${n}</span></button>`;
+    tabsHtml += `<div class="ordv-sub" role="group" aria-label="Өнөөдрийн шүүлт">${_chip('', 'Бүгд', _tdAll.length)}${_chip('out', 'Өнөөдөр гарах', _tdAll.filter(_tdOut).length)}${_chip('back', 'Өнөөдөр буцаж ирэх', _tdAll.filter(_tdBack).length)}</div>`;
+  }
   const archMenu = `<details class="oarch">
       <summary class="oarch-btn">Дууссан, архив →</summary>
       <div class="oarch-pop">
@@ -11943,7 +11957,7 @@ function renderOrders() {
   })();
   // ── ХУУДАСЛАЛТ — 30 мөр, бүлгийн гарчиг хадгалагдана. (Өмнө нь эхний 200-г л харуулдаг байв.) ──
   // Шүүлт/хайлт/эрэмбэ өөрчлөгдвөл 1-р хуудас руу буцна.
-  const _sig = [state.ordersFilter, ymF, q, payF, depF, custF, state.ordersSort].join('|');
+  const _sig = [state.ordersFilter, _tdSub, ymF, q, payF, depF, custF, state.ordersSort].join('|');
   if (state._ordersSig !== _sig) { state._ordersSig = _sig; state.ordersPage = 1; }
   const _pages = Math.max(1, Math.ceil(shown.length / ORDER_PAGE_SIZE));
   const _page = Math.min(Math.max(1, Number(state.ordersPage) || 1), _pages);
@@ -12090,6 +12104,8 @@ function attachOrdersHandlers() {
   document.querySelectorAll('[data-app-damage]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); openOrderDamageModal(b.dataset.appDamage); }));
   document.querySelectorAll('[data-app-refund]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); openRefundModal(b.dataset.appRefund); }));
   document.querySelectorAll('[data-rfq-skip]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); skipOrderRefund(b.dataset.rfqSkip); }));
+  document.querySelectorAll('[data-rfq-mark]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); markOrderRefunded(b.dataset.rfqMark); }));
+  document.querySelectorAll('[data-rfq-unmark]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); unmarkOrderRefunded(b.dataset.rfqUnmark); }));
   document.querySelectorAll('[data-eb-enter]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); enterOrderEbarimt(b.dataset.ebEnter); }));
   document.querySelectorAll('[data-app-credit]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); openOrderCreditModal(b.dataset.appCredit); }));
   document.querySelectorAll('[data-app-cmp]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); openOrderCmpModal(b.dataset.appCmp); }));
@@ -12233,6 +12249,7 @@ function attachOrdersHandlers() {
   }));
 
   // Шүүлтүүр таб + анхаарлын чип → state.ordersFilter
+  document.querySelectorAll('[data-otoday]').forEach(el => el.addEventListener('click', () => { state.ordersTodaySub = el.dataset.otoday || ''; render(); }));
   document.querySelectorAll('[data-ofilter]').forEach(el => {
     el.addEventListener('click', () => { state.ordersFilter = el.dataset.ofilter; render(); });
   });
@@ -12244,6 +12261,10 @@ function attachOrdersHandlers() {
   document.querySelectorAll('details.olist-row[data-row-oid]').forEach(d => d.addEventListener('toggle', () => {
     state.ordersRowOpen = state.ordersRowOpen instanceof Set ? state.ordersRowOpen : new Set();
     if (d.open) state.ordersRowOpen.add(d.dataset.rowOid); else state.ordersRowOpen.delete(d.dataset.rowOid);
+  }));
+  document.querySelectorAll('details.ocard-more[data-more-oid]').forEach(d => d.addEventListener('toggle', () => {
+    state.ordersMoreOpen = state.ordersMoreOpen instanceof Set ? state.ordersMoreOpen : new Set();
+    if (d.open) state.ordersMoreOpen.add(d.dataset.moreOid); else state.ordersMoreOpen.delete(d.dataset.moreOid);
   }));
   document.querySelectorAll('details.order-items-det[data-items-oid]').forEach(d => d.addEventListener('toggle', () => {
     state.ordersItemsOpen = state.ordersItemsOpen instanceof Set ? state.ordersItemsOpen : new Set();
@@ -36998,6 +37019,25 @@ function claimBoxHtml(claims, title, note) {
       <button class="btn btn-primary clm-ok" data-clm-ok="${escapeHtml(String(c.oid))}" data-clm-k="${escapeHtml(c.key)}" data-clm-w="${escapeHtml(c.who)}">✓ Тийм</button></div>`).join('')}
     <div class="clm-n">${note}</div></div>`;
 }
+// Картын ИЛ хэсэгт харагдах СҮҮЛИЙН шат — зураг + шат + хэн + цаг (бүтэн түүх «Дэлгэрэнгүй» дотор).
+// stage_meta (зурагтай) байвал тэрнээс, үгүй бол SL логоос. Хоосон бол ''.
+function orderLastStageHtml(o, slog, slogKeys) {
+  const sm = o && o.stage_meta;
+  if (sm && typeof sm === 'object' && !Array.isArray(sm)) {
+    const ORDER = ['prepare', 'clean', 'dispatch', 'handover', 'deliver', 'setup', 'teardown', 'retstart', 'received', 'archive'];
+    const ks = Object.keys(sm).filter(k => { const e = sm[k]; return e && typeof e === 'object' && !Array.isArray(e) && ((e.photos && e.photos.length) || e.by); });
+    if (ks.length) {
+      const rank = (k) => { const i = ORDER.indexOf(k); return i < 0 ? ORDER.length : i; };
+      // Хамгийн сүүлд хийсэн нь — цагтай бол цагаар, үгүй бол дамжлагын дарааллаар
+      const k = ks.slice().sort((a, b) => String(sm[a].at || '').localeCompare(String(sm[b].at || '')) || rank(a) - rank(b)).pop();
+      const e = sm[k]; const ph = (e.photos || []).filter(Boolean)[0];
+      return `<div class="ocard-stage">${ph ? `<img class="ocard-stage-ph" src="${escapeHtml(driveThumbUrl(ph, 120))}" data-stagephoto="${escapeHtml(ph)}" loading="lazy" referrerpolicy="no-referrer" alt="" />` : ''}<span>${e.skipped ? '⏭ ' : ''}${escapeHtml(stageHistLabel(k))}${e.by ? ` · <b>${escapeHtml(memberName(e.by) || e.by)}</b>` : ''}${e.at ? ` · ${_stageTimeFmt(e.at)}` : ''}</span></div>`;
+    }
+  }
+  const sk = (slogKeys || []); if (!sk.length) return '';
+  const k = sk[sk.length - 1];
+  return `<div class="ocard-stage"><span>${stageLogLabel(k, slog)} · <b>${escapeHtml(memberName(slog[k].by) || slog[k].by || '—')}</b>${slog[k].at ? ` · ${escapeHtml(String(slog[k].at).slice(5))}` : ''}</span></div>`;
+}
 function stageMetaHtml(o) {
   const sm = o && o.stage_meta;
   if (!sm || typeof sm !== 'object') return '';
@@ -38164,6 +38204,28 @@ function setOrderRefundSkip(note, date, by, reason) {
   const base = String(note || '').replace(_QD_RE, '').replace(/\s{2,}/g, ' ').trim();
   return (base ? base + ' ' : '') + `⟦QD|rf|${c(date)}|${c(by)}|${c(reason)}⟧`;
 }
+/* ✓ «Буцаасан гэж тэмдэглэх» (2026-12-11, ҮАХ захирал: «буцаасан захиалга тэндээс харагдахгүй болгох»).
+   Банкны баримтгүйгээр (бэлнээр, өөр данснаас) буцаасан мөнгийг ажилтан тэмдэглэж, захиалгыг
+   буцаалтын жагсаалтаас гаргана. Токен: ⟦RD|огноо|хэн⟧. «болих»-оор арилгаж болно.
+   ⛔ ЗӨВХӨН жагсаалт/харагдац. `depositReturnState`-д ОРОХГҮЙ — тэр нь Авлага, орлого
+   (`orderDeductions`, `orderBilled`) руу ордог тул энэ тэмдэг мөнгөний тооцоог ХӨНДӨХГҮЙ. */
+const _RD_RE = /⟦RD\|([^|⟧]*)\|([^⟧]*)⟧/;
+function orderRefundMarkOf(note) { const m = String(note || '').match(_RD_RE); return m ? { date: m[1].trim(), by: m[2].trim() } : null; }
+function setOrderRefundMark(note, date, by) {
+  const c = (v) => String(v || '').replace(/[⟦⟧|]/g, ' ').replace(/\s+/g, ' ').trim();
+  const base = String(note || '').replace(_RD_RE, '').replace(/\s{2,}/g, ' ').trim();
+  return (base ? base + ' ' : '') + `⟦RD|${c(date)}|${c(by)}⟧`;
+}
+function clearOrderRefundMark(note) { return String(note || '').replace(_RD_RE, '').replace(/\s{2,}/g, ' ').trim(); }
+// Харагдацад «барьцаа буцаасан» эсэх: баримттай буцаалт (depositReturnState) ЭСВЭЛ гар тэмдэг.
+// ⛔ Мөнгөний тооцоонд (Авлага, орлого, суутгал) БҮҮ хэрэглэ — тэнд depositReturnState.
+function depositShownReturned(o) {
+  if (!o) return null;
+  const r = depositReturnState(o);
+  if (r) return r;
+  const mk = orderRefundMarkOf(o.note);
+  return mk ? { amount: Number(o.deposit_mnt) || 0, date: mk.date, by: mk.by, kind: 'mark' } : null;
+}
 // Захиалгад БУЦААХ ЁСТОЙ мөнгө → { dep, rest, total, canceled }. Цэвэр функц (тестлэгдэнэ).
 //   dep  = буцаагаагүй барьцаа (суутгал хассан) — бараа хүлээн авч дууссан, эсвэл захиалга цуцлагдсан үед
 //   rest = барьцаанаас бусад буцаах мөнгө: цуцалсан бол төлсөн бүх мөнгө, эс бол илүү төлөлт
@@ -38174,6 +38236,7 @@ function orderRefundDue(o) {
   const st = String(o.status || '');
   if (st === 'draft' || st === 'deleted') return z;
   if (orderRefundSkipOf(o.note)) return z;
+  if (orderRefundMarkOf(o.note)) return z;   // ✓ гараар «буцаасан» гэж тэмдэглэсэн — зөвхөн жагсаалтаас гаргана
   const paid = Math.max(0, Number(o.paid_mnt) || 0);
   if (paid <= 0) return z;
   const dep = Math.max(0, Number(o.deposit_mnt) || 0);
@@ -38197,6 +38260,8 @@ function orderNeedsEbarimt(o, vatMatched) {
   if (!o || String(o.source || '').toLowerCase() === 'booqable') return false;
   const st = String(o.status || '');
   if (st === 'draft' || st === 'deleted') return false;
+  // Архивласан захиалга e-barimt жагсаалтад ОРОХГҮЙ (2026-12-11, ҮАХ захирал — #1725 г.м.)
+  if (st === 'archived') return false;
   if ((Number(o.paid_mnt) || 0) <= 0) return false;
   if (orderCustType(o) !== 'org') return false;
   if (orderEbarimtOf(o.note)) return false;
@@ -38247,6 +38312,27 @@ async function skipOrderRefund(oid) {
   try { await patchOrderNoteFresh(oid, n => setOrderRefundSkip(n, todayStr(), state.me, r.trim())); render(); showToast('Буцаахгүй гэж тэмдэглэлээ — жагсаалтаас хасагдлаа', 'success', 2500); }
   catch (e) { showToast('Хадгалах алдаа: ' + e.message, 'error', 4500); }
 }
+// ✓ Баримтгүйгээр буцаасан мөнгийг тэмдэглэх / болих — зөвхөн жагсаалт (мөнгөний тооцоо хөндөхгүй)
+async function markOrderRefunded(oid) {
+  if (!canWorkRefundQueue()) { showToast('Танд энэ эрх олгогдоогүй', 'warn', 3000); return; }
+  const o = (state.appOrders || []).find(x => String(x.id) === String(oid)); if (!o) return;
+  const due = orderRefundDue(o);
+  const go = await showConfirm(`#${o.number ?? ''} — ${fmtMoney(due.total)} харилцагчид БУЦААСАН гэж тэмдэглэх үү?\n\nЖагсаалтаас гарна. Авлага, орлого, тайлан өөрчлөгдөхгүй. Буруу дарвал картаас «болих»-оор буцаана.`,
+    { title: '✓ Буцаасан гэж тэмдэглэх', okText: 'Тэмдэглэх', cancelText: 'Болих' });
+  if (!go) return;
+  try { await patchOrderNoteFresh(oid, n => setOrderRefundMark(n, todayStr(), state.me)); render(); showToast('Буцаасан гэж тэмдэглэлээ — жагсаалтаас хасагдлаа', 'success', 2500); }
+  catch (e) { showToast('Хадгалах алдаа: ' + e.message, 'error', 4500); }
+}
+async function unmarkOrderRefunded(oid) {
+  if (!canWorkRefundQueue()) { showToast('Танд энэ эрх олгогдоогүй', 'warn', 3000); return; }
+  try { await patchOrderNoteFresh(oid, n => clearOrderRefundMark(n)); render(); showToast('Тэмдэг арилгалаа — жагсаалтад буцаж орлоо', 'success', 2500); }
+  catch (e) { showToast('Хадгалах алдаа: ' + e.message, 'error', 4500); }
+}
+// Буцаах товчны нэр: барьцаа л бол «Барьцаа буцаах», цуцалсан захиалгын төлбөр / илүү төлөлт бол «Мөнгө буцаах»
+function orderRefundLabel(o) {
+  if (!o) return 'Барьцаа буцаах';
+  return (String(o.status) === 'canceled' || orderOverpaid(o) > 0) ? 'Мөнгө буцаах' : 'Барьцаа буцаах';
+}
 // Захиалгын карт дээрх ТОД хайрцаг: «хэдийг, юуг буцаах вэ» + «e-barimt шивсэн үү»
 function orderQueueBoxHtml(o) {
   const out = [];
@@ -38261,10 +38347,11 @@ function orderQueueBoxHtml(o) {
       <div class="rfq-p">${parts.join(' · ')}</div>
       ${(() => { const ac = parsePaidRef(o.paid_ref).filter(r => refundAcctDigits(r.acct)); return ac.length ? `<div class="dep-acct-row">${ac.map(a => `<button type="button" class="dep-acct" data-copy-text="${escapeHtml(a.acct.trim())}" data-copy-label="Дансны дугаар хууллаа" title="Мөнгө ирсэн данс — ЭНЭ данс руу буцаана. Дарж хуулна">💳 Буцаах данс: <b>${escapeHtml(a.acct.trim())}</b>${a.sender ? ' · ' + escapeHtml(a.sender.trim()) : ''} ⧉</button>`).join('')}</div>` : ''; })()}
       ${due.canceled ? '<div class="rfq-h">Торгууль суутгах бол буцаах дүнгээ бууруулж бичээд, үлдсэнийг «Буцаахгүй» гэж шалтгаантай тэмдэглэнэ.</div>' : ''}
-      ${work ? `<div class="rfq-a"><button class="btn ofb btn-primary" data-app-refund="${o.id}">↩ Буцаан олгох (банкны баримттай)</button><button class="btn ofb" data-rfq-skip="${o.id}">Буцаахгүй…</button></div>` : ''}
+      ${work ? `<div class="rfq-a"><button class="btn ofb btn-primary" data-app-refund="${o.id}" title="Банкны баримт (PDF) хавсаргаж бүртгэнэ">↩ ${due.rest > 0 ? 'Мөнгө буцаах' : 'Барьцаа буцаах'}</button><button class="btn ofb" data-rfq-mark="${o.id}" title="Баримтгүйгээр (бэлнээр г.м.) аль хэдийн буцаасан бол — жагсаалтаас гаргана. Тооцоо өөрчлөгдөхгүй">✓ Буцаасан гэж тэмдэглэх</button><button class="btn ofb" data-rfq-skip="${o.id}">Буцаахгүй…</button></div>` : ''}
     </div>`);
   } else {
-    const sk = orderRefundSkipOf(o.note);
+    const sk = orderRefundSkipOf(o.note), mk = orderRefundMarkOf(o.note);
+    if (mk) out.push(`<div class="order-meta rfq-done">✓ Буцаасан гэж тэмдэглэсэн${mk.date ? ' · ' + escapeHtml(mk.date) : ''}${mk.by ? ' · ' + escapeHtml(memberName(mk.by) || mk.by) : ''}${work ? ` <button type="button" class="ebq-edit" data-rfq-unmark="${o.id}">болих</button>` : ''}</div>`);
     if (sk) out.push(`<div class="order-meta rfq-done">↩ Буцаахгүй гэж тэмдэглэсэн — ${escapeHtml(sk.reason)}${sk.date ? ' · ' + escapeHtml(sk.date) : ''}${sk.by ? ' · ' + escapeHtml(memberName(sk.by) || sk.by) : ''}</div>`);
   }
   const eb = orderEbarimtOf(o.note);
@@ -39716,7 +39803,7 @@ function openNewOrder(editOrder) {
       if (isEdit && _ov > 0 && (can('orders.pay') || state.isCEO)) {
         const go = await showConfirm(
           `Захиалгын дүн буурсан тул үйлчлүүлэгч ${fmtMoney(_ov)} илүү төлсөн байна.\n\nЭнэ мөнгөг одоо буцаах уу?`,
-          { title: '⚠ Илүү төлөлт үүслээ', okText: '↩ Буцаан олгох', cancelText: 'Дараа' });
+          { title: '⚠ Илүү төлөлт үүслээ', okText: '↩ Мөнгө буцаах', cancelText: 'Дараа' });
         if (go) openRefundModal(ord.id);
       }
     }
@@ -39854,7 +39941,7 @@ function bqOrderCard(o) {
     ? `<span class="deliv-badge cred-badge${_credLate ? ' cred-late' : ''}" title="Захирал дараа төлбөрөөр зөвшөөрсөн${_cred.by ? ' · ' + escapeHtml(memberName(_cred.by)) : ''}">💳 Дараа төлбөр · ${escapeHtml(_cred.due.slice(5))}${_credLate ? ' ХЭТЭРСЭН' : ''}</span>`
     : '';
   const delivBadge = isApp
-    ? (_isDeliv ? `<span class="deliv-badge deliv-yes">🚚 Хүргэлттэй</span>` : `<span class="deliv-badge deliv-no">🏬 Өөрөө авах</span>`)
+    ? (_isDeliv ? `<span class="br-dlv br-dlv-out">${rowIcon('truck')}Хүргэлттэй</span>` : `<span class="br-dlv br-dlv-pick">${rowIcon('store')}Ирж авна</span>`)
     : '';
   const delivMeta = (isApp && _dlv && _dlv.fee > 0)
     ? `<div class="order-meta">Хүргэлт: <b>${fmtMoney(_dlv.fee)}</b>${deliveryLabel(_dlv) ? ` · ${escapeHtml(deliveryLabel(_dlv))}` : ''}</div>`
@@ -39891,7 +39978,7 @@ function bqOrderCard(o) {
   const profitRow = _oExp.n
     ? `<div class="order-meta">Зардал (${_oExp.n}): <b>${fmtMoney(_oExp.sum)}</b> · Ашиг: <b class="${(total - _oExp.sum) >= 0 ? 'ord-pos' : 'ord-neg'}">${fmtMoney(total - _oExp.sum)}</b></div>`
     : '';
-  // Төлбөрийн самбар — Төлсөн · Үлдэгдэл тод хайрцгаар (нийт нь толгойд бий). Цуцлахад нуух.
+  // Төлбөр = картын 3 нүдтэй мөнгөний мөр (moneyStrip, доор). Банкны баримт нь «Дэлгэрэнгүй» дотор.
   // PDF банкны баримтаар бүртгэсэн орлого — шилжүүлэгч/баримт/огноо (самбар дотор дэд мөр).
   const _payReceipt = (paid > 0 && o.paid_ref && st !== 'canceled')
     ? (() => { const _rc = (typeof parsePaidRef === 'function') ? parsePaidRef(o.paid_ref) : []; const _snd = _rc.map(r => r.sender).filter(Boolean).join(', ') || String(o.paid_ref).replace(/\s+/g, ' ').slice(0, 44); return `<div class="op-receipt clickable" role="button" tabindex="0" data-order-receipt="${id}" title="Дарж эх PDF баримт харах">🧾 Банкны баримт${o.paid_date ? ' · ' + escapeHtml(String(o.paid_date).slice(0, 10)) : ''}${_snd ? ' · ' + escapeHtml(_snd) : ''}${_rc.length > 1 ? ` (${_rc.length})` : ''} <span class="op-receipt-view">Харах ›</span></div>`; })()
@@ -39899,22 +39986,16 @@ function bqOrderCard(o) {
   // ⚠ ИЛҮҮ ТӨЛСӨН — захиалга багассан бол төлсөн мөнгө илүү гарна. Хүнд хэлэхгүй бол
   // үйлчлүүлэгчийн мөнгө чимээгүй үлдэнэ — шууд буцаах товч руу заана.
   const _over = orderOverpaid(o);
-  const payPanel = (total > 0 && st !== 'canceled')
-    ? `<div class="order-pay ${bal > 0 ? 'owe' : 'paid'}">
-        <div class="op-grid">
-          <div class="op-cell"><span class="op-lbl">Төлсөн</span><span class="op-val">${fmtMoney(paid)}</span></div>
-          <div class="op-cell"><span class="op-lbl">Үлдэгдэл</span><span class="op-val op-bal">${bal > 0 ? fmtMoney(bal) : 'Бүрэн ✓'}</span></div>
-        </div>${_over > 0 ? `<div class="op-over">⚠ Илүү төлсөн <b>${fmtMoney(_over)}</b> — үйлчлүүлэгчид буцаах ёстой</div>` : ''}${_payReceipt}
-      </div>`
-    : '';
+  const overHtml = (_over > 0 && st !== 'canceled') ? `<div class="op-over">⚠ Илүү төлсөн <b>${fmtMoney(_over)}</b> — үйлчлүүлэгчид буцаах ёстой</div>` : '';
   // Харилцагчийн дэлгэрэнгүй (байгууллага/РД/FB/Viber/газрын зураг) — зөвхөн менежерт харагдана
   const _ci = isApp ? custInfoOf(o.note) : {};
   const _ciContact = _ci.contact || [_ci.fb, _ci.viber].filter(Boolean).join(' · ');
   const _custPerson = isApp ? orderCustPerson(o) : '';
   // Байгууллагын нэр толгойд гарсан бол энд ДАВТАХГҮЙ (нэг мэдээлэл хоёр газар = нүд төөрнө)
   const _ciCo = (_ci.company && _ci.company !== orderCustName(o)) ? _ci.company : '';
-  const ciHtml = (isApp && (_ciCo || _ci.reg || _ciContact || _ci.maps))
-    ? `<div class="order-meta order-ci">${_ciCo ? `🏢 ${escapeHtml(_ciCo)}` : ''}${_ci.reg ? `${_ciCo ? ' · ' : ''}РД ${escapeHtml(_ci.reg)}` : ''}${_ciContact ? `<br>💬 ${escapeHtml(_ciContact)}` : ''}${_ci.maps ? `<br>📍 <a href="${escapeHtml(mapsHref(_ci.maps))}" target="_blank" rel="noopener">Google Maps байршил</a>` : ''}</div>`
+  // 🏢 Байгууллагын нэр картын 3-р мөрөнд (Гэрээний дугаартай хамт) — энд зөвхөн РД, холбоо барих, байршил
+  const ciHtml = (isApp && (_ci.reg || _ciContact || _ci.maps))
+    ? `<div class="order-meta order-ci">${_ci.reg ? `РД ${escapeHtml(_ci.reg)}` : ''}${_ciContact ? `${_ci.reg ? '<br>' : ''}💬 ${escapeHtml(_ciContact)}` : ''}${_ci.maps ? `<br>📍 <a href="${escapeHtml(mapsHref(_ci.maps))}" target="_blank" rel="noopener">Google Maps байршил</a>` : ''}</div>`
     : '';
   const canScan = !isApp && activeSt && N(o.item_count) > 0;   // гаргах/буцаахад бараа скан
   const appBal = orderOwed(o);
@@ -39959,7 +40040,7 @@ function bqOrderCard(o) {
         const PRI = new Set(orderPrimaryActions(o, {
           next, owed: appBal, canPay: appCanPay, over: _over,
           // ⚠ `_depOpen` нь ЭНЭ МӨРӨӨС ДООР тодорхойлогддог тул энд ШУУД бодно (TDZ).
-          depOpen: (Number(o.deposit_mnt) || 0) > 0 && !depositReturnState(o),
+          depOpen: (Number(o.deposit_mnt) || 0) > 0 && !depositShownReturned(o),
           creditAsk: canCreditOrder() && st === 'draft' && (Number(o.paid_mnt) || 0) <= 0 && !!(o.items && o.items.length),
           editable: appEditable,
         }));
@@ -39977,7 +40058,7 @@ function bqOrderCard(o) {
         add('refund', (Number(o.paid_mnt) || 0) > 0 && ((Number(o.deposit_mnt) || 0) > 0 || _over > 0 || orderRefundDue(o).total > 0) && (can('orders.pay') || state.isCEO)
           ? (_depLk
             ? `<button class="btn ofb btn-disabled" disabled title="Нярав хүлээн авч, эвдрэл бохирдлыг шалгасны дараа барьцааг буцаана">🔒 Барьцаа — хүлээн авсны дараа</button>`
-            : `<button class="btn ofb${_over > 0 ? ' btn-primary' : ''}" data-app-refund="${id}">↩ Буцаан олгох${_over > 0 ? ' ' + fmtMoneyShort(_over) : ''}</button>`)
+            : `<button class="btn ofb${_over > 0 ? ' btn-primary' : ''}" data-app-refund="${id}">↩ ${orderRefundLabel(o)}${_over > 0 ? ' ' + fmtMoneyShort(_over) : ''}</button>`)
           : '');
         add('cmp', st !== 'draft' && st !== 'canceled' && (can('orders.pay') || state.isCEO) ? `<button class="btn ofb" data-app-cmp="${id}">↩️ Буулгалт</button>` : '');
         add('credit', (canCreditOrder() && (Number(o.paid_mnt) || 0) <= 0 && st !== 'canceled' && st !== 'deleted' && (o.items && o.items.length))
@@ -40007,11 +40088,11 @@ function bqOrderCard(o) {
     <div class="order-items-box bq-order-docs" hidden></div>`;
   // Барьцаа — байвал ТОД харуулна; хуулга тулгаснаар 5810-д холбогдвол «буцаасан»
   const _dep = Number(o.deposit_mnt) || 0;
-  const _depRet = _dep > 0 ? depositReturnState(o) : null;
+  const _depRet = _dep > 0 ? depositShownReturned(o) : null;   // харагдац — гар тэмдэг (⟦RD⟧) ч орно; мөнгөний тооцоо биш
   // held зөвхөн апп/M-Event захиалгад — Booqable түүхийн барьцаа гадна (Booqable-д) эргэсэн, энд мөрдөхгүй
   const depBadge = _dep > 0
     ? (_depRet
-      ? `<span class="dep-badge dep-returned" title="${_depRet.kind === 'pre' ? '8-р сараас өмнөх — өмнө буцаагдсан гэж үзсэн' : _depRet.kind === 'refund' ? 'Буцаан олгох модалаар барьцаа буцаасан гэж тэмдэглэсэн' : 'Барьцаа буцаагдсан — хуулгаар баталгаажсан (5810)'}${_depRet.date ? ' · ' + escapeHtml(_depRet.date) : ''}">✓ Барьцаа буцаасан</span>`
+      ? `<span class="dep-badge dep-returned" title="${_depRet.kind === 'pre' ? '8-р сараас өмнөх — өмнө буцаагдсан гэж үзсэн' : _depRet.kind === 'refund' ? 'Барьцаа буцаах цонхоор барьцаа буцаасан гэж тэмдэглэсэн' : _depRet.kind === 'mark' ? 'Баримтгүйгээр «буцаасан» гэж гараар тэмдэглэсэн' : 'Барьцаа буцаагдсан — хуулгаар баталгаажсан (5810)'}${_depRet.date ? ' · ' + escapeHtml(_depRet.date) : ''}">✓ Барьцаа буцаасан</span>`
       : (isApp ? `<span class="dep-badge dep-held" title="Авсан барьцаа ${escapeHtml(fmtMoney(_dep))} — буцаах ёстой">🔒 Барьцаа ${fmtMoney(_dep)}</span>` : ''))
     : '';
   // ⚠ ЭНЭ МӨР ДООШ БҮҮ ЗӨӨ — доорх `_depAccts` үүнийг ашигладаг. Зөөвөл
@@ -40046,9 +40127,36 @@ function bqOrderCard(o) {
   // Дамжлага тойрсон захиалгыг ИЛ болгоно — зураг/үнэлгээгүйгээр дуусгасан нь харагдана
   const _noStage = isApp && !hasStageRecord(o) && ORDER_DONE_STATUSES.includes(st)
     ? '<span class="dep-badge no-stage" title="Энэ захиалга бэлдэх/цэвэрлэх/гаргах дамжлагаар яваагүй — гүйцэтгэлийн зураг, үнэлгээ алга">⚠ Дамжлагагүй</span>' : '';
+  // ━━━ КАРТЫН ЦЭГЦ (2026-12-11, ҮАХ захирал: «хэтэрхий олон тоо бичиг гарч ирж байна») ━━━
+  // Ил: дугаар·төлөв·авах хэлбэр·дүн → нэр·утас → байгууллага·гэрээ → огноо → 3 нүдтэй мөнгө → сүүлийн шат.
+  // Бусад БҮХ мэдээлэл «Дэлгэрэнгүй» дотор — юу ч устаагүй, товч/handler хэвээр.
+  const _ymd = (d) => !d ? '—' : (d.slice(0, 4) === todayStr().slice(0, 4) ? d.slice(5).replace('-', '/') : d);
+  const _subLine = [_ciCo, isApp && o.contract_no ? 'Гэрээ ' + o.contract_no : ''].filter(Boolean);
+  const _rev = _cardMoney && total > 0 ? orderRevenue(o, 'accrual') : 0;
+  const _depState = _dep > 0
+    ? (_depRet ? `<span class="dep-badge dep-returned ocm-st">✓ буцаасан</span>` : (isApp ? `<span class="dep-badge dep-held ocm-st" title="Авсан барьцаа — буцаах ёстой">🔒 буцаагаагүй</span>` : ''))
+    : '';
+  const moneyStrip = (_cardMoney && total > 0)
+    ? `<div class="ocm" role="group" aria-label="Мөнгө">
+        <div class="ocm-c"><small>Төлсөн</small><strong class="${st !== 'canceled' && bal <= 0 && paid > 0 ? 'ocm-ok' : ''}">${fmtMoney(paid)}${st !== 'canceled' && bal <= 0 && paid > 0 ? ' ✓' : ''}</strong>${st !== 'canceled' && bal > 0 ? `<span class="ocm-owe">Үлдэгдэл ${fmtMoney(bal)}</span>` : ''}</div>
+        <div class="ocm-c"><small>Барьцаа</small><strong>${_dep > 0 ? fmtMoney(_dep) : '—'}</strong>${_depState}</div>
+        <div class="ocm-c"><small>Борлуулалт</small><strong title="Захиалгын нийт − барьцаа (буцаадаг)">${fmtMoney(_rev)}</strong></div>
+      </div>${overHtml}`
+    : '';
+  const _lastStage = orderLastStageHtml(o, slog, slogKeys);
+  const _moreOpen = state.ordersMoreOpen instanceof Set && state.ordersMoreOpen.has(String(o.id));
   return `<div class="order-card bq-order" data-oid="${id}">
-    <div class="order-head"><div class="order-head-l"><span class="order-no">#${o.number ?? '—'}</span>${bqStatusBadge(st)}${_noStage}${dispatchChipHtml(o)}${credBadge}${delivBadge}${vatBadge(o.number, total)}${isApp ? ' <span class="order-src-new">ШИНЭ</span>' : ''}</div>${_cardMoney ? `<div class="order-total" title="Нийт авах төлбөр${_depIn > 0 ? ` — барьцаа ${escapeHtml(fmtMoney(_depIn))} багтсан` : ''}">${fmtMoney(billed)}${_depIn > 0 ? '<small class="ord-total-sub">нийт (барьцаатай)</small>' : ''}</div>` : ''}</div>
+    <div class="order-head"><div class="order-head-l"><span class="order-no">#${o.number ?? '—'}</span>${bqStatusBadge(st)}${delivBadge}${_noStage}${dispatchChipHtml(o)}${credBadge}</div>${_cardMoney ? `<div class="order-total" title="Нийт авах төлбөр${_depIn > 0 ? ` — барьцаа ${escapeHtml(fmtMoney(_depIn))} багтсан` : ''}">${fmtMoney(billed)}</div>` : ''}</div>
     <div class="order-cust"><b>${escapeHtml(orderCustName(o) || 'Нэргүй')}</b>${_custPerson ? ` · <span class="order-rep">👤 ${escapeHtml(_custPerson)}</span>` : ''}${o.phone ? ` · <a href="tel:${escapeHtml(o.phone)}">${escapeHtml(o.phone)}</a>` : ''}</div>
+    ${_subLine.length ? `<div class="order-meta ocard-sub">${_subLine.map(escapeHtml).join(' · ')}</div>` : ''}
+    <div class="order-period">${_ymd(start)}${_sh}${stop ? ' → ' + _ymd(stop) + _eh : ''}${_days ? ` · <b>${_days} хоног</b>` : ''}</div>
+    ${moneyStrip}
+    ${_dep > 0 && !_cardMoney ? `<div class="dep-row">${depBadge}</div>` : ''}
+    ${_depWaitHtml}
+    ${_lastStage}
+    ${['canceled', 'deleted'].includes(st) && isApp && cancelReasonOf(o.note) ? `<div class="order-meta order-cx-why">${st === 'deleted' ? '🚫 Больсон' : '❌ Цуцлах'} шалтгаан: ${escapeHtml(cancelReasonOf(o.note))}</div>` : ''}
+    ${isApp && _cardMoney ? orderQueueBoxHtml(o) : ''}
+    <details class="ocard-more" data-more-oid="${id}"${_moreOpen ? ' open' : ''}><summary class="ocard-more-s">Дэлгэрэнгүй</summary><div class="ocard-more-b">
     ${o.email ? `<div class="order-meta">${escapeHtml(o.email)}</div>` : ''}
     ${_revHtml}
     ${addr ? `<div class="order-meta">${escapeHtml(addr)}</div>` : ''}
@@ -40056,14 +40164,11 @@ function bqOrderCard(o) {
     ${delivMeta}
     ${offMeta}
     ${setupMeta}
-    ${isApp && o.contract_no ? `<div class="order-meta">Гэрээ ${escapeHtml(o.contract_no)}</div>` : ''}
-    <div class="order-meta order-period">📅 ${start || '—'}${_sh}${stop ? ' → ' + stop + _eh : ''}${_days ? ` · <b>${_days} хоног</b>` : ''}</div>
     ${o.created_at ? `<div class="order-meta">📥 Ирсэн <b>${escapeHtml(String(o.created_at).slice(0, 10))}</b>${(() => { const ld = orderLeadDays(o); return ld == null ? '' : ` · эвентээс <b>${ld} хоногийн өмнө</b>${ld === 0 ? ' (тэр өдрөө!)' : ld <= 2 ? ' ⚠ хэт дөхөж' : ''}`; })()}</div>` : ''}
-    ${_cardMoney ? payPanel : ''}
-    ${_dep > 0 ? (_cardMoney
-      ? `<div class="dep-row">${depBadge}<span class="dep-sales" title="Захиалгын нийт ${escapeHtml(fmtMoney(total))} − барьцаа ${escapeHtml(fmtMoney(_dep))} (буцаадаг)">Борлуулалт: <b>${fmtMoney(orderRevenue(o, 'accrual'))}</b></span></div>${depAcctHtml}${_depWaitHtml}`
-      : `<div class="dep-row">${depBadge}</div>`) : ''}
-    ${isApp && _cardMoney ? orderQueueBoxHtml(o) : ''}
+    ${_cardMoney && total > 0 && st !== 'canceled' ? `<div class="order-meta">Нийт ${fmtMoney(billed)}${_depIn > 0 ? ' (барьцаатай)' : ''} · Үлдэгдэл ${bal > 0 ? fmtMoney(bal) : 'Бүрэн ✓'}</div>` : ''}
+    ${_cardMoney ? _payReceipt : ''}
+    ${_cardMoney ? depAcctHtml : ''}
+    ${vatBadge(o.number, total)}${isApp ? ' <span class="order-src-new">ШИНЭ</span>' : ''}
     ${(() => { const _d = parseDamage(o.note); const _b = parseBrokenRec(o.note); const _bt = Object.values(_b).reduce((s, q) => s + q, 0); const _dd = orderDeductions(o);
       const _cl = _cardMoney ? orderClaimOf(o) : null;
       const _open = Math.max(0, _dd.receivable - _dd.collected);
@@ -40086,9 +40191,9 @@ function bqOrderCard(o) {
     ${(() => { const _c = parseOrderCmp(o.note); return _c ? `<div class="order-meta order-cmp">↩️ Буулгалт −${fmtMoney(_c.amount)} · ${escapeHtml(_c.reason)} <span>(орлогоос хасагдсан)</span></div>` : ''; })()}
     ${vatOrderRow(o.number, total, 'event')}
     ${profitRow}
-    ${['canceled', 'deleted'].includes(st) && isApp && cancelReasonOf(o.note) ? `<div class="order-meta order-cx-why">${st === 'deleted' ? '🚫 Больсон' : '❌ Цуцлах'} шалтгаан: ${escapeHtml(cancelReasonOf(o.note))}</div>` : ''}
     ${_smHtml ? '' : slogHtml}
     ${_smHtml}
+    </div></details>
     ${itemsSection}
     ${foot}
   </div>`;
@@ -41494,7 +41599,7 @@ function openRefundModal(oid, force) {
   modal.id = 'bq-refund-modal';
   modal._file = null;
   modal.innerHTML = `<div class="modal rfd-modal">
-    <h2>↩ Буцаан олгох — #${o.number ?? ''}</h2>
+    <h2>↩ ${orderRefundLabel(o)} — #${o.number ?? ''}</h2>
     <div class="rf-sum"><div>Төлсөн дүн: <b>${fmtMoney(paid)}</b></div>${prevRf ? `<div>Өмнө буцаасан: ${fmtMoney(prevRf.amount)}</div>` : ''}</div>
     ${srcAccts.length ? `<div class="rf-src">
       <div class="rf-src-t">💳 Орлого орсон данс — ЭНЭ данс руу буцаана</div>
@@ -47441,7 +47546,7 @@ function renderDeductionsCard(month, basis) {
     <div class="dd-h">🔒 Барьцаа, суутгал — ${escapeHtml(month)} <span class="dd-sub">эвдрэл · бохирдол · хоногийн нэмэгдэл</span></div>
     <div class="dd-kpis">${kpi('dd-ok', sum.income, 'Суутгал, нэмэлт төлбөр · орлогод орсон')}${kpi('dd-warn', Math.max(0, sum.receivable - sum.collected), 'Харилцагчаас авах (Авлагад)')}${kpi('dd-bad', sum.unexplained + sum.open, 'Тодорхойгүй барьцаа')}${sum.find ? `<div class="dd-k dd-warn"><b>${sum.find}</b><span>Хүлээн авахад тэмдэглэсэн, суутгал бүртгээгүй захиалга</span></div>` : ''}</div>
     ${lines || '<div class="dd-empty">Энэ сард суутгал бүртгэгдээгүй.</div>'}
-    <div class="dd-hint">Бүртгэх: захиалгын карт → «⋯ Бусад» → ⚠ Эвдрэл · нөхөн төлбөр (бараа × нэгж үнэ). «Барьцаанаас суутгах» нь «Буцаан олгох» цонхонд автоматаар хасагдана; «Нэмэлт төлбөр» нь Авлагад орж, «Төлбөр бүртгэх»-ээр хүлээн авна. Хоёул ашгийн орлогод орно.</div>
+    <div class="dd-hint">Бүртгэх: захиалгын карт → «⋯ Бусад» → ⚠ Эвдрэл · нөхөн төлбөр (бараа × нэгж үнэ). «Барьцаанаас суутгах» нь «Барьцаа буцаах» цонхонд автоматаар хасагдана; «Нэмэлт төлбөр» нь Авлагад орж, «Төлбөр бүртгэх»-ээр хүлээн авна. Хоёул ашгийн орлогод орно.</div>
   </div>`;
 }
 

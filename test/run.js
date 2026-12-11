@@ -9697,7 +9697,7 @@ need(['orderCustType']);
       ok(_g('cleanAppNote')(sk) === '', 'буцаалт: тэмдэг тэмдэглэлд харагдахгүй (cleanAppNote нууна)');
       // e-barimt
       const need = _g('orderNeedsEbarimt'), setEb = _g('setOrderEbarimt');
-      const org = { id: 'e1', number: 1900, status: 'archived', paid_mnt: 500000, customer: 'Бат', note: '⟦CI|{"company":"Монос ХХК","reg":"2345678","ctype":"org"}⟧' };
+      const org = { id: 'e1', number: 1900, status: 'returned', paid_mnt: 500000, customer: 'Бат', note: '⟦CI|{"company":"Монос ХХК","reg":"2345678","ctype":"org"}⟧' };
       const isOrg = _g('orderCustType')(org) === 'org';
       if (isOrg) {
         ok(need(org, new Set()) === true, 'e-barimt: байгууллагын төлсөн захиалга жагсаалтад орно');
@@ -9719,6 +9719,110 @@ need(['orderCustType']);
         const i = src.indexOf(h); if (i < 0) return;
         ok(!/orderRefundDue|orderNeedsEbarimt/.test(src.slice(i, i + 1200)), 'дараалал: ' + h + ' мөнгөний тооцоонд оролцохгүй');
       });
+
+      // ── PR E (2026-12-11): архив · «✓ Буцаасан гэж тэмдэглэх» · нэр · таб ──
+      // (3) Архивласан захиалга e-barimt жагсаалтад ОРОХГҮЙ, харин барьцаа буцаагаагүй бол буцаалтын жагсаалтад ҮЛДЭНЭ
+      if (isOrg) {
+        ok(need({ ...org, status: 'archived' }, new Set()) === false, 'e-barimt: архивласан захиалга жагсаалтад орохгүй (#1725 г.м.)');
+        ok(need({ ...org, status: 'stowed' }, new Set()) === true, 'e-barimt: архивлаагүй дууссан захиалга хэвээр орно');
+      }
+      const depO = (extra) => Object.assign({ id: 'r1', number: 1833, status: 'returned', source: 'app', paid_mnt: 590000, total_mnt: 590000, deposit_mnt: 200000,
+        note: '', starts_at: '2026-12-10', stops_at: '2026-12-11', stage_meta: { received: { by: '99' } } }, extra || {});
+      eq(due(depO()).dep, 200000, 'буцаалт: хүлээн авсан захиалгын барьцаа жагсаалтад орно');
+      eq(due(depO({ status: 'archived' })).dep, 200000, 'буцаалт: архивласан ч барьцаа буцаагаагүй бол жагсаалтад ҮЛДЭНЭ');
+      // (1) ⟦RD|огноо|хэн⟧ — гар тэмдэг
+      const setMk = _g('setOrderRefundMark'), mkOf = _g('orderRefundMarkOf'), clrMk = _g('clearOrderRefundMark');
+      const mkNote = setMk('⟦PAY|x⟧ ⟦RF|5|x⟧', '2026-12-11', '99');
+      eq(mkOf(mkNote), { date: '2026-12-11', by: '99' }, 'тэмдэг: огноо + хэн хадгалагдана');
+      ok(/⟦PAY\|x⟧/.test(mkNote) && /⟦RF\|5\|x⟧/.test(mkNote), 'тэмдэг: бусад токеныг (төлбөр, буцаалт) хөндөхгүй');
+      eq((setMk(mkNote, '2026-12-12', '7').match(/⟦RD\|/g) || []).length, 1, 'тэмдэг: дахин дарахад давхардахгүй');
+      ok(_g('cleanAppNote')(setMk('', '2026-12-11', '99')) === '', 'тэмдэг: тэмдэглэлд харагдахгүй (cleanAppNote нууна)');
+      eq(clrMk(mkNote), '⟦PAY|x⟧ ⟦RF|5|x⟧', 'тэмдэг: «болих» нь зөвхөн тэмдгийг арилгана');
+      eq(due(depO({ note: setMk('', '2026-12-11', '99') })).total, 0, 'тэмдэг: тэмдэглэмэгц буцаалтын жагсаалтаас хасагдана');
+      eq(due(depO({ status: 'canceled', note: setMk('', '2026-12-11', '99') })).total, 0, 'тэмдэг: цуцалсан захиалгын буцаалт ч хасагдана');
+      eq(due(depO({ note: clrMk(setMk('', '2026-12-11', '99')) })).dep, 200000, 'тэмдэг: «болих» дарвал жагсаалтад буцаж орно');
+      // ⛔ Мөнгөний тооцоо ХӨНДӨГДӨХГҮЙ — Авлага, нийт, борлуулалт, суутгал тэмдэгтэй/тэмдэггүй ИЖИЛ
+      {
+        const a0 = depO(), a1 = depO({ note: setMk('', '2026-12-11', '99') });
+        const _O = _g('orderOwed'), _B = _g('orderBilled'), _R = _g('orderRevenue'), _D = _g('orderDeductions'), _OV = _g('orderOverpaid');
+        eq(_O(a1), _O(a0), '⛔ тэмдэг: Авлага (orderOwed) өөрчлөгдөхгүй');
+        eq(_B(a1), _B(a0), '⛔ тэмдэг: нийт (orderBilled) өөрчлөгдөхгүй');
+        eq(_R(a1, 'accrual'), _R(a0, 'accrual'), '⛔ тэмдэг: борлуулалт (orderRevenue accrual) өөрчлөгдөхгүй');
+        eq(_R(a1, 'cash'), _R(a0, 'cash'), '⛔ тэмдэг: борлуулалт (orderRevenue cash) өөрчлөгдөхгүй');
+        eq(JSON.stringify(_D(a1)), JSON.stringify(_D(a0)), '⛔ тэмдэг: суутгал (orderDeductions) өөрчлөгдөхгүй');
+        eq(_OV(a1), _OV(a0), '⛔ тэмдэг: илүү төлөлт өөрчлөгдөхгүй');
+        eq(_g('depositReturnState')(a1), null, '⛔ тэмдэг: depositReturnState-д ОРОХГҮЙ (тэр нь мөнгөний тооцоонд ордог)');
+        eq((_g('depositShownReturned')(a1) || {}).kind, 'mark', 'тэмдэг: харагдацад «буцаасан» гэж гарна');
+      }
+      {
+        const dsr = src.slice(src.indexOf('function depositReturnState('), src.indexOf('function depositMatchForStmt('));
+        ok(!/orderRefundMarkOf|_RD_RE|depositShownReturned/.test(dsr), '⛔ scan: depositReturnState гар тэмдгийг уншихгүй');
+        ['function orderBilled(', 'function orderOwed(', 'function orderRevenue(', 'function orderDeductions(', 'function orderRefundedDeposit('].forEach(h => {
+          const i = src.indexOf(h); if (i < 0) return;
+          ok(!/orderRefundMarkOf|depositShownReturned|_RD_RE/.test(src.slice(i, i + 2500)), '⛔ scan: ' + h + ' гар тэмдгийг уншихгүй');
+        });
+      }
+      // Картын хайрцаг: тэмдэглэх товч ↔ «болих»
+      {
+        const stq = vm.runInContext('state', sandbox); const kq = stq.isCEO; stq.isCEO = true;
+        let h1 = '', h2 = '';
+        try { h1 = _g('orderQueueBoxHtml')(depO()); h2 = _g('orderQueueBoxHtml')(depO({ note: setMk('', '2026-12-11', '99') })); } catch (e) { h1 = h2 = 'ERR ' + e.message; }
+        stq.isCEO = kq;
+        ok(/data-rfq-mark="r1"/.test(h1) && /✓ Буцаасан гэж тэмдэглэх/.test(h1), 'хайрцаг: «✓ Буцаасан гэж тэмдэглэх» товч бий');
+        ok(/↩ Барьцаа буцаах/.test(h1) && !/Буцаан олгох/.test(h1), 'хайрцаг: зөвхөн барьцаа бол «Барьцаа буцаах»');
+        ok(!/rfq-box/.test(h2) && /Буцаасан гэж тэмдэглэсэн/.test(h2) && /2026-12-11/.test(h2) && /data-rfq-unmark="r1"/.test(h2), 'хайрцаг: тэмдэглэсний дараа огноо + «болих»');
+        const h3 = _g('orderQueueBoxHtml')({ id: 'q1', number: 1830, status: 'canceled', paid_mnt: 430000, total_mnt: 430000, deposit_mnt: 150000, note: '', paid_ref: '' });
+        ok(/↩ Мөнгө буцаах/.test(h3), 'хайрцаг: цуцалсан захиалгын төлбөр бол «Мөнгө буцаах»');
+        ok(/data-rfq-mark/.test(src.slice(src.indexOf('function attachOrdersHandlers'))) && /markOrderRefunded\(b\.dataset\.rfqMark\)/.test(src) && /unmarkOrderRefunded\(b\.dataset\.rfqUnmark\)/.test(src), 'scan: тэмдэглэх/болих товч ажиллана');
+        const mf = src.slice(src.indexOf('async function markOrderRefunded'), src.indexOf('function orderRefundLabel'));
+        eq((mf.match(/canWorkRefundQueue\(\)/g) || []).length, 2, 'scan: тэмдэглэх/болих хоёулаа эрхээр хамгаалагдана');
+        ok(/patchOrderNoteFresh/.test(mf), 'scan: серверийн сүүлийн тэмдэглэл дээр бичнэ (бусдын токеныг дарахгүй)');
+      }
+      // (6) Нэр: «Барьцаа буцаах» / «Мөнгө буцаах»
+      {
+        const lbl = _g('orderRefundLabel');
+        eq(lbl(depO()), 'Барьцаа буцаах', 'нэр: барьцаа → «Барьцаа буцаах»');
+        eq(lbl(depO({ status: 'canceled' })), 'Мөнгө буцаах', 'нэр: цуцалсан захиалга → «Мөнгө буцаах»');
+        eq(lbl(depO({ paid_mnt: 700000 })), 'Мөнгө буцаах', 'нэр: илүү төлөлт → «Мөнгө буцаах»');
+        ok(!/>↩ Буцаан олгох/.test(src) && !/<h2>↩ Буцаан олгох/.test(src), 'нэр: «↩ Буцаан олгох» товч/цонхны гарчиг үлдээгүй');
+      }
+      // (4) Табууд: Хүргэлттэй · Ирж авна · «Өнөөдөр» дэд шүүлт
+      {
+        const ro = src.slice(src.indexOf('const matchFilter = (e, f) =>'), src.indexOf('function attachOrdersHandlers'));
+        ok(/if \(f === 'dlv' \|\| f === 'pick'\) return _OPEN_B\.includes\(b\) && isDeliveryOrder\(e\.o\) === \(f === 'dlv'\)/.test(ro), 'таб: Хүргэлттэй/Ирж авна — идэвхтэй захиалгаас, авах хэлбэрээр');
+        const cx = ro.indexOf("key: 'cxreq'"), dl = ro.indexOf("{ key: 'dlv', label: 'Хүргэлттэй' }, { key: 'pick', label: 'Ирж авна' }");
+        ok(cx > 0 && dl > cx && dl < ro.indexOf("key: 'rfq'"), 'таб: «Цуцлах хүсэлт»-ийн дараа, «Буцаалт»-аас өмнө');
+        ok(/_tdSub === 'out' \? _tdOut\(e\) : _tdSub === 'back' \? _tdBack\(e\) : true/.test(ro), 'таб: Өнөөдөр гарах / буцаж ирэх дэд шүүлт');
+        ok(/starts_at \|\| ''\)\.slice\(0, 10\) === todayStr/.test(ro) && /stops_at \|\| ''\)\.slice\(0, 10\) === todayStr/.test(ro), 'таб: гарах = эхлэх өдөр, буцаж ирэх = дуусах өдөр');
+        ok(/_sig = \[state\.ordersFilter, _tdSub,/.test(ro), 'таб: дэд шүүлт солиход 1-р хуудас руу буцна');
+        ok(/data-otoday/.test(src.slice(src.indexOf('function attachOrdersHandlers'))), 'таб: дэд шүүлтийн товч ажиллана');
+      }
+    }
+    // (5) Цэгцэлсэн карт: ил 5 мөр + «Дэлгэрэнгүй» (юу ч устаагүй, товч хэвээр)
+    {
+      const st5 = vm.runInContext('state', sandbox);
+      const k5 = { ceo: st5.isCEO, ao: st5.appOrders };
+      st5.isCEO = true;
+      const o5 = { id: 'k5', _app: true, number: 1833, customer: 'Т.Уганбаяр', phone: '99071469', email: 'u@example.com', status: 'cleaning', source: 'app',
+        starts_at: '2026-12-10T18:00:00+08:00', stops_at: '2026-12-13T18:00:00+08:00', contract_no: 'ME-2026-0353', created_at: '2026-12-10T08:00:00+08:00',
+        note: '⟦RT|18|18⟧ ⟦CI|{"company":"ШИЙЛЭГБАТ ХХК","viber":"9907"}⟧', items: [{ name: 'Сандал', qty: 10, price: 1500, sku: 'M-1' }],
+        total_mnt: 590000, paid_mnt: 590000, deposit_mnt: 200000, paid_ref: '', delivery_address: '' };
+      st5.appOrders = [o5];
+      let h = '', err = '';
+      try { h = vm.runInContext('bqOrderCard', sandbox)(o5); } catch (e) { err = e.message; }
+      st5.isCEO = k5.ceo; st5.appOrders = k5.ao;
+      eq(err, '', 'карт: шинэ загвар алдаагүй зурагдана');
+      const top = h.slice(0, h.indexOf('<details class="ocard-more"'));
+      const more = h.slice(h.indexOf('<details class="ocard-more"'), h.indexOf('</div></details>') + 16);
+      ok(/class="ocm"/.test(top) && /Төлсөн/.test(top) && /Барьцаа/.test(top) && /Борлуулалт/.test(top), 'карт: 3 нүдтэй мөнгөний мөр ил');
+      ok(/br-dlv br-dlv-pick/.test(top) && /Ирж авна/.test(top), 'карт: авах хэлбэр жагсаалттай ижил шошготой');
+      ok(/ШИЙЛЭГБАТ ХХК/.test(top) && /class="order-meta ocard-sub">[^<]*Гэрээ ME-2026-0353/.test(top) && (top.slice(0, top.indexOf('class="order-period"')).match(/ШИЙЛЭГБАТ ХХК/g) || []).length === 1, 'карт: байгууллага (нэрэнд гараагүй бол) · гэрээ нэг мөрөнд, давхардахгүй');
+      ok(/12\/10 18:00 → 12\/13 18:00/.test(top) || /2026-12-10 18:00 → 2026-12-13 18:00/.test(top), 'карт: огнооны мөр');
+      ok(!/u@example\.com/.test(top) && /u@example\.com/.test(more), 'карт: имэйл «Дэлгэрэнгүй» дотор');
+      ok(!/📥 Ирсэн/.test(top) && /📥 Ирсэн/.test(more), 'карт: «Ирсэн … хоногийн өмнө» «Дэлгэрэнгүй» дотор');
+      ok(/9907/.test(more), 'карт: viber «Дэлгэрэнгүй» дотор (устаагүй)');
+      ok(/class="order-items-det"/.test(h) && /class="order-foot"/.test(h), 'карт: бараа, товчны эгнээ хэвээр');
+      ok(!/style="/.test(h.replace(/<img[^>]*>/g, '').replace(/<span class="bq-badge"[^>]*>\s*<span[^>]*><\/span>[^<]*<\/span>/g, '')), 'дизайн: шинэ карт (bqStatusBadge-ээс бусад) inline style-гүй');
     }
   }
 

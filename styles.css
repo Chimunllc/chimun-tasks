@@ -85,6 +85,7 @@
     --otable-cols: 20px 56px minmax(160px, 1fr) 140px 120px 96px 100px 132px;
     /* Төлбөрийн товч — «✓ Төлсөн / Дутуу · бүртгэх / + Төлбөр бүртгэх» бүгд ИЖИЛ өргөн */
     --pay-btn-w: 128px;
+    --m-dlv-w: 122px;                       /* утасны картын «Авах хэлбэр» шошгоны өргөн */
 
     /* ── ЗАХИАЛГЫН ЖАГСААЛТ (2026-12-10 шинэ загвар) ──
        ⚠ Өнгө бүр styles.css-д АЛЬ ХЭДИЙН байгаа бичиглэл эсвэл color-mix — debt-check
@@ -4248,6 +4249,7 @@ body.role-daily .mobile-nav-item[data-view="finance"],
 body.role-daily #new-task-btn,
 body.role-daily #new-finance-btn,
 body.role-daily #new-order-btn,
+body.role-daily #orders-new-plus,
 body.role-daily #export-btn,
 body.role-daily #nav-projects-label,
 body.role-daily #project-list,
@@ -5014,11 +5016,8 @@ body.role-daily #add-project { display: none !important; }
 /* Каталогт олдохгүй бараа — улаан, анхаарал татах ёстой (нөөцөд тооцогдохгүй) */
 .br-badchip { flex-shrink: 0; font-size: var(--fs-xs); font-weight: 800; padding: 2px 7px; border-radius: 999px; white-space: nowrap; cursor: help; background: color-mix(in srgb, var(--danger, #e5484d) 15%, var(--panel)); color: var(--danger, #b91c1c); }
 .br-srcchip { flex-shrink: 0; font-size: var(--fs-xs); font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; cursor: help; background: color-mix(in srgb, var(--ok, #16a34a) 13%, var(--panel)); color: var(--ok, #15803d); }
-.sum-site { color: var(--ok, #15803d); font-weight: 700; cursor: help; }
 .br-qchip { flex-shrink: 0; font-size: var(--fs-xs); font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; cursor: help; background: color-mix(in srgb, var(--brand, #2563EB) 12%, var(--panel)); color: var(--brand, #2563EB); }
 .br-qchip.none { background: color-mix(in srgb, var(--warn) 14%, var(--panel)); color: var(--warn); }
-/* Боломжит борлуулалт — борлуулалтаас ЯЛГАРАХ ёстой тул саарал, тодруулаагүй. */
-.sum-pipeline { color: var(--muted); font-weight: 600; cursor: help; }
 .br-depchip.dep-hold { background: color-mix(in srgb, var(--warn, #f59e0b) 15%, var(--panel)); color: var(--warn, #b45309); }
 .br-depchip.dep-ret { background: color-mix(in srgb, var(--ok, #16a34a) 13%, var(--panel)); color: var(--ok, #16a34a); }
 .order-items { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 12.5px; }
@@ -5106,43 +5105,82 @@ summary.order-items-toggle { cursor: pointer; }
    бүлэг (Өнөөдөр / Маргааш) нь жагсаалтын дотор наалддаг гарчиг мөр (.ogroup).
    Ажилчид УТСААР ордог тул ≤1000px нь ЭХНИЙ зорилтот өргөн: мөр бүр карт болж,
    харилцагчийн нэр хамгийн том, дараагийн үйлдэл бүтэн өргөнтэй товч болно. */
-.orders-head { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); flex-wrap: wrap; }
-.orders-head .btn.on { color: var(--danger); border-color: var(--danger); }
+.orders-head { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); flex-wrap: wrap; }
 .orders-head:empty { display: none; }
 .orders-title { font-size: var(--fs-lg); font-weight: 700; color: var(--text); }
 .otabs { display: flex; gap: 2px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border); margin-bottom: var(--space-3); }
 .otabs::-webkit-scrollbar { display: none; }
+/* «Жагсаалт | Календарь» сэлгэгч + ганц «+ Шинэ захиалга» (2026-12-10) */
+.oseg { display: inline-flex; padding: 2px; gap: 2px; background: var(--panel-hover); border: 1px solid var(--border); border-radius: var(--r-md); }
+.oseg-b { font-family: inherit; font-size: var(--fs-md); font-weight: 500; color: var(--text-soft); background: none; border: none; border-radius: var(--r-sm); padding: 6px var(--space-3); min-height: 32px; cursor: pointer; }
+.oseg-b.on { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: var(--shadow-xs); }
+.orders-head .oh-new { background: var(--ord-primary); border-color: var(--ord-primary); }
+.oh-new-plus { font-weight: 700; }
+.oh-plus { display: none; }
 
-/* ── Шүүлт: хайлт үргэлж ил, бусад нь утсанд «⚙ Шүүлт» доор эвхэгдэнэ ── */
+/* ── ТОЙМ — 5 карт. Тоо нь өмнөх тоймын мөртэй ижил ── */
+.okpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
+.okpis .okpi { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; font-family: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--space-3) var(--space-4); cursor: default; }
+.okpi-l, .okpi-s { font-size: var(--fs-sm); color: var(--muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.okpi-v { font-size: var(--fs-xl); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; white-space: nowrap; }
+.okpi-of { font-size: var(--fs-md); font-weight: 500; color: var(--muted); }
+.okpi .osum-rev { color: var(--ok-ink); font-weight: 800; }
+.okpis .okpi-warn { cursor: pointer; background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: color-mix(in srgb, var(--warn) 40%, var(--border)); }
+.okpi-warn .okpi-l, .okpi-warn .okpi-s, .okpi-warn .okpi-v { color: var(--warn-ink); }
+.okpis .okpi-warn:hover { border-color: var(--warn); }
+
+/* ── ТАБУУД — зүүн цэсийг орлов. contain: олон таб утсанд хуудсыг өргөсгөхгүй (зөвхөн мөр нь гүйнэ) ── */
+.ordv-tabs { contain: inline-size; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: var(--space-3); scrollbar-width: none; }
+.ordv-tabs::-webkit-scrollbar { display: none; }
+/* Гүйлгэх талд бүдгэрэлт — «цааш бий» дохио (updatePillFade-ийн data-fade) */
+.ordv-tabs[data-fade="r"]  { -webkit-mask-image: linear-gradient(to right, var(--bg) calc(100% - 28px), transparent); mask-image: linear-gradient(to right, var(--bg) calc(100% - 28px), transparent); }
+.ordv-tabs[data-fade="l"]  { -webkit-mask-image: linear-gradient(to left,  var(--bg) calc(100% - 28px), transparent); mask-image: linear-gradient(to left,  var(--bg) calc(100% - 28px), transparent); }
+.ordv-tabs[data-fade="lr"] { -webkit-mask-image: linear-gradient(to right, transparent, var(--bg) 28px, var(--bg) calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, var(--bg) 28px, var(--bg) calc(100% - 28px), transparent); }
+.ordv-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; font-family: inherit; font-size: var(--fs-md); font-weight: 500; color: var(--text-soft); background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 10px var(--space-3); min-height: 44px; cursor: pointer; white-space: nowrap; }
+.ordv-tab:hover { color: var(--text); }
+.ordv-tab.on { color: var(--ord-primary); font-weight: 600; border-bottom-color: var(--ord-primary); }
+.ordv-tab-n { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); background: var(--panel-hover); border-radius: var(--r-full); padding: 1px 7px; font-variant-numeric: tabular-nums; }
+.ordv-tab.on .ordv-tab-n { color: var(--ord-primary); background: color-mix(in srgb, var(--ord-primary) 12%, var(--panel)); }
+.ordv-tab-warn .ordv-tab-n, .ordv-tab-hot .ordv-tab-n { color: var(--warn-ink); background: color-mix(in srgb, var(--warn) 18%, var(--panel)); }
+.ordv-tab-x { font-size: var(--fs-xs); color: var(--muted); }
+
+/* ── Шүүлтийн мөр: хайлт · сар · Шүүлтүүр N · Эрэмбэ · Дууссан, архив ── */
 .orders-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
-.ofilt-bar { display: flex; align-items: center; gap: var(--space-2); flex: 1 1 240px; min-width: 0; }
-.orders-search { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md); padding: 5px var(--space-3); font-size: var(--fs-md); }
+.orders-search { display: flex; align-items: center; gap: 6px; flex: 1 1 260px; min-width: 0; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md); padding: 5px var(--space-3); font-size: var(--fs-md); }
 .orders-search input { border: none; background: none; outline: none; font-family: inherit; font-size: var(--fs-md); color: var(--text); width: 100%; min-width: 0; }
-.ofilt-toggle { display: none; align-items: center; gap: 6px; flex: 0 0 auto; font-family: inherit; font-size: var(--fs-md); color: var(--text-soft); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px var(--space-3); cursor: pointer; }
-.ofilt-toggle.on { color: var(--primary); border-color: var(--primary); }
-.ofilt-n { background: var(--primary); color: #fff; border-radius: var(--r-full); font-size: var(--fs-xs); font-weight: 700; padding: 0 6px; }
-.ofilt-body { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-.ofilt-sel { font-family: inherit; font-size: var(--fs-sm); padding: 7px var(--space-2); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel); color: var(--text); cursor: pointer; max-width: 100%; }
+.ofilt-sel { font-family: inherit; font-size: var(--fs-md); padding: 7px var(--space-2); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel); color: var(--text); cursor: pointer; max-width: 100%; }
+.ofilt-wrap { position: relative; }
+.ofilt-toggle { display: inline-flex; align-items: center; gap: 6px; font-family: inherit; font-size: var(--fs-md); color: var(--text-soft); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md); padding: 7px var(--space-3); cursor: pointer; }
+.ofilt-toggle.on { color: var(--ord-primary); border-color: var(--ord-primary); }
+.ofilt-n { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); background: var(--panel-hover); border-radius: var(--r-full); padding: 0 6px; }
+.ofilt-n.on { background: var(--ord-primary); color: var(--panel); }
+.ofilt-body { display: none; position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; flex-direction: column; align-items: stretch; gap: var(--space-2); min-width: 230px; padding: var(--space-3); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md); }
+.ofilt-body.on { display: flex; }
+.oarch { position: relative; margin-left: auto; }
+.oarch-btn { list-style: none; cursor: pointer; font-size: var(--fs-md); font-weight: 500; color: var(--ord-primary); padding: 7px var(--space-2); border-radius: var(--r-md); white-space: nowrap; }
+.oarch-btn::-webkit-details-marker { display: none; }
+.oarch-btn:hover { background: var(--panel-hover); }
+.oarch-pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 260px; display: flex; flex-direction: column; padding: var(--space-1); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md); }
+.oarch-i { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); font-family: inherit; font-size: var(--fs-md); text-align: left; color: var(--text); background: none; border: none; border-radius: var(--r-sm); padding: 8px var(--space-3); cursor: pointer; }
+.oarch-i:hover { background: var(--panel-hover); }
+.oarch-i.on { color: var(--ord-primary); font-weight: 600; }
+.oarch-n { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.oarch:not([open]) .oarch-pop { display: none; }
+.oarch-sep { height: 1px; background: var(--border); margin: var(--space-1) 0; }
 
-/* ── Зүүн статус самбар (навигаци) ── */
-.ordv { display: grid; grid-template-columns: 188px minmax(0, 1fr); gap: 18px; align-items: start; }
-.ordv-side { display: flex; flex-direction: column; gap: 2px; }
-.ordv-st { display: flex; align-items: center; gap: var(--space-2); border: 1px solid transparent; background: none; color: var(--text-soft); font-size: var(--fs-md); font-weight: 500; padding: 8px 11px; border-radius: var(--r-md); cursor: pointer; text-align: left; font-family: inherit; width: 100%; }
-.ordv-st:hover { background: var(--panel-hover); }
-.ordv-st.on { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
-.ordv-st-hot .ordv-st-n { background: var(--warn); color: #fff; border-radius: 999px; padding: 0 7px; font-weight: 700; }
-.ordv-st-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--d, #888); flex: 0 0 auto; }
-.ordv-st-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ordv-st-n { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
-.ordv-st.on .ordv-st-n { color: var(--primary); }
+/* ── Хүснэгтийн доорх хуудаслалт ── */
+.opager-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); font-size: var(--fs-md); color: var(--muted); }
+.opager { display: flex; gap: 4px; align-items: center; }
+.opager-b { min-width: 36px; height: 36px; font-family: inherit; font-size: var(--fs-md); color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); cursor: pointer; }
+.opager-b.on { background: var(--ord-primary); border-color: var(--ord-primary); color: var(--panel); }
+.opager-b:disabled { opacity: .4; cursor: default; }
+.opager-gap { padding: 0 4px; }
+
+.ordv { display: block; }
 .ordv-main { min-width: 0; }
 
-/* ── Дүнгийн мөр ── */
-/* Мөр бүхэлдээ тод байсан тул 4 мөр болж «юу чухал» нь ялгарахгүй байв (2026-10-09):
-   энгийн бичвэр + зөвхөн борлуулалт тод. Өнгөт хэсгүүд (сайт/ноорог/илгээгээгүй) өөрийн жинтэй. */
-.orders-sumline { font-weight: 500; color: var(--text-soft); font-size: var(--fs-md); line-height: 1.6; margin: 2px 2px 10px; }
-.osum-ym { color: var(--brand, #2563EB); }
-.osum-rev { color: var(--ok, #16a34a); font-weight: 800; }
+/* ── Дүнгийн мөр ── (2026-12-10: 5 карт болсон — дээрх .okpis). Борлуулалтыг тодруулна. */
+.osum-rev { color: var(--ok-ink); font-weight: 800; }
 /* ── Хугацааны бүлгийн гарчиг — гүйлгэхэд дээрээ наалдана ──
    2026-12-10 шинэ загвар: цэг ЗӨВХӨН энд (мөр бүрийн өмнөх цэг хасагдсан).
    «● Өнөөдөр · 12/10, Пүрэв · 5 захиалга» — эможи биш CSS цэг, өнгө нь бүлгээр. */
@@ -5184,14 +5222,16 @@ summary.order-items-toggle { cursor: pointer; }
 
 /* ── Шошго = нэрний доорх ЖИЖИГ САРААЛ мөр. Зөвхөн анхааруулга өнгөтэй ── */
 .br-chips { display: flex; align-items: center; flex-wrap: wrap; white-space: normal; gap: 2px 10px; font-size: var(--fs-sm); color: var(--muted); line-height: 1.4; }
-.olist .br-chips > span { display: inline-flex; align-items: center; gap: 4px; padding: 0; border-radius: 0; background: none; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
-.br-chips .ricon { display: none; }
+.olist .br-chips > span, .olist .br-mtag > span { display: inline-flex; align-items: center; gap: 4px; padding: 0; border-radius: 0; background: none; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
+.br-chips .ricon, .br-mtag .ricon { display: none; }
+/* Утасны картын баруун талын ГАНЦ шошго — өргөн дэлгэцэд нуугдана (шошгууд нэрний доор бүтнээрээ) */
+.br-mtag { display: none; }
 /* «Илгээгээгүй» · «Цуцлах хүсэлт» = анхааруулга: шар бичвэр + цэг */
-.br-chips > .br-qchip.none, .br-chips > .br-cxchip { color: var(--warn-ink); font-weight: 600; }
-.br-chips > .br-qchip.none::before, .br-chips > .br-cxchip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.br-chips > .br-qchip.none, .br-chips > .br-cxchip, .br-mtag > .br-qchip.none, .br-mtag > .br-cxchip { color: var(--warn-ink); font-weight: 600; }
+.br-chips > .br-qchip.none::before, .br-chips > .br-cxchip::before, .br-mtag > .br-qchip.none::before, .br-mtag > .br-cxchip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 /* Каталогт олдоогүй бараа — давхар захиалгын эрсдэл, улаан хэвээр */
-.br-chips > .br-badchip { color: var(--danger); font-weight: 600; }
-.br-chips > .br-badchip .ricon { display: inline-block; }
+.br-chips > .br-badchip, .br-mtag > .br-badchip { color: var(--danger); font-weight: 600; }
+.br-chips > .br-badchip .ricon, .br-mtag > .br-badchip .ricon { display: inline-block; }
 .ricon { width: 12px; height: 12px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ofilt-tool { display: inline-flex; align-items: center; gap: 6px; }
 .ofilt-tool .ricon { width: 14px; height: 14px; }
@@ -5239,21 +5279,18 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--warn) 22
 .olist-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); background: var(--panel); border: 1px solid var(--border-strong, var(--border)); border-radius: var(--r-md); padding: var(--space-2) var(--space-3); margin-bottom: 10px; font-size: var(--fs-sm); position: sticky; top: 4px; z-index: 5; }
 .olist-bulk b { font-size: var(--fs-base); }
 .obulk-all { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.obulk-k { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); background: var(--panel-hover); border-radius: var(--r-full); padding: 0 6px; }
+/* Бөөн үйлдлийн дараалал — «Төлбөр бүртгэх · 2 / 5 · #1833» + Зогсоох */
+.oqueue { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-bottom: 10px; padding: var(--space-2) var(--space-3); font-size: var(--fs-md); color: var(--text); background: color-mix(in srgb, var(--ord-primary) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--ord-primary) 35%, var(--border)); border-radius: var(--r-md); }
+.oqueue-l { flex: 1 1 auto; min-width: 0; }
+.oqueue-h { font-size: var(--fs-sm); color: var(--muted); }
+.oqueue-res { background: var(--panel); border-color: var(--border); }
 .obulk-sp { flex: 1; }
 
 /* ═══ УТСАНД / НОУТБУКТ (≤1320px) — мөр бүр КАРТ ═══════════════════════════
    Хүснэгтийн 8 багана тэр өргөнд багтахгүй. Карт: нэр + дүн · дугаар + төлөв ·
    авах хэлбэр + огноо · бүтэн өргөн төлбөрийн товч. */
 @media (max-width: 1320px) {
-  .ordv { grid-template-columns: 1fr; gap: var(--space-2); }
-  .ordv-side { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding-bottom: var(--space-1); scrollbar-width: none; }
-  .ordv-side::-webkit-scrollbar { display: none; }
-  /* Гүйлгэх талд бүдгэрэлт — «цааш бий» дохио (updatePillFade-ийн data-fade) */
-  .ordv-side[data-fade="r"]  { -webkit-mask-image: linear-gradient(to right, var(--bg) calc(100% - 28px), transparent); mask-image: linear-gradient(to right, var(--bg) calc(100% - 28px), transparent); }
-  .ordv-side[data-fade="l"]  { -webkit-mask-image: linear-gradient(to left,  var(--bg) calc(100% - 28px), transparent); mask-image: linear-gradient(to left,  var(--bg) calc(100% - 28px), transparent); }
-  .ordv-side[data-fade="lr"] { -webkit-mask-image: linear-gradient(to right, transparent, var(--bg) 28px, var(--bg) calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, var(--bg) 28px, var(--bg) calc(100% - 28px), transparent); }
-  .ordv-st { width: auto; flex: 0 0 auto; border-color: var(--border); background: var(--panel); min-height: 36px; }
-  .ordv-st-l { overflow: visible; }
   .otable-head { display: none; }
   .otable { background: none; border: none; border-radius: 0; overflow: visible; display: flex; flex-direction: column; gap: var(--space-3); }
   .olist-row > summary {
@@ -5283,20 +5320,47 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--warn) 22
   .br-cust { font-size: var(--fs-base); font-weight: 700; }
   .br-pay-btn { width: 100%; min-height: var(--tap); font-size: var(--fs-md); }
   .olist-detail { border: 1px solid var(--border); border-top: none; border-radius: 0 0 var(--r-lg) var(--r-lg); }
-  .orders-sumline { white-space: normal; padding-right: var(--space-1); }
 }
 @media (max-width: 720px) {
-  /* Шүүлтүүр эвхэгдэнэ — жагсаалт нүдэнд шууд харагдана */
-  .orders-controls { flex-direction: column; align-items: stretch; }
-  .ofilt-bar { flex: 0 0 auto; }
-  .ofilt-toggle { display: inline-flex; }
-  .ofilt-body { display: none; }
-  .ofilt-body.on { display: flex; }
-  .ofilt-sel { flex: 1 1 46%; min-width: 0; }
+  /* Хайлт бүтэн мөрөнд, бусад шүүлт доор нь */
+  .orders-search { flex-basis: 100%; }
   /* Хуруунд — товч, чагт томроно */
   .br-status { font-size: var(--fs-md); }
   .br-dates { font-size: var(--fs-md); }
   .olist-sel { width: 20px; height: 20px; }
+}
+/* ═══ УТАС (≤640px) — батлагдсан утасны загвар (2026-12-10) ═══════════════════
+   Карт: нэр + дүн · дугаар + төлөв + ГАНЦ шошго баруун талд · авах хэлбэр + огноо ·
+   бүтэн өргөн төлбөрийн товч. Аватаргүй. Тойм карт, табууд хажуу тийш гүйнэ. */
+@media (max-width: 640px) {
+  .orders-head { justify-content: space-between; }
+  /* Захиалгын хуудсанд «+» нэг л байна: доод нийтлэг «+» (FAB) зөвхөн ЭНД нуугдана, бусад хуудсанд хэвээр */
+  body.view-orders .fab { display: none; }
+  .orders-head .oh-plus { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; font-family: inherit; font-size: var(--fs-xl); font-weight: 500; line-height: 1; color: var(--panel); background: var(--ord-primary); border: none; border-radius: var(--r-lg); cursor: pointer; }
+  /* Хайлт хамгийн дээр (картаас өмнө) — .ordv-main-ийн хүүхдүүд .ordv-ийн мөрөнд орно */
+  .ordv { display: flex; flex-direction: column; }
+  .ordv-main { display: contents; }
+  .orders-controls { order: -1; }
+  .orders-controls > .ofilt-sel { flex: 1 1 140px; width: 0; min-width: 0; }   /* урт «Эрэмбэ:» нэр 320px утсанд хуудсыг өргөсгөхгүй */
+  .okpis { contain: inline-size; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; gap: var(--space-2); margin-bottom: var(--space-3); }
+  .okpis::-webkit-scrollbar { display: none; }
+  .okpis .okpi { flex: 0 0 auto; min-width: 150px; max-width: 72%; scroll-snap-align: start; }
+  .okpis .okpi-rev { order: -2; }
+  .okpis .okpi-warn { order: -1; }
+  .ordv-tabs { border-bottom: none; gap: var(--space-2); padding-bottom: var(--space-1); }
+  .ordv-tab { margin: 0; min-height: 40px; padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--r-full); background: var(--panel); color: var(--text); }
+  .ordv-tab.on { background: var(--ord-primary); border-color: var(--ord-primary); color: var(--panel); }
+  .ordv-tab-n, .ordv-tab.on .ordv-tab-n, .ordv-tab-warn .ordv-tab-n, .ordv-tab-hot .ordv-tab-n { background: none; padding: 0; font-size: var(--fs-md); color: inherit; }
+  .ordv-tab-warn, .ordv-tab-hot { color: var(--warn-ink); }
+  .olist-row > summary .br-av, .olist-row > summary .br-chips { display: none; }
+  .olist-row > summary .br-mtag { display: block; grid-column: 3 / 5; grid-row: 2; justify-self: end; align-self: center; min-width: 0; }
+  .olist-row > summary .br-sel:not(:empty) ~ .br-mtag { grid-column: 3; }
+  .olist-row > summary .br-status-cell { grid-column: 2; }
+  .br-dates { font-weight: 400; }
+  /* Авах хэлбэр + огноо нэг мөрөнд: шошго тогтмол өргөнтэй тул огноо карт бүрд нэг шугамд эхэлнэ */
+  .olist-row > summary .br-dlv-cell { grid-column: 1 / -1; grid-row: 3; justify-self: start; }
+  .olist-row > summary .br-dates { grid-column: 1 / -1; grid-row: 3; justify-self: start; margin-left: calc(var(--m-dlv-w) + var(--space-3)); }
+  .olist-row > summary .br-dlv { min-width: var(--m-dlv-w); justify-content: center; }
 }
 .otab { font-family: inherit; font-size: 13px; font-weight: 500; color: var(--muted); background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 9px 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; transition: color .12s; }
 .otab:hover { color: var(--text); }
@@ -8051,8 +8115,6 @@ select.no-asar-len {
 .modal.onote-modal { max-width: var(--onote-modal-w); }
 
 
-.sum-lead { color: var(--muted); }
-.sum-unsent { color: var(--warn); font-weight: 700; }
 
 
 .br-cxreason { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); padding: 2px 7px; border-radius: 999px; cursor: help; background: color-mix(in srgb, var(--danger) 10%, var(--panel)); color: var(--danger); }
@@ -11607,3 +11669,31 @@ select.no-asar-len {
 .ebq-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); border: 1px dashed var(--primary); background: var(--primary-soft); border-radius: var(--r-md); padding: 8px 12px; margin: 8px 0; color: var(--primary); }
 .rfq-done { color: var(--ok); }
 .ebq-edit { border: none; background: none; color: var(--primary); text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
+
+/* ━━━ Захиалгын хуудас PR E (2026-12-11): «Өнөөдөр» дэд шүүлт + цэгцэлсэн карт ━━━ */
+.ordv-sub { display: flex; gap: var(--space-2); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: calc(-1 * var(--space-1)) 0 var(--space-3); }
+.ordv-sub::-webkit-scrollbar { display: none; }
+.ordv-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--fs-sm); color: var(--text-soft); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-full); padding: 5px var(--space-3); min-height: 32px; cursor: pointer; white-space: nowrap; }
+.ordv-chip.on { background: var(--ord-primary); border-color: var(--ord-primary); color: var(--on-primary); }
+.ordv-chip-n { font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; opacity: .8; }
+.order-card .order-head-l .br-dlv { margin-left: var(--space-1); }
+.ocard-sub { margin-top: calc(-1 * var(--space-1)); }
+.order-card > .order-period { font-size: var(--fs-md); margin: var(--space-2) 0; }
+.ocm { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin: var(--space-2) 0; }
+.ocm-c { padding: var(--space-2) 10px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ocm-c:last-child { border-right: 0; }
+.ocm-c small { font-size: var(--fs-xs); color: var(--muted); }
+.ocm-c strong { font-size: var(--fs-md); font-weight: 700; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ocm-c strong.ocm-ok { color: var(--ok); }
+.ocm-owe { font-size: var(--fs-xs); font-weight: 600; color: var(--warn-ink); background: var(--warn-soft); border-radius: var(--r-sm); padding: 1px 6px; align-self: flex-start; white-space: nowrap; }
+.ocm-c .ocm-st { align-self: flex-start; font-size: var(--fs-xs); }
+.ocard-stage { display: flex; align-items: center; gap: var(--space-2); background: var(--panel-hover); border-radius: 8px; padding: 6px var(--space-2); font-size: var(--fs-sm); color: var(--muted); margin: var(--space-2) 0; }
+.ocard-stage b { color: var(--text); }
+.ocard-stage-ph { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); cursor: pointer; flex-shrink: 0; }
+.ocard-more { margin: var(--space-2) 0; }
+.ocard-more-s { cursor: pointer; font-size: var(--fs-sm); font-weight: 600; color: var(--ord-primary); padding: var(--space-1) 0; min-height: 32px; display: flex; align-items: center; }
+.ocard-more-b { padding: var(--space-1) 0 0 var(--space-2); border-left: 2px solid var(--border); }
+@media (max-width: 480px) {
+  .ocm-c { padding: 6px var(--space-2); }
+  .ocm-c strong { font-size: var(--fs-sm); }
+}

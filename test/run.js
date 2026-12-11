@@ -23642,6 +23642,8 @@ async function swFetchTests() {
     ok(/\.oh-plus \{ display: none; \}/.test(cssC) && /\.orders-head \.oh-plus \{ display: inline-flex;/.test(m640), 'утас: «+» товч зөвхөн утсанд');
     ok(/body\.role-daily #orders-new-plus,/.test(cssC), 'утас: өдрийн ажилтанд «+» нуугдана (хуучин #new-order-btn дүрэмтэй ижил)');
     ok(/getElementById\('orders-new-plus'\)\?\.addEventListener\('click', \(\) => openNewOrder\(\)\)/.test(srcC), 'утас: «+» шинэ захиалгын цонх нээнэ');
+    ok(/body\.view-orders \.fab \{ display: none; \}/.test(m640) && !/body\.view-orders \.fab/.test(cssC.replace(m640, '')), 'утас: доод «+» зөвхөн захиалгын хуудсанд, ≤640px дээр нуугдана (давхар «+» үгүй)');
+    ok(/classList\.toggle\('view-orders', state\.view === 'orders'\)/.test(srcC), 'утас: хуудас солиход тэмдэг шинэчлэгдэнэ — бусад хуудсанд доод «+» буцаж гарна');
   }
   ok(/\.order-meta \.ord-pos \{ color: var\(--ok\); \}/.test(cssC), 'CSS: ашгийн өнгө .order-meta b-ээс илүү онцлогтой');
   st.isCEO = keep.ceo; st.appOrders = keep.ao;

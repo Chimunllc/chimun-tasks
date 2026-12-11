@@ -5328,6 +5328,8 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--warn) 22
    бүтэн өргөн төлбөрийн товч. Аватаргүй. Тойм карт, табууд хажуу тийш гүйнэ. */
 @media (max-width: 640px) {
   .orders-head { justify-content: space-between; }
+  /* Захиалгын хуудсанд «+» нэг л байна: доод нийтлэг «+» (FAB) зөвхөн ЭНД нуугдана, бусад хуудсанд хэвээр */
+  body.view-orders .fab { display: none; }
   .orders-head .oh-plus { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; font-family: inherit; font-size: var(--fs-xl); font-weight: 500; line-height: 1; color: var(--panel); background: var(--ord-primary); border: none; border-radius: var(--r-lg); cursor: pointer; }
   /* Хайлт хамгийн дээр (картаас өмнө) — .ordv-main-ийн хүүхдүүд .ordv-ийн мөрөнд орно */
   .ordv { display: flex; flex-direction: column; }

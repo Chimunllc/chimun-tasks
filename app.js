@@ -4639,6 +4639,8 @@ function render() {
   // View СОЛИГДОХОД тухайн view-ийн датаг шинээр татна → бусад төхөөрөмж дээр хийсэн
   // өөрчлөлт (захиалга/бараа/шилжүүлэг) навигац хиймэгц шууд харагдана (re-login хэрэггүй).
   if (state._renderedView !== state.view) { state._renderedView = state.view; if (typeof refreshViewData === 'function') setTimeout(refreshViewData, 0); }
+  // Захиалгын хуудас утсанд өөрийн баруун дээд «+»-тэй (≤640px) — доод нийтлэг «+» (FAB) давхардахгүй (CSS)
+  if (document.body && document.body.classList) document.body.classList.toggle('view-orders', state.view === 'orders');
   const blSel = document.getElementById('branch-lens');
   if (blSel) {
     const allowed = allowedLenses();

@@ -85,6 +85,7 @@
     --otable-cols: 20px 56px minmax(160px, 1fr) 140px 120px 96px 100px 132px;
     /* Төлбөрийн товч — «✓ Төлсөн / Дутуу · бүртгэх / + Төлбөр бүртгэх» бүгд ИЖИЛ өргөн */
     --pay-btn-w: 128px;
+    --m-dlv-w: 122px;                       /* утасны картын «Авах хэлбэр» шошгоны өргөн */
 
     /* ── ЗАХИАЛГЫН ЖАГСААЛТ (2026-12-10 шинэ загвар) ──
        ⚠ Өнгө бүр styles.css-д АЛЬ ХЭДИЙН байгаа бичиглэл эсвэл color-mix — debt-check
@@ -4248,6 +4249,7 @@ body.role-daily .mobile-nav-item[data-view="finance"],
 body.role-daily #new-task-btn,
 body.role-daily #new-finance-btn,
 body.role-daily #new-order-btn,
+body.role-daily #orders-new-plus,
 body.role-daily #export-btn,
 body.role-daily #nav-projects-label,
 body.role-daily #project-list,
@@ -5114,6 +5116,7 @@ summary.order-items-toggle { cursor: pointer; }
 .oseg-b.on { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: var(--shadow-xs); }
 .orders-head .oh-new { background: var(--ord-primary); border-color: var(--ord-primary); }
 .oh-new-plus { font-weight: 700; }
+.oh-plus { display: none; }
 
 /* ── ТОЙМ — 5 карт. Тоо нь өмнөх тоймын мөртэй ижил ── */
 .okpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
@@ -5219,14 +5222,16 @@ summary.order-items-toggle { cursor: pointer; }
 
 /* ── Шошго = нэрний доорх ЖИЖИГ САРААЛ мөр. Зөвхөн анхааруулга өнгөтэй ── */
 .br-chips { display: flex; align-items: center; flex-wrap: wrap; white-space: normal; gap: 2px 10px; font-size: var(--fs-sm); color: var(--muted); line-height: 1.4; }
-.olist .br-chips > span { display: inline-flex; align-items: center; gap: 4px; padding: 0; border-radius: 0; background: none; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
-.br-chips .ricon { display: none; }
+.olist .br-chips > span, .olist .br-mtag > span { display: inline-flex; align-items: center; gap: 4px; padding: 0; border-radius: 0; background: none; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
+.br-chips .ricon, .br-mtag .ricon { display: none; }
+/* Утасны картын баруун талын ГАНЦ шошго — өргөн дэлгэцэд нуугдана (шошгууд нэрний доор бүтнээрээ) */
+.br-mtag { display: none; }
 /* «Илгээгээгүй» · «Цуцлах хүсэлт» = анхааруулга: шар бичвэр + цэг */
-.br-chips > .br-qchip.none, .br-chips > .br-cxchip { color: var(--warn-ink); font-weight: 600; }
-.br-chips > .br-qchip.none::before, .br-chips > .br-cxchip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.br-chips > .br-qchip.none, .br-chips > .br-cxchip, .br-mtag > .br-qchip.none, .br-mtag > .br-cxchip { color: var(--warn-ink); font-weight: 600; }
+.br-chips > .br-qchip.none::before, .br-chips > .br-cxchip::before, .br-mtag > .br-qchip.none::before, .br-mtag > .br-cxchip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 /* Каталогт олдоогүй бараа — давхар захиалгын эрсдэл, улаан хэвээр */
-.br-chips > .br-badchip { color: var(--danger); font-weight: 600; }
-.br-chips > .br-badchip .ricon { display: inline-block; }
+.br-chips > .br-badchip, .br-mtag > .br-badchip { color: var(--danger); font-weight: 600; }
+.br-chips > .br-badchip .ricon, .br-mtag > .br-badchip .ricon { display: inline-block; }
 .ricon { width: 12px; height: 12px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ofilt-tool { display: inline-flex; align-items: center; gap: 6px; }
 .ofilt-tool .ricon { width: 14px; height: 14px; }
@@ -5317,6 +5322,37 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--warn) 22
   .br-status { font-size: var(--fs-md); }
   .br-dates { font-size: var(--fs-md); }
   .olist-sel { width: 20px; height: 20px; }
+}
+/* ═══ УТАС (≤640px) — батлагдсан утасны загвар (2026-12-10) ═══════════════════
+   Карт: нэр + дүн · дугаар + төлөв + ГАНЦ шошго баруун талд · авах хэлбэр + огноо ·
+   бүтэн өргөн төлбөрийн товч. Аватаргүй. Тойм карт, табууд хажуу тийш гүйнэ. */
+@media (max-width: 640px) {
+  .orders-head { justify-content: space-between; }
+  .orders-head .oh-plus { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; font-family: inherit; font-size: var(--fs-xl); font-weight: 500; line-height: 1; color: var(--panel); background: var(--ord-primary); border: none; border-radius: var(--r-lg); cursor: pointer; }
+  /* Хайлт хамгийн дээр (картаас өмнө) — .ordv-main-ийн хүүхдүүд .ordv-ийн мөрөнд орно */
+  .ordv { display: flex; flex-direction: column; }
+  .ordv-main { display: contents; }
+  .orders-controls { order: -1; }
+  .orders-controls > .ofilt-sel { flex: 1 1 140px; width: 0; min-width: 0; }   /* урт «Эрэмбэ:» нэр 320px утсанд хуудсыг өргөсгөхгүй */
+  .okpis { contain: inline-size; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; gap: var(--space-2); margin-bottom: var(--space-3); }
+  .okpis::-webkit-scrollbar { display: none; }
+  .okpis .okpi { flex: 0 0 auto; min-width: 150px; max-width: 72%; scroll-snap-align: start; }
+  .okpis .okpi-rev { order: -2; }
+  .okpis .okpi-warn { order: -1; }
+  .ordv-tabs { border-bottom: none; gap: var(--space-2); padding-bottom: var(--space-1); }
+  .ordv-tab { margin: 0; min-height: 40px; padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--r-full); background: var(--panel); color: var(--text); }
+  .ordv-tab.on { background: var(--ord-primary); border-color: var(--ord-primary); color: var(--panel); }
+  .ordv-tab-n, .ordv-tab.on .ordv-tab-n, .ordv-tab-warn .ordv-tab-n, .ordv-tab-hot .ordv-tab-n { background: none; padding: 0; font-size: var(--fs-md); color: inherit; }
+  .ordv-tab-warn, .ordv-tab-hot { color: var(--warn-ink); }
+  .olist-row > summary .br-av, .olist-row > summary .br-chips { display: none; }
+  .olist-row > summary .br-mtag { display: block; grid-column: 3 / 5; grid-row: 2; justify-self: end; align-self: center; min-width: 0; }
+  .olist-row > summary .br-sel:not(:empty) ~ .br-mtag { grid-column: 3; }
+  .olist-row > summary .br-status-cell { grid-column: 2; }
+  .br-dates { font-weight: 400; }
+  /* Авах хэлбэр + огноо нэг мөрөнд: шошго тогтмол өргөнтэй тул огноо карт бүрд нэг шугамд эхэлнэ */
+  .olist-row > summary .br-dlv-cell { grid-column: 1 / -1; grid-row: 3; justify-self: start; }
+  .olist-row > summary .br-dates { grid-column: 1 / -1; grid-row: 3; justify-self: start; margin-left: calc(var(--m-dlv-w) + var(--space-3)); }
+  .olist-row > summary .br-dlv { min-width: var(--m-dlv-w); justify-content: center; }
 }
 .otab { font-family: inherit; font-size: 13px; font-weight: 500; color: var(--muted); background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 9px 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; transition: color .12s; }
 .otab:hover { color: var(--text); }

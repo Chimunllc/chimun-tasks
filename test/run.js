@@ -23629,6 +23629,19 @@ async function swFetchTests() {
     const stRules = (cssC.match(/\.br-status\.st-[a-z]+\s*\{[^}]*\}/g) || []).join(' ');
     ok(stRules.length > 100 && !/--warn|--danger/.test(stRules), 'төлөв: CSS-ийн 7 гэр бүлд улаан/шар өнгө ашиглагдаагүй');
     ok(/\.br-pay-btn \{[^}]*width: var\(--pay-btn-w\)/.test(cssC), 'төлбөр: товчнууд ИЖИЛ өргөнтэй (нэг токен)');
+    // ── Утасны карт (≤640px, PR D): ганц шошго баруун талд, аватаргүй ──
+    const mtag = (h) => (h.match(/<span class="br-mtag">([^]*?)<\/span>\s*<span class="br-dlv-cell">/) || [])[1];
+    ok(/br-qchip none/.test(mtag(row(mk('draft', { paid_mnt: 0 })))), 'утас: илгээгээгүй ноорогт «Илгээгээгүй» шошго');
+    const dep = row(mk('reserved', { deposit_mnt: 50000, _app: true, stage_meta: { quotes: [{ at: '2026-12-01' }] } }));
+    ok(/br-depchip/.test(mtag(dep)) && !/br-qchip/.test(mtag(dep)), 'утас: «N мессеж» биш, «Барьцаатай» шошго (мессеж ердийн тохиолдол)');
+    eq(mtag(row(mk('reserved', { deposit_mnt: 0, source: 'app' }))), '', 'утас: шошгогүй захиалгад хоосон');
+    ok(/\.br-mtag \{ display: none; \}/.test(cssC), 'утас: ганц шошго өргөн дэлгэцэд нуугдана (шошгууд нэрний доор бүтэн)');
+    const m640 = (() => { const i = cssC.indexOf('/* ═══ УТАС (≤640px)'); const s = cssC.indexOf('@media (max-width: 640px) {', i); let d = 0, k = cssC.indexOf('{', s); for (; k < cssC.length; k++) { if (cssC[k] === '{') d++; else if (cssC[k] === '}') { d--; if (!d) break; } } return cssC.slice(s, k); })();
+    ok(/\.br-av, \.olist-row > summary \.br-chips \{ display: none; \}/.test(m640) && /\.br-mtag \{ display: block;/.test(m640), 'утас: аватар, шошгын мөр нуугдаж ганц шошго гарна — ЗӨВХӨН ≤640px');
+    ok(/\.okpis \{[^}]*overflow-x: auto/.test(m640) && /\.okpis \.okpi-warn \{ order: -1; \}/.test(m640), 'утас: тойм карт хажуу тийш гүйнэ, «Илгээгээгүй» урд');
+    ok(/\.oh-plus \{ display: none; \}/.test(cssC) && /\.orders-head \.oh-plus \{ display: inline-flex;/.test(m640), 'утас: «+» товч зөвхөн утсанд');
+    ok(/body\.role-daily #orders-new-plus,/.test(cssC), 'утас: өдрийн ажилтанд «+» нуугдана (хуучин #new-order-btn дүрэмтэй ижил)');
+    ok(/getElementById\('orders-new-plus'\)\?\.addEventListener\('click', \(\) => openNewOrder\(\)\)/.test(srcC), 'утас: «+» шинэ захиалгын цонх нээнэ');
   }
   ok(/\.order-meta \.ord-pos \{ color: var\(--ok\); \}/.test(cssC), 'CSS: ашгийн өнгө .order-meta b-ээс илүү онцлогтой');
   st.isCEO = keep.ceo; st.appOrders = keep.ao;

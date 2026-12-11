@@ -11368,12 +11368,16 @@ function orderListRow(e, k, todayStr) {
   const _chips = (_money ? [quoteChip, depWarn, srcChip, vatChip, cxReasonChip, badChip, cxChip] : [badChip, cxChip]).filter(Boolean);
   // Нэг сав дотор — утсанд шошгууд БҮГД доод мөрөнд бууж, харилцагчийн нэр бүтэн өргөн авна
   const chips = _chips.length ? `<span class="br-chips">${_chips.join('')}</span>` : '';
+  // Утасны картад нэг л шошго (баруун талд): эрсдэл → цуцлах хүсэлт → илгээгээгүй → барьцаа → сайт.
+  // «N мессеж» нь ердийн тохиолдол тул утсанд гаргахгүй. Өргөн дэлгэцэд нуугдана (CSS).
+  const _mtag = (_money ? [badChip, cxChip, /br-qchip none/.test(quoteChip) ? quoteChip : '', depWarn, srcChip, cxReasonChip] : [badChip, cxChip]).find(Boolean) || '';
   const _custNm = orderCustName(o);   // байгууллагын захиалгад = байгууллага (гэрээний тал)
   return `<details class="olist-row${_money ? '' : ' compact'} ${urgCls}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
     <span class="br-sel">${selBox}</span>
     <span class="br-id"><span class="br-num">#${o.number ?? ''}</span></span>
     <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust-txt"><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${chips}</span></span>
     ${statusCell}
+    <span class="br-mtag">${_mtag}</span>
     <span class="br-dlv-cell">${dlvBadge}</span>
     <span class="br-dates"${(() => {
       const ld = orderLeadDays(o);
@@ -11737,6 +11741,7 @@ function renderOrders() {
       <button type="button" class="oseg-b${state.ordersCal ? ' on' : ''}" data-ocalmode="cal" aria-pressed="${!!state.ordersCal}" title="Өдөр бүр юу гарах, юу буцаж ирэхийг харах">Календарь</button>
     </div>
     <button class="btn btn-primary oh-new" id="new-order-btn" aria-label="Шинэ захиалга"><span class="oh-new-plus" aria-hidden="true">+</span><span class="oh-new-l"> Шинэ захиалга</span></button>
+    <button type="button" class="oh-plus" id="orders-new-plus" aria-label="Шинэ захиалга" title="Шинэ захиалга">+</button>
   </div>`;
 
   // Захиалгыг lazy татна.
@@ -11888,7 +11893,7 @@ function renderOrders() {
   const kpis = `<div class="okpis" aria-label="Тойм">${_kpi('', `Захиалга · ${ymF ? escapeHtml(ymF) : 'бүх хугацаа'}`, saleN.toLocaleString('mn-MN'),
       _ls.median == null ? 'баталгаажсан' : `дунджаар ${_ls.median} хоногийн өмнө`,
       _ls.median == null ? '' : `Захиалга ирсэн өдрөөс арга хэмжээ хүртэлх хоног (медиан). ${_ls.sameDay} нь тэр өдрөө, ${_ls.within2} нь 2 хоногийн дотор, ${_ls.over14} нь 2 долоо хоногоос эрт ирсэн.`)}${
-    _seeMoney ? _kpi('', 'Борлуулалт', `<span class="osum-rev">${fmtMoney(sumTotal)}</span>`, 'ноорог, цуцалсан ороогүй', 'Барьцаа хасагдсан (буцаадаг тул орлого биш).') : ''}${
+    _seeMoney ? _kpi('okpi-rev', 'Борлуулалт', `<span class="osum-rev">${fmtMoney(sumTotal)}</span>`, 'ноорог, цуцалсан ороогүй', 'Барьцаа хасагдсан (буцаадаг тул орлого биш).') : ''}${
     _seeMoney && _site.site ? _kpi('sum-site', 'Сайтаас', `${_site.site}<span class="okpi-of">/${_site.total}</span>`, `${_site.pct}%`, 'Booqable түүхийг хасч тооцов (гарсан систем). Сайт хэдэн захиалга авчирсныг харуулна.') : ''}${
     _seeMoney ? _kpi('sum-pipeline', 'Ноорог', String(_draftE.length), `боломжит ${fmtMoney(sumDraft)}`, 'Ноорог захиалгын нийт дүн — хэдэн төгрөгний үнийн санал явсныг харуулна. Борлуулалт БИШ, санхүүд ОРОХГҮЙ.') : ''}${
     _seeMoney ? `<button type="button" class="okpi okpi-warn sum-unsent" data-ofilter="unsent" title="Ноорог боловч үнийн санал илгээгээгүй. Захиалга нээж «📄 Үнийн санал» дарж илгээнэ."><span class="okpi-l">Илгээгээгүй</span><b class="okpi-v">${_unsentN}</b><span class="okpi-s">дарж жагсаах →</span></button>` : ''}</div>`;
@@ -11961,6 +11966,8 @@ function attachOrdersHandlers() {
   }
   // Шинэ захиалга үүсгэх / app захиалга засах·устгах
   document.getElementById('new-order-btn')?.addEventListener('click', () => openNewOrder());
+  // Утасны «+» (≤640px). Аппын хуучин дүрэм #new-order-btn-ийг утсанд нуудаг тул тусдаа товч.
+  document.getElementById('orders-new-plus')?.addEventListener('click', () => openNewOrder());
   document.getElementById('orders-report-btn')?.addEventListener('click', openCompletedReport);
   document.getElementById('orders-manage-btn')?.addEventListener('click', () => { state.ordersSelect = !state.ordersSelect; if (!state.ordersSelect) state.ordersSelected = new Set(); render(); });
   document.querySelectorAll('[data-sel-id]').forEach(cb => cb.addEventListener('change', () => {

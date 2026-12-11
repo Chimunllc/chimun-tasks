@@ -4639,6 +4639,8 @@ function render() {
   // View СОЛИГДОХОД тухайн view-ийн датаг шинээр татна → бусад төхөөрөмж дээр хийсэн
   // өөрчлөлт (захиалга/бараа/шилжүүлэг) навигац хиймэгц шууд харагдана (re-login хэрэггүй).
   if (state._renderedView !== state.view) { state._renderedView = state.view; if (typeof refreshViewData === 'function') setTimeout(refreshViewData, 0); }
+  // Захиалгын хуудас утсанд өөрийн баруун дээд «+»-тэй (≤640px) — доод нийтлэг «+» (FAB) давхардахгүй (CSS)
+  if (document.body && document.body.classList) document.body.classList.toggle('view-orders', state.view === 'orders');
   const blSel = document.getElementById('branch-lens');
   if (blSel) {
     const allowed = allowedLenses();
@@ -11368,12 +11370,16 @@ function orderListRow(e, k, todayStr) {
   const _chips = (_money ? [quoteChip, depWarn, srcChip, vatChip, cxReasonChip, badChip, cxChip] : [badChip, cxChip]).filter(Boolean);
   // Нэг сав дотор — утсанд шошгууд БҮГД доод мөрөнд бууж, харилцагчийн нэр бүтэн өргөн авна
   const chips = _chips.length ? `<span class="br-chips">${_chips.join('')}</span>` : '';
+  // Утасны картад нэг л шошго (баруун талд): эрсдэл → цуцлах хүсэлт → илгээгээгүй → барьцаа → сайт.
+  // «N мессеж» нь ердийн тохиолдол тул утсанд гаргахгүй. Өргөн дэлгэцэд нуугдана (CSS).
+  const _mtag = (_money ? [badChip, cxChip, /br-qchip none/.test(quoteChip) ? quoteChip : '', depWarn, srcChip, cxReasonChip] : [badChip, cxChip]).find(Boolean) || '';
   const _custNm = orderCustName(o);   // байгууллагын захиалгад = байгууллага (гэрээний тал)
   return `<details class="olist-row${_money ? '' : ' compact'} ${urgCls}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
     <span class="br-sel">${selBox}</span>
     <span class="br-id"><span class="br-num">#${o.number ?? ''}</span></span>
     <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust-txt"><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${chips}</span></span>
     ${statusCell}
+    <span class="br-mtag">${_mtag}</span>
     <span class="br-dlv-cell">${dlvBadge}</span>
     <span class="br-dates"${(() => {
       const ld = orderLeadDays(o);
@@ -11417,12 +11423,13 @@ function orderGroupSub(g, todayStr, n) {
   }
   return `· ${day}${n} захиалга`;
 }
-function orderListHtml(shown, todayStr, cap, grouped, headHtml) {
+function orderListHtml(shown, todayStr, cap, grouped, headHtml, from) {
   const nOf = {};
   if (grouped) shown.forEach(e => { const g = orderTimeGroup(e.o, todayStr); nOf[g] = (nOf[g] || 0) + 1; });
   // Толгой мөр нь хүснэгт БҮРИЙН дотор (бүлэг бүр өөрийн толгойтой карт — шинэ загвар).
   let out = '', cur = null, open = false;
-  shown.slice(0, cap).forEach(e => {
+  const _f = Number(from) || 0;   // хуудасны эхлэл — бүлгийн тоо (nOf) БҮХ жагсаалтаас
+  shown.slice(_f, _f + cap).forEach(e => {
     if (grouped) {
       const g = orderTimeGroup(e.o, todayStr);
       if (g !== cur) {
@@ -11435,6 +11442,14 @@ function orderListHtml(shown, todayStr, cap, grouped, headHtml) {
     out += orderListRow(e, e.o.status, todayStr);
   });
   return `<div class="olist">${out}${open ? '</div>' : ''}</div>`;
+}
+// Хуудаслалт (2026-12-10): 30 мөр. Дугаар — эхний, сүүлийн, одоогийн ±1; завсар нь «…».
+const ORDER_PAGE_SIZE = 30;
+function orderPagerNums(page, pages) {
+  const arr = [...new Set([1, pages, page - 1, page, page + 1])].filter(p => p >= 1 && p <= pages).sort((a, b) => a - b);
+  const out = [];
+  arr.forEach((p, i) => { if (i && p - arr[i - 1] > 1) out.push('…'); out.push(p); });
+  return out;
 }
 // Жагсаалтын эрэмбийн сонголт. Эхнийх = default (хугацаагаар бүлэглэнэ).
 const ORDER_SORT_OPTS = [
@@ -11718,12 +11733,17 @@ function renderOrders() {
   state.ordersSort = state.ordersSort || 'smart';
   const q = (state.ordersSearch || '').trim().toLowerCase();
 
-  // Гарчиг header-т аль хэдийн бий (давхардуулахгүй) — энд зөвхөн үйлдлийн товчнууд
+  // Гарчиг + дэд гарчиг аппын толгойд аль хэдийн бий (давхардуулахгүй). Энд: «Жагсаалт | Календарь»
+  // сэлгэгч + ГАНЦ «+ Шинэ захиалга» (2026-12-10 шинэ загвар). «📥 Дууссан», «☑ Удирдах» нь
+  // «Дууссан, архив» цэс рүү шилжсэн. ⚠ Аппын толгойн «+ Шинэ» = ДААЛГАВАР үүсгэх нийтлэг товч
+  // (бүх дэлгэцэд) — захиалгынх биш тул хөндөөгүй.
   const head = `<div class="orders-head">
-    ${canSeeOrderMoney() ? `<button class="btn btn-sm" id="orders-report-btn" title="Дууссан захиалгыг огноогоор харах + татах">📥 Дууссан</button>` : ''}
-    ${state.isCEO ? `<button class="btn btn-sm${state.ordersSelect ? ' on' : ''}" id="orders-manage-btn">${state.ordersSelect ? '✕ Болих' : '☑ Удирдах'}</button>` : ''}
-    <button class="btn btn-sm${state.ordersCal ? ' on' : ''}" id="orders-cal-btn" title="Өдөр бүр юу гарах, юу буцаж ирэхийг харах">${state.ordersCal ? '📋 Жагсаалт' : '📅 Календарь'}</button>
-    <button class="btn btn-sm btn-primary" id="new-order-btn">+ Шинэ захиалга</button>
+    <div class="oseg" role="group" aria-label="Харагдац">
+      <button type="button" class="oseg-b${state.ordersCal ? '' : ' on'}" data-ocalmode="list" aria-pressed="${!state.ordersCal}">Жагсаалт</button>
+      <button type="button" class="oseg-b${state.ordersCal ? ' on' : ''}" data-ocalmode="cal" aria-pressed="${!!state.ordersCal}" title="Өдөр бүр юу гарах, юу буцаж ирэхийг харах">Календарь</button>
+    </div>
+    <button class="btn btn-primary oh-new" id="new-order-btn" aria-label="Шинэ захиалга"><span class="oh-new-plus" aria-hidden="true">+</span><span class="oh-new-l"> Шинэ захиалга</span></button>
+    <button type="button" class="oh-plus" id="orders-new-plus" aria-label="Шинэ захиалга" title="Шинэ захиалга">+</button>
   </div>`;
 
   // Захиалгыг lazy татна.
@@ -11741,30 +11761,32 @@ function renderOrders() {
 
   const _t = new Date();
   const todayStr = `${_t.getFullYear()}-${String(_t.getMonth() + 1).padStart(2, '0')}-${String(_t.getDate()).padStart(2, '0')}`;
-  // Sidebar түлхүүр = бакетын түлхүүр (draft/active/done/archived/canceled/deleted) — bucketOf-оор шүүнэ.
+  // Табын түлхүүр (2026-12-10). «Бүгд» = идэвхтэй (ноорог + захиалсан); Дууссан / Архивласан /
+  // Цуцалсан / Больсон нь «Дууссан, архив» цэсэнд (bucketOf-оор). ⚠ Хайлт бичсэн үед «Бүгд» нь
+  // өмнөх шигээ цуцалсан/больсноос БУСАД БҮХ захиалгаас хайна — эс бөгөөс хуучин захиалгыг
+  // дугаараар нь хайхад олдохгүй болно.
+  const _OPEN_B = ['draft', 'active'];
   const matchFilter = (e, f) => {
     if (f === 'cxreq') return orderHasOpenCancelReq(e.o);   // ⏳ шийдвэр хүлээж буй цуцлах хүсэлт
     if (f === 'rfq') return orderRefundDue(e.o).total > 0;   // ↩ буцаах ёстой мөнгө (барьцаа/цуцлалт/илүү төлөлт)
     if (f === 'ebq') return orderNeedsEbarimt(e.o, ebarimtMatchedNos());   // 🧾 e-barimt шивээгүй байгууллага
-    if (f === 'all') return !['canceled', 'deleted'].includes(bucketOf(e.o.status));   // Бүгд — цуцалсан/устгасныг хасна
-    return bucketOf(e.o.status) === f;
+    const b = bucketOf(e.o.status);
+    if (f === 'all') return q ? !['canceled', 'deleted'].includes(b) : _OPEN_B.includes(b);
+    if (f === 'today' || f === 'tomorrow') return _OPEN_B.includes(b) && orderTimeGroup(e.o, todayStr) === f;
+    if (f === 'unpaid') return (b === 'active' || b === 'done') && orderOwed(e.o) > 0;   // авлага үүссэн, дутуу
+    if (f === 'unsent') return String(e.o.status) === 'draft' && quotesOf(e.o).length === 0;
+    return b === f;
   };
 
-  // ── Зүүн статус sidebar — 6 ҮНДСЭН бүлэг. "Захиалсан" = идэвхтэй бүх шат
-  // (Бэлдсэн/Хүргэгдэж/Түрээсэнд/Буцаалт замд...) — нарийн статус нь мөрөнд харагдана.
-  const _SIDE_ALL = [
-    { key: 'all', label: 'Бүгд' },
-    { key: 'draft', label: 'Ноорог', dot: '#6B7280' },
-    { key: 'active', label: 'Захиалсан', dot: '#D97706' },
-    { key: 'done', label: 'Дууссан', dot: '#16A34A' },
-    { key: 'archived', label: 'Архивласан', dot: '#475569' },
-    { key: 'canceled', label: 'Цуцалсан', dot: '#DC2626' },
-    { key: 'deleted', label: 'Больсон', dot: '#9CA3AF' },
-  ];
-  // Гүйцэтгэгчид зөвхөн идэвхтэй ажил — ноорог/архив/цуцалсан/устгасан бүлэг хэрэггүй
+  // ── ТАБУУД (хүснэгтийн дээр) — зүүн талын төлөвийн цэсийг орлов (2026-12-10 шинэ загвар) ──
+  // Зүүн цэс дэлгэцийн ~200px эзэлж хүснэгт багтахгүй болгодог байв. Өдөр тутам хардаг бүлгүүд
+  // таб, ховор хардаг (Дууссан/Архив/Цуцалсан/Больсон) нь «Дууссан, архив» цэсэнд.
+  const _TABS = [{ key: 'all', label: 'Бүгд' }, { key: 'today', label: 'Өнөөдөр' }, { key: 'tomorrow', label: 'Маргааш' }];
+  // Гүйцэтгэгчид зөвхөн идэвхтэй ажил — ноорог/төлбөр/архив/цуцалсан бүлэг хэрэггүй
+  if (!_staffOnly) _TABS.push({ key: 'draft', label: 'Ноорог' }, { key: 'unpaid', label: 'Төлбөр дутуу' }, { key: 'unsent', label: 'Илгээгээгүй', warn: true });
   // ⏳ Цуцлах хүсэлт — батлах эрхтэй хүнд ҮРГЭЛЖ, бусдад хүсэлт байвал л (хүсэлтээ хаана явааг харна)
   const _cxN = _staffOnly ? 0 : combined.filter(e => orderHasOpenCancelReq(e.o)).length;
-  if (!_staffOnly && (_cxN > 0 || canApproveCancel())) _SIDE_ALL.push({ key: 'cxreq', label: '⏳ Цуцлах хүсэлт', dot: 'var(--warn)', hot: _cxN > 0 && canApproveCancel() });
+  if (!_staffOnly && (_cxN > 0 || canApproveCancel())) _TABS.push({ key: 'cxreq', label: 'Цуцлах хүсэлт', hot: _cxN > 0 && canApproveCancel() });
   // ↩ Буцаалт · барьцаа / 🧾 e-barimt — мөнгө харах эрхтэй хүнд. Хийгдмэгц (буцаан олгох бүртгэх,
   // ДДТД шивэх, «буцаахгүй») тухайн захиалга эндээс өөрөө хасагдана.
   if (!_staffOnly && canSeeOrderMoney()) {
@@ -11774,43 +11796,59 @@ function renderOrders() {
     const _rfN = combined.filter(e => orderRefundDue(e.o).total > 0).length;
     const _ebN = combined.filter(e => orderNeedsEbarimt(e.o, ebarimtMatchedNos())).length;
     const _work = canWorkRefundQueue();
-    if (_rfN > 0 || _work) _SIDE_ALL.push({ key: 'rfq', label: '↩ Буцаалт · барьцаа', dot: 'var(--danger)', hot: _rfN > 0 && _work });
-    if (_ebN > 0 || _work) _SIDE_ALL.push({ key: 'ebq', label: '🧾 e-barimt шивэх', dot: 'var(--primary)', hot: _ebN > 0 && _work });
+    if (_rfN > 0 || _work) _TABS.push({ key: 'rfq', label: 'Буцаалт · барьцаа', hot: _rfN > 0 && _work });
+    if (_ebN > 0 || _work) _TABS.push({ key: 'ebq', label: 'e-barimt шивэх', hot: _ebN > 0 && _work });
   }
-  const _SIDE = _staffOnly ? _SIDE_ALL.filter(g => ['all', 'active'].includes(g.key)) : _SIDE_ALL;
-  if (['rfq', 'ebq'].includes(state.ordersFilter) && !_SIDE.some(g => g.key === state.ordersFilter)) state.ordersFilter = 'all';
-  if (state.ordersFilter === 'cxreq' && !_SIDE.some(g => g.key === 'cxreq')) state.ordersFilter = 'all';
-  const sideHtml = _SIDE.map(g => {
-    const n = combined.filter(e => matchFilter(e, g.key)).length;
-    const dot = g.dot ? `<span class="ordv-st-dot" style="--d:${g.dot}"></span>` : '';
-    return `<button class="ordv-st${state.ordersFilter === g.key ? ' on' : ''}${g.hot ? ' ordv-st-hot' : ''}" data-ofilter="${g.key}">${dot}<span class="ordv-st-l">${g.label}</span><span class="ordv-st-n">${n || 0}</span></button>`;
-  }).join('');
+  // «Дууссан, архив» цэсийн бүлгүүд — гүйцэтгэгчид зөвхөн Дууссан (хүлээн авсан/дууссан нь тэдний ажил)
+  const _ARCH = (_staffOnly ? ['done'] : ['done', 'archived', 'canceled', 'deleted'])
+    .map(k => ({ key: k, label: (ORDER_BUCKETS.find(b => b.key === k) || {}).label || k }));
+  const _okKeys = new Set(_TABS.map(t => t.key).concat(_ARCH.map(a => a.key)));
+  if (!_okKeys.has(state.ordersFilter)) state.ordersFilter = 'all';   // эрхгүй/хуучин түлхүүр (жиш. 'active') → Бүгд
 
-  // ── Шүүлт. Утсанд хайлт үргэлж ил, бусад нь «⚙ Шүүлт» доор эвхэгдэнэ ──
+  // ── Шүүлт: хайлт · сар · «Шүүлтүүр N» (попап) · «Эрэмбэ:» · «Дууссан, архив →» ──
   const _sel = (id, cur, opts) => `<select id="${id}" class="ofilt-sel">${opts.map(([v, l]) => `<option value="${v}"${cur === v ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`;
   const yms = [...new Set(combined.map(e => e.ym).filter(Boolean))].sort().reverse();
   const ymF = state.ordersYM || '';
   const payF = state.ordersPay || '', depF = state.ordersDep || '', custF = state.ordersCust || '';
-  const sortSelect = _sel('orders-sort', state.ordersSort, ORDER_SORT_OPTS);
+  const sortSelect = _sel('orders-sort', state.ordersSort, ORDER_SORT_OPTS.map(([v, l]) => [v, 'Эрэмбэ: ' + l]));
   const ymSelect = _sel('orders-ym', ymF, [['', 'Бүх хугацаа']].concat(yms.map(m => [m, m])));
   const paySelect = _sel('orders-pay', payF, [['', 'Төлбөр: бүгд'], ['unpaid', 'Төлөгдөөгүй'], ['partial', 'Дутуу'], ['paid', 'Бүрэн']]);
   const depSelect = _sel('orders-dep', depF, [['', 'Барьцаа: бүгд'], ['held', 'Барьцаатай'], ['returned', 'Буцаасан'], ['none', 'Барьцаагүй']]);
   const custSelect = _sel('orders-cust', custF, [['', 'Харилцагч: бүгд'], ['person', 'Хувь хүн'], ['org', 'Байгууллага']]);
-  const _activeF = [ymF, payF, depF, custF].filter(Boolean).length;
-  const _fOpen = !!state.ordersFiltOpen;
-  const controls = `<div class="orders-controls">
-    <div class="ofilt-bar">
-      <div class="orders-search">🔍<input type="search" id="orders-search" placeholder="Нэр, утас, дугаар" value="${escapeHtml(state.ordersSearch || '')}" /></div>
-      <button type="button" class="ofilt-toggle${_fOpen ? ' on' : ''}" id="orders-filt-toggle">⚙ Шүүлт${_activeF ? `<span class="ofilt-n">${_activeF}</span>` : ''}</button>
-    </div>
-    <div class="ofilt-body${_fOpen ? ' on' : ''}">${sortSelect}${ymSelect}${_staffOnly ? '' : paySelect + depSelect + custSelect}${state.isCEO ? `<button type="button" class="btn ofilt-tool" id="orders-acct-fix" title="Барьцаатай захиалгуудын хадгалсан PDF-ийг дахин уншиж, дутуу дансыг нөхнө">${rowIcon('refresh')}Баримтаас данс нөхөх</button>` : ''}</div>
-  </div>`;
 
   const payOf = (e) => { const t = e.total, p = Number(e.o.paid_mnt) || 0; if (t <= 0) return 'none'; if (p <= 0) return 'unpaid'; if (p < t) return 'partial'; return 'paid'; };
-  // Фасет предикатууд — Барьцаа / Харилцагч / НӨАТ
+  // Фасет предикатууд — Барьцаа / Харилцагч
   const depMatch = (e) => { if (!depF) return true; const amt = Number(e.o.deposit_mnt) || 0; if (depF === 'none') return amt <= 0; if (amt <= 0) return false; const ret = !!depositReturnState(e.o); return depF === 'returned' ? ret : depF === 'held' ? !ret : true; };
   const custMatch = (e) => !custF || orderCustType(e.o) === custF;
-  const shown = combined.filter(e => matchFilter(e, state.ordersFilter) && (!ymF || e.ym === ymF) && (!q || e.hay.includes(q)) && (!payF || payOf(e) === payF) && depMatch(e) && custMatch(e));
+  // Суурь багц = сар · хайлт · шүүлтүүр. Табын тоо, тойм карт, жагсаалт БҮГД үүнээс — тоо хоорондоо таарна.
+  const base = combined.filter(e => (!ymF || e.ym === ymF) && (!q || e.hay.includes(q)) && (!payF || payOf(e) === payF) && depMatch(e) && custMatch(e));
+  const _nOf = (k) => base.filter(e => matchFilter(e, k)).length;
+  const shown = base.filter(e => matchFilter(e, state.ordersFilter));
+
+  const _inArch = _ARCH.some(a => a.key === state.ordersFilter);
+  const _tabBtn = (t, on, n, back) => `<button type="button" role="tab" aria-selected="${on}" class="ordv-tab${on ? ' on' : ''}${t.hot ? ' ordv-tab-hot' : ''}${t.warn && n ? ' ordv-tab-warn' : ''}" data-ofilter="${back ? 'all' : t.key}"${back ? ' title="Идэвхтэй захиалга руу буцах"' : ''}>${escapeHtml(t.label)}<span class="ordv-tab-n">${n}</span>${back ? '<span class="ordv-tab-x" aria-hidden="true">✕</span>' : ''}</button>`;
+  const tabsHtml = `<div class="ordv-tabs" role="tablist" aria-label="Захиалгын бүлэг">${_TABS.map(t => _tabBtn(t, state.ordersFilter === t.key, _nOf(t.key))).join('')}${_inArch ? _tabBtn(_ARCH.find(a => a.key === state.ordersFilter), true, _nOf(state.ordersFilter), true) : ''}</div>`;
+  const archMenu = `<details class="oarch">
+      <summary class="oarch-btn">Дууссан, архив →</summary>
+      <div class="oarch-pop">
+        ${_ARCH.map(a => `<button type="button" class="oarch-i${state.ordersFilter === a.key ? ' on' : ''}" data-ofilter="${a.key}"><span>${escapeHtml(a.label)}</span><span class="oarch-n">${_nOf(a.key)}</span></button>`).join('')}
+        ${canSeeOrderMoney() || state.isCEO ? '<div class="oarch-sep"></div>' : ''}
+        ${canSeeOrderMoney() ? '<button type="button" class="oarch-i" id="orders-report-btn" title="Дууссан захиалгыг огноогоор харах + татах">📥 Дууссан захиалгын тайлан</button>' : ''}
+        ${state.isCEO ? `<button type="button" class="oarch-i${state.ordersSelect ? ' on' : ''}" id="orders-manage-btn">${state.ordersSelect ? '✕ Удирдахыг болих' : '☑ Удирдах (сэргээх · архивлах · больсон)'}</button>` : ''}
+      </div>
+    </details>`;
+  // «Шүүлтүүр N» — сар, эрэмбэ ил тул тоонд ОРОХГҮЙ; зөвхөн попап доторх шүүлт.
+  const _activeF = _staffOnly ? 0 : [payF, depF, custF].filter(Boolean).length;
+  const _fOpen = !!state.ordersFiltOpen;
+  const _filtPop = (_staffOnly ? '' : paySelect + depSelect + custSelect) + (state.isCEO ? `<button type="button" class="btn ofilt-tool" id="orders-acct-fix" title="Барьцаатай захиалгуудын хадгалсан PDF-ийг дахин уншиж, дутуу дансыг нөхнө">${rowIcon('refresh')}Баримтаас данс нөхөх</button>` : '');
+  const controls = `<div class="orders-controls">
+    <div class="orders-search">🔍<input type="search" id="orders-search" placeholder="Нэр, утас, захиалгын дугаар" value="${escapeHtml(state.ordersSearch || '')}" /></div>
+    ${ymSelect}
+    ${_filtPop ? `<div class="ofilt-wrap"><button type="button" class="ofilt-toggle${_fOpen ? ' on' : ''}" id="orders-filt-toggle" aria-expanded="${_fOpen}">Шүүлтүүр<span class="ofilt-n${_activeF ? ' on' : ''}">${_activeF}</span></button><div class="ofilt-body${_fOpen ? ' on' : ''}">${_filtPop}</div></div>` : ''}
+    ${sortSelect}
+    ${archMenu}
+  </div>`;
+
   const _sortFns = {
     // ⏱ Хугацаагаар — жагсаалтын DEFAULT. Бүлгийн дараалал (хэтэрсэн→өнөөдөр→маргааш→…)
     // нь orderListHtml-ийн гарчиг мөрүүдтэй ЯГ ижил тул эрэмбэ = бүлэглэлт.
@@ -11835,32 +11873,49 @@ function renderOrders() {
     },
   };
   shown.sort(_sortFns[state.ordersSort] || _sortFns.smart);
+
+  // ── ТОЙМ = 5 КАРТ (2026-12-10). Өмнө нь нэг урт өгүүлбэр 2 мөрт урсдаг байв. ──
+  // ⛔ Тоо ӨМНӨХ тоймын мөртэй ЯГ ИЖИЛ: хуучин «Бүгд»-ийн багц (цуцалсан/больсноос бусад бүх захиалга,
+  // сар/хайлт/шүүлтүүрээр). Таб солиход тойм ӨӨРЧЛӨГДӨХГҮЙ — энэ сарын тойм хэвээр.
   // Борлуулалт = ноорог + цуцалсныг ТООЛОХГҮЙ (бодит захиалга л). Барьцаа = буцаадаг өр тул
   // орлогоос ХАСна (orderRevenue, Санхүү тайлантай нийцүүлэв — app/M-Event total_mnt-д барьцаа орсон).
-  const _saleE = shown.filter(e => !['draft', 'canceled', 'deleted'].includes(String(e.o.status)));
+  const _sumE = base.filter(e => !['canceled', 'deleted'].includes(bucketOf(e.o.status)));
+  const _saleE = _sumE.filter(e => !['draft', 'canceled', 'deleted'].includes(String(e.o.status)));
   // Боломжит борлуулалт — зөвхөн харуулах зорилготой, санхүүд хэзээ ч орохгүй.
-  const _site = siteShare(shown.map(e => e.o));
-  const _draftE = shown.filter(e => String(e.o.status) === 'draft');
+  const _site = siteShare(_sumE.map(e => e.o));
+  const _draftE = _sumE.filter(e => String(e.o.status) === 'draft');
   const sumDraft = draftPipelineTotal(_draftE.map(e => e.o));
   const sumTotal = _saleE.reduce((s, e) => s + (typeof orderRevenue === 'function' ? orderRevenue(e.o, 'accrual') : e.total), 0);
   const saleN = _saleE.length;
-  const CAP = 200;
   const _seeMoney = canSeeOrderMoney();   // ⚠ otableHead-д хэрэглэгддэг тул түүнээс ӨМНӨ
   const otableHead = `<div class="otable-head"><span></span><span>#</span><span>Харилцагч</span><span>Төлөв</span><span>Авах хэлбэр</span><span>Хугацаа</span>${_seeMoney ? '<span class="r" title="Дүн = борлуулалт = нийт − барьцаа (буцаадаг тул орлогод ороогүй)">Дүн</span><span class="r">Төлбөр</span>' : '<span></span><span></span>'}</div>`;
-  // Тоймын мөр — ЗӨВХӨН утгатай хэсгүүд. Ноорог харагдацад «0 захиалга ·
-  // борлуулалт 0₮» гэж гарах нь шуугиан тул хасна.
   const _unsentN = _seeMoney ? _draftE.filter(e => quotesOf(e.o).length === 0).length : 0;
-  const sumLine = `<div class="orders-sumline">${ymF ? `📅 <span class="osum-ym">${ymF}</span> · ` : ''}${saleN ? `${saleN.toLocaleString('mn-MN')} захиалга` : ''}${saleN && _seeMoney ? ` · борлуулалт <span class="osum-rev">${fmtMoney(sumTotal)}</span>` : ''}${_seeMoney && _site.site ? ` · <span class="sum-site" title="Booqable түүхийг хасч тооцов (гарсан систем). Сайт хэдэн захиалга авчирсныг харуулна.">🌐 сайтаас ${_site.site}/${_site.total} · ${_site.pct}%</span>` : ''}${_seeMoney && _draftE.length ? ` · <span class="sum-pipeline" title="Ноорог захиалгын нийт дүн — хэдэн төгрөгний үнийн санал явсныг харуулна. Борлуулалт БИШ, санхүүд ОРОХГҮЙ.">${_draftE.length} ноорог · боломжит ${fmtMoney(sumDraft)}</span>` : ''}${_unsentN ? ` · <span class="sum-unsent" title="Ноорог боловч үнийн санал илгээгээгүй. Захиалга нээж «📄 Үнийн санал» дарж илгээнэ.">📭 ${_unsentN} илгээгээгүй</span>` : ''}${(() => {
+  const _ls = leadStats(_sumE.map(e => e.o));
+  const _kpi = (cls, label, big, small, title) => `<div class="okpi${cls ? ' ' + cls : ''}"${title ? ` title="${escapeHtml(title)}"` : ''}><span class="okpi-l">${label}</span><b class="okpi-v">${big}</b><span class="okpi-s">${small}</span></div>`;
+  const kpis = `<div class="okpis" aria-label="Тойм">${_kpi('', `Захиалга · ${ymF ? escapeHtml(ymF) : 'бүх хугацаа'}`, saleN.toLocaleString('mn-MN'),
+      _ls.median == null ? 'баталгаажсан' : `дунджаар ${_ls.median} хоногийн өмнө`,
+      _ls.median == null ? '' : `Захиалга ирсэн өдрөөс арга хэмжээ хүртэлх хоног (медиан). ${_ls.sameDay} нь тэр өдрөө, ${_ls.within2} нь 2 хоногийн дотор, ${_ls.over14} нь 2 долоо хоногоос эрт ирсэн.`)}${
+    _seeMoney ? _kpi('okpi-rev', 'Борлуулалт', `<span class="osum-rev">${fmtMoney(sumTotal)}</span>`, 'ноорог, цуцалсан ороогүй', 'Барьцаа хасагдсан (буцаадаг тул орлого биш).') : ''}${
+    _seeMoney && _site.site ? _kpi('sum-site', 'Сайтаас', `${_site.site}<span class="okpi-of">/${_site.total}</span>`, `${_site.pct}%`, 'Booqable түүхийг хасч тооцов (гарсан систем). Сайт хэдэн захиалга авчирсныг харуулна.') : ''}${
+    _seeMoney ? _kpi('sum-pipeline', 'Ноорог', String(_draftE.length), `боломжит ${fmtMoney(sumDraft)}`, 'Ноорог захиалгын нийт дүн — хэдэн төгрөгний үнийн санал явсныг харуулна. Борлуулалт БИШ, санхүүд ОРОХГҮЙ.') : ''}${
+    _seeMoney ? `<button type="button" class="okpi okpi-warn sum-unsent" data-ofilter="unsent" title="Ноорог боловч үнийн санал илгээгээгүй. Захиалга нээж «📄 Үнийн санал» дарж илгээнэ."><span class="okpi-l">Илгээгээгүй</span><b class="okpi-v">${_unsentN}</b><span class="okpi-s">дарж жагсаах →</span></button>` : ''}</div>`;
+  const cxSum = (() => {
     // Цуцалсан/устгасан харагдац — ЯАГААД алдсаныг шалтгаанаар тоолж харуулна.
     if (!_seeMoney || !['canceled', 'deleted'].includes(state.ordersFilter)) return '';
     const cs = cxStats(shown.map(e => e.o));
     const top = Object.entries(cs.by).sort((a, b) => b[1].sum - a[1].sum).slice(0, 4);
     if (!top.length) return '';
     return `<div class="orders-cxsum">💔 Алдсан <b>${cs.lostN}</b> захиалга · <b>${fmtMoney(cs.lostSum)}</b>${cs.adminN ? ` <span class="cx-admin">(+${cs.adminN} давхардал/тест — тооцоонд ороогүй)</span>` : ''}<br>${top.map(([k, v]) => `<span class="cx-tag">${escapeHtml(k)} <b>${v.n}</b> · ${fmtMoney(v.sum)}</span>`).join(' ')}</div>`;
-  })()}${(() => {
-    const ls = leadStats(shown.map(e => e.o));
-    return ls.median == null ? '' : ` · <span class="sum-lead" title="Захиалга ирсэн өдрөөс арга хэмжээ хүртэлх хоног (медиан). ${ls.sameDay} нь тэр өдрөө, ${ls.within2} нь 2 хоногийн дотор, ${ls.over14} нь 2 долоо хоногоос эрт ирсэн.">📥 дунджаар <b>${ls.median} хоногийн</b> өмнө</span>`;
-  })()}${shown.length > CAP ? ` · эхний ${CAP} харуулав — нарийсгана уу` : ''}</div>`;
+  })();
+  // ── ХУУДАСЛАЛТ — 30 мөр, бүлгийн гарчиг хадгалагдана. (Өмнө нь эхний 200-г л харуулдаг байв.) ──
+  // Шүүлт/хайлт/эрэмбэ өөрчлөгдвөл 1-р хуудас руу буцна.
+  const _sig = [state.ordersFilter, ymF, q, payF, depF, custF, state.ordersSort].join('|');
+  if (state._ordersSig !== _sig) { state._ordersSig = _sig; state.ordersPage = 1; }
+  const _pages = Math.max(1, Math.ceil(shown.length / ORDER_PAGE_SIZE));
+  const _page = Math.min(Math.max(1, Number(state.ordersPage) || 1), _pages);
+  state.ordersPage = _page;
+  const _from = (_page - 1) * ORDER_PAGE_SIZE;
+  const pager = shown.length ? `<div class="opager-row"><span class="opager-info">${_from + 1}–${Math.min(_from + ORDER_PAGE_SIZE, shown.length)} / ${shown.length} захиалга</span>${_pages > 1 ? `<div class="opager"><button type="button" class="opager-b" data-opage="${_page - 1}" aria-label="Өмнөх"${_page <= 1 ? ' disabled' : ''}>‹</button>${orderPagerNums(_page, _pages).map(p => p === '…' ? '<span class="opager-gap">…</span>' : `<button type="button" class="opager-b${p === _page ? ' on' : ''}" data-opage="${p}"${p === _page ? ' aria-current="page"' : ''}>${p}</button>`).join('')}<button type="button" class="opager-b" data-opage="${_page + 1}" aria-label="Дараах"${_page >= _pages ? ' disabled' : ''}>›</button></div>` : ''}</div>` : '';
   // CEO-гийн «☑ Удирдах» горим — бөөн сэргээх/устгах (өмнө зөвхөн Самбарт байсан тул
   // жагсаалтад чагт гарч ирээд ҮЙЛДЛИЙН ТОВЧГҮЙ үлддэг байв).
   const selN = state.ordersSelected ? state.ordersSelected.size : 0;
@@ -11868,11 +11923,10 @@ function renderOrders() {
     ? `<div class="olist-bulk"><label class="obulk-all"><input type="checkbox" id="bulk-all">Бүгдийг</label><span>Сонгосон: <b id="bulk-n">${selN}</b></span><span class="obulk-sp"></span><button class="btn btn-sm" id="bulk-restore">↩ Сэргээх</button><button class="btn btn-sm" id="bulk-archive">🗄 Архивлах</button><button class="btn btn-sm btn-danger" id="bulk-delete">🚫 Больсон</button><button class="btn btn-sm" id="bulk-clear">Цэвэрлэх</button></div>`
     : '';
   const body = shown.length
-    ? sumLine + bulkBar + orderListHtml(shown, todayStr, CAP, state.ordersSort === 'smart', otableHead)
-    : `<div class="orders-empty"><div class="icon">🔍</div><div>Энэ шүүлтэд захиалга алга.</div></div>`;
+    ? cxSum + bulkBar + orderListHtml(shown, todayStr, ORDER_PAGE_SIZE, state.ordersSort === 'smart', otableHead, _from) + pager
+    : cxSum + `<div class="orders-empty"><div class="icon">🔍</div><div>Энэ шүүлтэд захиалга алга.</div></div>`;
 
   // (Банкны тулгалт нь Санхүүгийн хяналт тул захиалгаас хассан — Санхүү хуулгыг тусдаа уншина.)
-  // Зүүн статус sidebar (навигаци) + баруун (шүүлт/хайлт + жагсаалт)
   // ── «Дууссан» бүлэг: сараар нэг товчоор архивлах. Нэг нэгээр дарах нь
   //    100 захиалгад 100 дарлага болдог. ──
   let archBar = '';
@@ -11895,25 +11949,27 @@ function renderOrders() {
   // Календарь = жагсаалтын ОРОН СУУЦ (хажууд нь биш) — хоёуланг зэрэг харуулбал
   // аль нь идэвхтэйг хүн мэдэхгүй, дэлгэц ч хоёр дахин урт болно.
   if (state.ordersCal) {
-    return head + `<div class="ordv"><aside class="ordv-side">${sideHtml}</aside><div class="ordv-main">${ordersCalendarHtml(state.appOrders || [])}</div></div>`;
+    return head + `<div class="ordv"><div class="ordv-main">${ordersCalendarHtml(state.appOrders || [])}</div></div>`;
   }
-  return head + `<div class="ordv"><aside class="ordv-side">${sideHtml}</aside><div class="ordv-main">${controls}${archBar}${body}</div></div>`;
+  return head + `<div class="ordv">${kpis}${tabsHtml}<div class="ordv-main">${controls}${archBar}${body}</div></div>`;
 }
 
 function attachOrdersHandlers() {
   /* Статусын чип мөр (утсанд хэвтээ гүйдэг): render бүрд DOM шинээр үүсдэг тул (1) гүйлгэлт 0 руу
      буцаж «Дууссан» дарсан хүний идэвхтэй чип дэлгэцээс гарч (2) гүйлгэх дохио байхгүй байв.
      Гүйлгэлтийг state-д хадгалж сэргээнэ, идэвхтэй чипийг харагдуулна, бүдгэрэлт тавина. */
-  const _side = document.querySelector('.ordv-side');
+  const _side = document.querySelector('.ordv-tabs');
   if (_side) {
     _side.addEventListener('scroll', () => { state.ordersSideX = _side.scrollLeft; updatePillFade(_side); }, { passive: true });
     if (state.ordersSideX) _side.scrollLeft = state.ordersSideX;
-    revealActivePill(_side, '.ordv-st.on');
+    revealActivePill(_side, '.ordv-tab.on');
     updatePillFade(_side);
-    requestAnimationFrame(() => { revealActivePill(_side, '.ordv-st.on'); updatePillFade(_side); });   // toolbar/layout тогтсоны дараа
+    requestAnimationFrame(() => { revealActivePill(_side, '.ordv-tab.on'); updatePillFade(_side); });   // toolbar/layout тогтсоны дараа
   }
   // Шинэ захиалга үүсгэх / app захиалга засах·устгах
   document.getElementById('new-order-btn')?.addEventListener('click', () => openNewOrder());
+  // Утасны «+» (≤640px). Аппын хуучин дүрэм #new-order-btn-ийг утсанд нуудаг тул тусдаа товч.
+  document.getElementById('orders-new-plus')?.addEventListener('click', () => openNewOrder());
   document.getElementById('orders-report-btn')?.addEventListener('click', openCompletedReport);
   document.getElementById('orders-manage-btn')?.addEventListener('click', () => { state.ordersSelect = !state.ordersSelect; if (!state.ordersSelect) state.ordersSelected = new Set(); render(); });
   document.querySelectorAll('[data-sel-id]').forEach(cb => cb.addEventListener('change', () => {
@@ -12071,11 +12127,25 @@ function attachOrdersHandlers() {
   }));
 
   // Банкны тулгалт — горим солих, хуулга оруулах, зөрүүтэй мөрөөс захиалга нээх
-  document.getElementById('orders-cal-btn')?.addEventListener('click', () => {
-    state.ordersCal = !state.ordersCal;
+  // «Жагсаалт | Календарь» сэлгэгч (өмнөх «📅 Календарь» товчтой ижил үйлдэл)
+  document.querySelectorAll('[data-ocalmode]').forEach(b => b.addEventListener('click', () => {
+    const cal = b.dataset.ocalmode === 'cal';
+    if (cal === !!state.ordersCal) return;
+    state.ordersCal = cal;
     if (state.ordersCal && !state.ordersCalYm) state.ordersCalYm = todayStr().slice(0, 7);
     render();
-  });
+  }));
+  // Хуудаслалт — дарахад жагсаалтын эхэнд гүйлгэнэ
+  document.querySelectorAll('[data-opage]').forEach(b => b.addEventListener('click', () => {
+    if (b.disabled) return;
+    state.ordersPage = Number(b.dataset.opage) || 1; render();
+    document.querySelector('.ordv-tabs')?.scrollIntoView({ block: 'start' });
+  }));
+  // «Дууссан, архив» цэс — гадна дарахад хаагдана (document-д НЭГ л удаа холбоно)
+  if (!state._oarchBound) {
+    state._oarchBound = true;
+    document.addEventListener('click', (ev) => { const a = document.querySelector('details.oarch[open]'); if (a && !a.contains(ev.target)) a.open = false; });
+  }
   attachOrdersCalendar();
   document.getElementById('orders-recon-toggle')?.addEventListener('click', () => { state.ordersRecon = !state.ordersRecon; render(); });
   const reconFile = document.getElementById('recon-file');

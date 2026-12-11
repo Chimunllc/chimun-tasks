@@ -11193,6 +11193,24 @@ const ORDER_BUCKETS = [
 const _BUCKET_OF = {};
 ORDER_BUCKETS.forEach(b => b.st.forEach(x => { _BUCKET_OF[x] = b.key; }));
 function bucketOf(status) { return _BUCKET_OF[String(status || '')] || 'active'; }
+// ── ТӨЛӨВИЙН ӨНГӨНИЙ 7 ГЭР БҮЛ (2026-12-10, батлагдсан загвар) ──────────────────
+// Нарийн төлөв бүр (15+) өөрийн өнгөтэй байсан тул улаан/шар нь ТӨЛӨВТ ч (Захиалсан = шар,
+// Цуцалсан = улаан), АНХААРУУЛГАД ч хэрэглэгдэж юу яаралтай нь ялгарахгүй байв.
+// Дүрэм: нэр нь нарийн хэвээр, ӨНГӨ нь дараах 7-ийн нэг. Улаан/шар төлөвт ХЭЗЭЭ Ч үгүй.
+//   draft Ноорог саарал · booked Захиалсан цэнхэр · started Болсон ягаан ·
+//   picked Талбайгаас авсан ногоон-цэнхэр · cleaned Цэвэрлэсэн цайвар ногоон ·
+//   done Дууссан тод ногоон · cancelled Цуцалсан зураастай саарал.
+// ⚠ Шинэ төлөв нэмбэл ЭНД нэм — танигдахгүй төлөв «Захиалсан» (bucketOf-ийн default) өнгөтэй.
+const ORDER_STATUS_FAMILY = {
+  draft: 'draft',
+  reserved: 'booked', preparation: 'booked',
+  prepared: 'cleaned', cleaning: 'cleaned', ready: 'cleaned',
+  delivering: 'started', installing: 'started', rented: 'started', started: 'started', teardown: 'started',
+  returning: 'picked',
+  returned: 'done', stowed: 'done', stopped: 'done', archived: 'done',
+  canceled: 'cancelled', deleted: 'cancelled',
+};
+function orderStatusFamily(status) { return ORDER_STATUS_FAMILY[String(status || '')] || 'booked'; }
 // Авлага үүсгэдэг төлөвүүд = ORDER_BUCKETS-ийн 'active' + 'done' + 'archived' (баталгаажсан
 // захиалга, мөнгө нь ирсэн эсвэл ирэх ёстой). Ноорог / цуцалсан / больсон = авлага БИШ.
 // ⚠ ORDER_BUCKETS-аас ГАРГАЖ авав — гараар бичсэн жагсаалт дамжлагын шинэ шат нэмэгдэхэд
@@ -11259,7 +11277,12 @@ function orderListRow(e, k, todayStr) {
   const o = e.o;
   const rank = orderUrgRank(o, k, todayStr);
   const urgCls = rank === 0 ? 'urg-over' : rank === 1 ? 'urg-today' : rank === 2 ? 'urg-soon' : '';
-  const deliv = rowIcon(isDeliveryOrder(o) ? 'truck' : 'store');
+  // «Авах хэлбэр» — тусдаа багана (2026-12-10 шинэ загвар). Жижиг дүрс ойлгомжгүй байсан тул
+  // дүрс + ҮГ, хэлбэрээр ч ялгаатай: хүргэлт = дүүрэн хар хөх, ирж авах = тасархай хүрээ.
+  const _dlv = isDeliveryOrder(o);
+  const dlvBadge = _dlv
+    ? `<span class="br-dlv br-dlv-out">${rowIcon('truck')}Хүргэлттэй</span>`
+    : `<span class="br-dlv br-dlv-pick">${rowIcon('store')}Ирж авна</span>`;
   // Барьцаа — жагсаалтад шууд текстээр (нээхгүйгээр): буцаасан бол ✓ Буцаасан, буцаагаагүй бол 🔒 Барьцаатай.
   // Held зөвхөн апп/M-Event (Booqable түүхийн барьцаа гадна эргэсэн); буцаасан badge бүх эх сурвалжид.
   const _depAmt = Number(o.deposit_mnt) || 0;
@@ -11279,21 +11302,29 @@ function orderListRow(e, k, todayStr) {
     ? `<span class="br-badchip" title="${escapeHtml(_bad.length + ' бараа каталогт олдсонгүй: ' + _bad.map(x => x.name).join(', ') + ' — нөөцөд тооцогдохгүй, шалгана уу')}">${rowIcon('warn')}${_bad.length}</span>`
     : '';
   const srcChip = orderSourceKey(o) === 'site'
-    ? `<span class="br-srcchip" title="mevent.mn сайтаас ирсэн захиалга">${rowIcon('globe')}Сайт</span>` : '';
+    ? `<span class="br-srcchip" title="mevent.mn сайтаас ирсэн захиалга">${rowIcon('globe')}Сайтаас</span>` : '';
   const _qs = quotesOf(o);
   const _qLast = _qs.length ? _qs[_qs.length - 1] : null;
   // Ноорог = үнийн саналын шат. Санал ИЛГЭЭГЭЭГҮЙ ноорог чимээгүй мартагддаг тул
   // (жиш. 42 саяын санал сар гүйцэд хэвтсэн) жагсаалтад ил тэмдэглэнэ.
   const quoteChip = _qs.length
-    ? `<span class="br-qchip" title="${escapeHtml(_qs.length + ' удаа илгээсэн · сүүлд ' + String((_qLast && _qLast.at) || '').slice(0, 10) + (canSeeOrderMoney() ? ' · ' + fmtMoney(Number(_qLast && _qLast.amount) || 0) : ''))}">${rowIcon('sent')}${_qs.length}</span>`
+    ? `<span class="br-qchip" title="${escapeHtml(_qs.length + ' удаа илгээсэн · сүүлд ' + String((_qLast && _qLast.at) || '').slice(0, 10) + (canSeeOrderMoney() ? ' · ' + fmtMoney(Number(_qLast && _qLast.amount) || 0) : ''))}">${rowIcon('sent')}${_qs.length} мессеж</span>`
     : (String(o.status) === 'draft' ? `<span class="br-qchip none" title="Ноорог боловч үнийн санал илгээгээгүй байна — «📄 Үнийн санал»-аар илгээнэ">${rowIcon('mail')}Илгээгээгүй</span>` : '');
   const id = escapeHtml(String(o.id));
   // Мөрийн үйлдэл товч = ТӨЛБӨР АВАХ (үлдэгдэлтэй үед шууд төлбөрийн модал нээнэ).
   // Дамжлагын алхмууд (Бэлдэх/Цэвэрлэх/Гаргах…) захиалгыг нээгээд дотор нь хийнэ — мөрөн дээр гаргахгүй.
+  // ⛔ МӨР БҮРТ ЯГ НЭГ ТӨЛБӨРИЙН ЭЛЕМЕНТ, бүгд ИЖИЛ өргөнтэй (2026-12-10 шинэ загвар).
+  //   Өмнө нь «✓ Төлсөн / ◐ Дутуу» шошго + «💵 Төлбөр бүртгэх» товч ТУСДАА 2 баганад гарч
+  //   дутуу мөрөнд 2 элемент зэрэгцэж, товч баруун ирмэгээс тасардаг байв.
+  //   Товч (data-bq-pay) гарах нөхцөл ӨМНӨХТЭЙ ЯГ ИЖИЛ: үлдэгдэлтэй · цуцлаагүй · orders.pay эрхтэй.
+  //   «✓ Төлсөн» нь ТОВЧ БИШ, шошго — бүрэн төлсөн захиалгад урьд нь товч байгаагүй.
+  const _canPayRow = orderOwed(o) > 0 && String(o.status) !== 'canceled' && can('orders.pay');
   let actBtn = '';
   {
-    if (orderOwed(o) > 0 && String(o.status) !== 'canceled' && can('orders.pay')) {
-      actBtn = `<button type="button" class="br-act br-act-pay" data-bq-pay="${id}">💵 Төлбөр бүртгэх</button>`;
+    if (_canPayRow) {
+      actBtn = (Number(o.paid_mnt) || 0) > 0
+        ? `<button type="button" class="br-pay-btn pay-part" data-bq-pay="${id}">Дутуу · бүртгэх</button>`
+        : `<button type="button" class="br-pay-btn pay-none" data-bq-pay="${id}">+ Төлбөр бүртгэх</button>`;
     }
   }
   const selBox = state.ordersSelect ? `<input type="checkbox" class="olist-sel" data-sel-id="${id}" ${(state.ordersSelected && state.ordersSelected.has(String(o.id))) ? 'checked' : ''} onclick="event.stopPropagation()">` : '';
@@ -11302,24 +11333,27 @@ function orderListRow(e, k, todayStr) {
   const vatChip = (typeof vatBadge === 'function') ? vatBadge(o.number, o.total_mnt) : '';
   const _cxReq = (typeof cancelReqOf === 'function') ? cancelReqOf(o.note) : null;
   const cxChip = _cxReq ? `<span title="Цуцлах хүсэлт${_cxReq.reason ? ': ' + escapeHtml(_cxReq.reason) : ''}${canApproveCancel() ? ' — дэлгээд батал/татгалз' : ''}" class="br-cxchip" onclick="event.stopPropagation()">⏳ Цуцлах хүсэлт</span>` : '';
-  const urgDot = rank === 0 || rank === 1 ? '#DC2626' : rank === 2 ? '#D97706' : '';
-  const dotEl = urgDot ? `<span class="br-dot" style="--d:${urgDot}" title="${rank <= 1 ? 'Хугацаа хэтэрсэн/өнөөдөр' : 'Ойрхон'}"></span>` : '';
+  // Мөр бүрийн өмнөх улаан/шар цэг ХАСАГДСАН (2026-12-10) — яаралтай байдал бүлгийн гарчгийн
+  // цэгээр (Өнөөдөр · Маргааш) аль хэдийн харагдана, мөр бүрд давтах нь шуугиан байв.
   const _tot = orderBilled(o), _paid = Number(o.paid_mnt) || 0;
   // Жагсаалтын том тоо = БОРЛУУЛАЛТ (барьцаа хассан) — орлого/тайлан ҮҮГЭЭР бодогддог тул нүдээр
   // харах тоо тайлантай таарна. Мөрөнд задаргаа БИЧИХГҮЙ — зөвхөн 🔒 Барьцаатай тэмдэглэгээ; нийт
   // авах төлбөр захиалгыг дэлгэхэд харагдана. «✓ Төлсөн / ◐ Дутуу» ХЭВЭЭР нийт дүнгээр (хуулга тулгалт).
   const _rev = (e && e.rev != null) ? e.rev : (typeof orderRevenue === 'function' ? orderRevenue(o, 'accrual') : _tot);
   const _money = canSeeOrderMoney();
-  const payPill = !_money ? ''
-    : _tot <= 0 ? '<span class="br-pay none">—</span>'
-    : _paid >= _tot ? '<span class="br-pay paid">✓ Төлсөн</span>'
-    : _paid > 0 ? '<span class="br-pay part">◐ Дутуу</span>'
-    : '';   // бүрэн төлөгдөөгүй — шошго хэрэггүй ("Төлбөр бүртгэх" товч өөрөө илэрхийлнэ)
+  const payPill = actBtn ? ''   // товч өөрөө төлөвийг илэрхийлнэ — давхар шошго БИШ
+    : !_money ? ''
+    : _tot <= 0 ? '<span class="br-pay-btn pay-na">—</span>'
+    : _paid >= _tot ? '<span class="br-pay-btn pay-ok">✓ Төлсөн</span>'
+    : _paid > 0 ? '<span class="br-pay-btn pay-part pay-static">Дутуу</span>'
+    : '';
   const _d1 = String(o.starts_at || '').slice(5, 10).replace('-', '/');
   const _d2 = String(o.stops_at || '').slice(5, 10).replace('-', '/');
-  // Төлөв = өөрийн багана: НАРИЙН статус (Бэлдсэн/Хүргэгдэж/Түрээсэнд...)
+  // «N хоног» — түрээсийн хоног КАЛЕНДАРИЙН ӨДРӨӨР, доод тал 1 (`rentalDays`-тай ижил дүрэм: 13→14 = 1).
+  const _span = (o.starts_at && o.stops_at) ? Math.max(1, daysBetween(o.starts_at, o.stops_at)) : null;
+  // Төлөв = өөрийн багана: НАРИЙН статусын нэр хэвээр, ӨНГӨ нь 7 гэр бүлийн нэг (`orderStatusFamily`).
   const _st = (typeof BQ_STATUS === 'object' && BQ_STATUS[o.status]) || {};
-  const statusCell = `<span class="br-status-cell"><span class="br-status" style="--sd:${_st.dot || '#888'}"><span class="br-sdot"></span>${escapeHtml(_st.label || o.status || '')}</span></span>`;
+  const statusCell = `<span class="br-status-cell"><span class="br-status st-${orderStatusFamily(o.status)}">${escapeHtml(_st.label || o.status || '')}</span></span>`;
   // Шошгууд харилцагчийн нүдэнд — нээхгүйгээр харагдана (цуцлах хүсэлт өмнө ЗӨВХӨН
   // самбарын мөрөнд гардаг байсан тул жагсаалтад үл үзэгдэж байв).
   // Цуцалсан/устгасан мөрөнд шалтгааныг ЖАГСААЛТААС харагдуулна (нээх шаардлагагүй)
@@ -11329,35 +11363,39 @@ function orderListRow(e, k, todayStr) {
     : '';
   // Гүйцэтгэгчид цуцалсан/устгасан захиалга харагддаггүй (ORDER_STAFF_STATUSES) тул
   // шалтгааны шошго зөвхөн мөнгө харах эрхтэйд.
-  const _chips = (_money ? [depWarn, vatChip, quoteChip, cxReasonChip, srcChip, badChip, cxChip] : [badChip, cxChip]).filter(Boolean);
+  // Шошгууд = нэрний доорх ЖИЖИГ САРААЛ мөр (2026-12-10). Зөвхөн анхааруулга (Илгээгээгүй ·
+  // цуцлах хүсэлт · каталогт олдоогүй бараа) өнгөтэй — бусад нь энгийн бичвэр. Илгээгээгүй эхэнд.
+  const _chips = (_money ? [quoteChip, depWarn, srcChip, vatChip, cxReasonChip, badChip, cxChip] : [badChip, cxChip]).filter(Boolean);
   // Нэг сав дотор — утсанд шошгууд БҮГД доод мөрөнд бууж, харилцагчийн нэр бүтэн өргөн авна
   const chips = _chips.length ? `<span class="br-chips">${_chips.join('')}</span>` : '';
   const _custNm = orderCustName(o);   // байгууллагын захиалгад = байгууллага (гэрээний тал)
   return `<details class="olist-row${_money ? '' : ' compact'} ${urgCls}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
-    <span class="br-id">${selBox}${dotEl}<span class="br-num">#${o.number ?? ''}</span></span>
-    <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${chips}</span>
+    <span class="br-sel">${selBox}</span>
+    <span class="br-id"><span class="br-num">#${o.number ?? ''}</span></span>
+    <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust-txt"><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${chips}</span></span>
     ${statusCell}
+    <span class="br-dlv-cell">${dlvBadge}</span>
     <span class="br-dates"${(() => {
       const ld = orderLeadDays(o);
       return ld == null ? '' : ` title="Захиалга ${escapeHtml(String(o.created_at || '').slice(0, 10))}-нд ирсэн — арга хэмжээнээс ${ld} хоногийн өмнө"`;
-    })()}><span class="br-badge" title="${isDeliveryOrder(o) ? 'Хүргэлт' : 'Очиж авах'}">${deliv}</span>${_d1 || '—'}<span class="br-arrow">→</span>${_d2 || '—'}</span>
-    <span class="br-pay-cell">${payPill}</span>
+    })()}><span class="br-dr">${_d1 || '—'}<span class="br-arrow">→</span>${_d2 || '—'}</span>${_span ? `<span class="br-days">${_span} хоног</span>` : ''}</span>
     <span class="br-amt"${_money && _rev !== _tot ? ` title="Борлуулалт ${escapeHtml(fmtMoney(_rev))} · нийт авах ${escapeHtml(fmtMoney(_tot))} (барьцаа ${escapeHtml(fmtMoney(_depAmt))} багтсан)"` : ''}>${_money ? fmtMoney(_rev) : ''}</span>
-    <span class="br-act-cell">${actBtn}</span>
+    <span class="br-pay-cell">${actBtn || payPill}</span>
   </summary><div class="olist-detail">${bqOrderCard(o)}</div></details>`;
 }
 // ── Хугацааны бүлэг — «Өнөөдөр / Маргааш» ЖАГСААЛТ дотроо гарчиг мөр болж харагдана ──
 // (2026-09-04: Самбар харагдац хасагдав. Ажилчид утаснаас ордог тул юу хийхээ
 //  сэлгэлгүй, нэг гүйлгэлтээр харах ёстой.)
 const ORDER_TIME_GROUPS = [
-  ['over',     '⏰ Хугацаа хэтэрсэн', 'og-over'],
-  ['today',    '🔴 Өнөөдөр',          'og-today'],
-  ['tomorrow', '🟡 Маргааш',          'og-soon'],
-  ['d3',       '📅 3 хоногт',         ''],
-  ['week',     '📆 Энэ 7 хоногт',     ''],
-  ['later',    '⚪ Дараа',            ''],
-  ['none',     '🗓 Огноогүй',         ''],
-  ['closed',   '🗄 Дууссан · архив',  'og-closed'],
+  // Эможигүй (2026-12-10) — өнгө нь гарчгийн CSS цэг (.og-dot) дээр, класс нь бүлгээр.
+  ['over',     'Хугацаа хэтэрсэн', 'og-over'],
+  ['today',    'Өнөөдөр',          'og-today'],
+  ['tomorrow', 'Маргааш',          'og-soon'],
+  ['d3',       '3 хоногт',         ''],
+  ['week',     'Энэ 7 хоногт',     ''],
+  ['later',    'Дараа',            ''],
+  ['none',     'Огноогүй',         ''],
+  ['closed',   'Дууссан · архив',  'og-closed'],
 ];
 const _OTG = {};
 ORDER_TIME_GROUPS.forEach(([k, label, cls], i) => { _OTG[k] = { i, label, cls }; });
@@ -11368,20 +11406,32 @@ function orderTimeGroup(o, todayStr) {
 }
 // Захиалгын мөрүүд + (smart эрэмбэд) хугацааны бүлгийн гарчиг. shown нь ӨМНӨӨС эрэмбэлэгдсэн
 // байна — бүлэг солигдох бүрд шинэ .otable нээгддэг тул гарчиг наалдацтай (sticky) байж чадна.
+// Бүлгийн гарчгийн дэд мөр: «· 12/10, Пүрэв · 5 захиалга» (өнөөдөр/маргаашид огноо + гараг).
+const _OG_WD = ['Ням', 'Даваа', 'Мягмар', 'Лхагва', 'Пүрэв', 'Баасан', 'Бямба'];
+function orderGroupSub(g, todayStr, n) {
+  let day = '';
+  if (g === 'today' || g === 'tomorrow') {
+    const d = g === 'today' ? todayStr : addDays(todayStr, 1);
+    const wd = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay();
+    day = `${d.slice(5, 7)}/${d.slice(8, 10)}, ${_OG_WD[wd]} · `;
+  }
+  return `· ${day}${n} захиалга`;
+}
 function orderListHtml(shown, todayStr, cap, grouped, headHtml) {
   const nOf = {};
   if (grouped) shown.forEach(e => { const g = orderTimeGroup(e.o, todayStr); nOf[g] = (nOf[g] || 0) + 1; });
-  let out = headHtml || '', cur = null, open = false;
+  // Толгой мөр нь хүснэгт БҮРИЙН дотор (бүлэг бүр өөрийн толгойтой карт — шинэ загвар).
+  let out = '', cur = null, open = false;
   shown.slice(0, cap).forEach(e => {
     if (grouped) {
       const g = orderTimeGroup(e.o, todayStr);
       if (g !== cur) {
         cur = g;
         const m = _OTG[g];
-        out += (open ? '</div>' : '') + `<div class="ogroup ${m.cls}"><span class="og-l">${m.label}</span><span class="og-n">${nOf[g]}</span></div><div class="otable">`;
+        out += (open ? '</div>' : '') + `<div class="ogroup ${m.cls}"><span class="og-dot"></span><span class="og-l">${m.label}</span><span class="og-sub">${escapeHtml(orderGroupSub(g, todayStr, nOf[g]))}</span></div><div class="otable">${headHtml || ''}`;
         open = true;
       }
-    } else if (!open) { out += '<div class="otable">'; open = true; }
+    } else if (!open) { out += '<div class="otable">' + (headHtml || ''); open = true; }
     out += orderListRow(e, e.o.status, todayStr);
   });
   return `<div class="olist">${out}${open ? '</div>' : ''}</div>`;
@@ -11796,7 +11846,7 @@ function renderOrders() {
   const saleN = _saleE.length;
   const CAP = 200;
   const _seeMoney = canSeeOrderMoney();   // ⚠ otableHead-д хэрэглэгддэг тул түүнээс ӨМНӨ
-  const otableHead = `<div class="otable-head"><span>#</span><span>Харилцагч</span><span>Төлөв</span><span>Хугацаа</span>${_seeMoney ? '<span class="r" title="Борлуулалт = нийт − барьцаа (буцаадаг тул орлогод ороогүй)">Борлуулалт</span><span>Төлбөр</span>' : '<span></span><span></span>'}<span></span></div>`;
+  const otableHead = `<div class="otable-head"><span></span><span>#</span><span>Харилцагч</span><span>Төлөв</span><span>Авах хэлбэр</span><span>Хугацаа</span>${_seeMoney ? '<span class="r" title="Дүн = борлуулалт = нийт − барьцаа (буцаадаг тул орлогод ороогүй)">Дүн</span><span class="r">Төлбөр</span>' : '<span></span><span></span>'}</div>`;
   // Тоймын мөр — ЗӨВХӨН утгатай хэсгүүд. Ноорог харагдацад «0 захиалга ·
   // борлуулалт 0₮» гэж гарах нь шуугиан тул хасна.
   const _unsentN = _seeMoney ? _draftE.filter(e => quotesOf(e.o).length === 0).length : 0;

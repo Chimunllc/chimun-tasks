@@ -23525,7 +23525,38 @@ async function swFetchTests() {
   ok(!/style="|#1e7a55|#f4faf6|#9a6a00/.test(vr), 'дизайн: НӨАТ мөр inline style/хатуу өнгөгүй');
   ok(/\.vat-attach-btn \{[^}]*var\(--ok-soft\)/.test(cssC) && /\.order-meta \.vat-short/.test(cssC), 'CSS: НӨАТ товч токен өнгөтэй, тод span-д онцлог (.order-meta b-ийг даван)');
   // Нэр нэг үг: жагсаалтын товч = картын товч = цонхны гарчиг
-  ok(/br-act br-act-pay" data-bq-pay="\$\{id\}">💵 Төлбөр бүртгэх</.test(srcC) && !/br-act-pay[^>]*>💵 Төлбөр авах/.test(srcC), 'нэр: жагсаалтын «Төлбөр бүртгэх» = картын товч = цонхны гарчиг');
+  ok(/data-bq-pay="\$\{id\}">\+ Төлбөр бүртгэх</.test(srcC) && !/br-pay-btn[^>]*>[^<]*Төлбөр авах/.test(srcC), 'нэр: жагсаалтын «Төлбөр бүртгэх» = картын товч = цонхны гарчиг');
+  // ═══ ЖАГСААЛТЫН ШИНЭ ЗАГВАР (2026-12-10): мөр бүрт ЯГ НЭГ төлбөрийн элемент, авах хэлбэр, төлөвийн 7 гэр бүл ═══
+  {
+    const row = (o) => F.orderListRow({ o, rev: null }, o.status, T);
+    const pays = (h) => (h.match(/class="br-pay-btn[ "]/g) || []).length;
+    const unpaid = row(mk('reserved', { paid_mnt: 0 }));
+    const part = row(mk('reserved', { paid_mnt: 400000 }));
+    const full = row(mk('reserved', { paid_mnt: 1000000 }));
+    eq(pays(unpaid), 1, 'жагсаалт: төлөгдөөгүй мөрөнд ЯГ НЭГ төлбөрийн элемент');
+    eq(pays(part), 1, 'жагсаалт: дутуу мөрөнд ЯГ НЭГ төлбөрийн элемент (өмнө шошго + товч = 2 байв)');
+    eq(pays(full), 1, 'жагсаалт: бүрэн төлсөн мөрөнд ЯГ НЭГ элемент');
+    ok(/data-bq-pay="c1">\+ Төлбөр бүртгэх</.test(unpaid), 'жагсаалт: төлөгдөөгүй → «+ Төлбөр бүртгэх» товч төлбөрийн цонх нээнэ');
+    ok(/class="br-pay-btn pay-part" data-bq-pay="c1">Дутуу · бүртгэх</.test(part), 'жагсаалт: дутуу → шар «Дутуу · бүртгэх» товч');
+    ok(/pay-ok">✓ Төлсөн</.test(full) && !/data-bq-pay/.test(full), 'жагсаалт: бүрэн төлсөн → «✓ Төлсөн» шошго, товч БИШ (урьд нь ч товчгүй)');
+    ok(!/data-bq-pay/.test(row(mk('canceled', { paid_mnt: 0 }))), 'жагсаалт: цуцалсан захиалгад төлбөрийн товч гарахгүй (өмнөхтэй ижил)');
+    ok(!/br-dot/.test(unpaid) && !/style="--d:/.test(unpaid), 'жагсаалт: мөрийн өмнөх улаан цэг хасагдсан');
+    ok(/br-dlv br-dlv-pick">[^]*Ирж авна</.test(unpaid), 'жагсаалт: хаяггүй захиалга → «Ирж авна»');
+    ok(/br-dlv br-dlv-out">[^]*Хүргэлттэй</.test(row(mk('reserved', { delivery_address: 'БЗД 3-р хороо' }))), 'жагсаалт: хаягтай → «Хүргэлттэй»');
+    ok(/<span class="br-days">1 хоног<\/span>/.test(unpaid), 'жагсаалт: нэг өдрийн захиалга = «1 хоног»');
+    // Нарийн төлөв бүр 7 гэр бүлийн НЭГД
+    const FAM = new Set(['draft', 'booked', 'started', 'picked', 'cleaned', 'done', 'cancelled']);
+    const BQS = vm.runInContext('BQ_STATUS', sandbox);
+    const fam = vm.runInContext('orderStatusFamily', sandbox);
+    const stray = Object.keys(BQS).filter(k => !FAM.has(fam(k)));
+    eq(stray.join(','), '', 'төлөв: BQ_STATUS-ийн бүх төлөв 7 гэр бүлийн нэгд буусан');
+    eq(fam('draft') + fam('reserved') + fam('canceled'), 'draftbookedcancelled', 'төлөв: Ноорог · Захиалсан · Цуцалсан гэр бүл зөв');
+    ok(/class="br-status st-booked"/.test(unpaid) && !/--sd:/.test(unpaid), 'төлөв: класс өнгөтэй, inline өнгөгүй');
+    // Улаан/шар төлөвт ХЭЗЭЭ Ч үгүй — зөвхөн анхааруулгад
+    const stRules = (cssC.match(/\.br-status\.st-[a-z]+\s*\{[^}]*\}/g) || []).join(' ');
+    ok(stRules.length > 100 && !/--warn|--danger/.test(stRules), 'төлөв: CSS-ийн 7 гэр бүлд улаан/шар өнгө ашиглагдаагүй');
+    ok(/\.br-pay-btn \{[^}]*width: var\(--pay-btn-w\)/.test(cssC), 'төлбөр: товчнууд ИЖИЛ өргөнтэй (нэг токен)');
+  }
   ok(/\.order-meta \.ord-pos \{ color: var\(--ok\); \}/.test(cssC), 'CSS: ашгийн өнгө .order-meta b-ээс илүү онцлогтой');
   st.isCEO = keep.ceo; st.appOrders = keep.ao;
 }

@@ -39731,7 +39731,9 @@ function openNewOrder(editOrder) {
     }
     const _paidNow = isEdit ? (Number(_fresh.paid_mnt) || 0) : 0;
     const _noteNow = isEdit ? String(_fresh.note || '') : '';
-    const _newSt = isEdit ? ((_paidNow > 0 && $('#no-status').value === 'draft') ? 'reserved' : $('#no-status').value) : 'draft';
+    let _newSt = isEdit ? ((_paidNow > 0 && $('#no-status').value === 'draft') ? 'reserved' : $('#no-status').value) : 'draft';
+    // #1815: эвент болоогүй атал дамжлагагүй «Дууссан» бүлэгт орсон бол Засах→Хадгалах нь «Захиалсан» руу буцаана.
+    if (isEdit && _newSt === editOrder.status) _newSt = orderEarlyDoneFix(Object.assign({}, editOrder, { status: _newSt, starts_at: $('#no-start').value || null, stops_at: $('#no-stop').value || null }));
     let _sm = isEdit ? (editOrder.stage_meta || null) : null;
     // 📝 Тэмдэглэл — бичсэн бол лог руу НЭМНЭ (хуучин тэмдэглэл дарагдахгүй)
     const _noteTxt = ($('#no-note') && $('#no-note').value) || '';
@@ -40336,6 +40338,19 @@ function orderReviveStatus(o, today) {
   const t = today || todayStr();
   const end = String((o && (o.stops_at || o.starts_at)) || '').slice(0, 10);
   return (end && end < t) ? 'returned' : 'reserved';
+}
+/* Эвент БОЛООГҮЙ атал «Дууссан» бүлэгт (Хүлээн авсан/Байршуулсан/Дууссан) ДАМЖЛАГАГҮЙ орсон захиалгыг
+   «Захиалсан» руу буцаана. #1815 (2026-12-10): бүрэн төлөгдсөн, эвент маргааш атал «Хүлээн авсан»
+   төлөвт, нэг ч дамжлагын бичлэггүй байв. Дамжлагын бичлэгтэй (зураг/хэн) бол ХӨНДӨХГҮЙ —
+   жинхэнэ ажил хийгдсэн. Огноогүй эсвэл өнгөрсөн бол хэвээр. Цэвэр функц (тестлэгдэнэ). */
+const ORDER_EARLY_DONE_ST = ['returned', 'stowed', 'stopped'];
+function orderEarlyDoneFix(o, today) {
+  const st = String((o && o.status) || '');
+  if (!ORDER_EARLY_DONE_ST.includes(st)) return st;
+  if (typeof hasStageRecord === 'function' && hasStageRecord(o)) return st;
+  const t = today || todayStr();
+  const end = String((o && (o.stops_at || o.starts_at)) || '').slice(0, 10);
+  return (end && end >= t) ? 'reserved' : st;
 }
 async function bqUpdateStatus(oid, to, opts = {}) {
   // Захиалга bq_orders эсвэл app_orders-д байж болно — зөв хүснэгтэд routing.
@@ -41874,7 +41889,7 @@ async function submitBqPayment(oid, modal, btn) {
   // (parsePaidRef | -ээр задална) тул хэсэгчилсэн олон төлбөрийн бүх баримт хадгалагдана.
   const newPaid = basePaid + amount;
   const ref = [baseRef.trim(), newRef].filter(Boolean).join('  |  ');
-  const newStatus = _revive ? orderReviveStatus(o) : (o.status === 'draft' ? 'reserved' : o.status);
+  const newStatus = _revive ? orderReviveStatus(o) : (o.status === 'draft' ? 'reserved' : orderEarlyDoneFix(o));
   const prevPaid = o.paid_mnt, prevStatus = o.status, prevRef = o.paid_ref, prevMethod = o.paid_method, prevDate = o.paid_date;
   o.paid_mnt = newPaid; o.status = newStatus; o.paid_ref = ref; o.paid_method = method; o.paid_date = date;   // optimistic
   try {

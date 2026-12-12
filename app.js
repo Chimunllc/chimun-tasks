@@ -24325,22 +24325,22 @@ function nomaadCardHtml(o) {
   const income = nomaadPaid(o);   // running total гацсан бол логийн нийлбэрээр эдгэрнэ
   const _lastLog = plog[plog.length - 1];
   const regLine = plog.length
-    ? `📝 ${plog.length} удаа бүртгэсэн · сүүлд <b style="font-weight:600;">${escapeHtml(memberName(_lastLog.recorded_by))}</b> · ${escapeHtml(String(_lastLog.recorded_at || '').slice(0, 10))}`
-    : (income > 0 && o.income_by ? `📝 Бүртгэсэн: <b style="font-weight:600;">${escapeHtml(memberName(o.income_by))}</b> · ${escapeHtml(o.income_date || '')}` : '📝 Орлого бүртгээгүй');
+    ? `📝 ${plog.length} удаа бүртгэсэн · сүүлд <b class="nmc-b">${escapeHtml(memberName(_lastLog.recorded_by))}</b> · ${escapeHtml(String(_lastLog.recorded_at || '').slice(0, 10))}`
+    : (income > 0 && o.income_by ? `📝 Бүртгэсэн: <b class="nmc-b">${escapeHtml(memberName(o.income_by))}</b> · ${escapeHtml(o.income_date || '')}` : '📝 Орлого бүртгээгүй');
   // Баримтгүй (гар) орлого = банкны баримтын [#id]-гүй бүртгэл (захирлын хувийн данс г.м.) — тод ялгаж харуулна.
   const _manualSum = plog.filter(p => !receiptIdFromRef(p.note || '')).reduce((s, p) => s + (Number(p.total) || 0), 0);
   const manualBadge = _manualSum > 0
-    ? `<div class="order-meta" style="margin-top:4px;color:var(--warn);font-size:11.5px;font-weight:600;">🔒 Баримтгүй (гар бүртгэл): ${fmtMoney(_manualSum)}</div>`
+    ? `<div class="order-meta nmc-manual">🔒 Баримтгүй (гар бүртгэл): ${fmtMoney(_manualSum)}</div>`
     : '';
-  const logHistoryHtml = plog.length ? `<div class="order-meta" style="margin-top:6px;background:var(--panel-hover);border-radius:8px;padding:8px 10px;">
-    <div style="font-weight:600;font-size:11px;color:var(--muted);margin-bottom:4px;">📝 Бүртгэлийн түүх (${plog.length})</div>
-    ${plog.slice().reverse().map(p => { const _rid = receiptIdFromRef(p.note || ''); return `<div style="font-size:11.5px;display:flex;justify-content:space-between;gap:8px;padding:2px 0;align-items:center;"><span style="flex:1;min-width:0;">${escapeHtml(fmtDateTimeUB(p.recorded_at))} · <b style="font-weight:600;">${escapeHtml(memberName(p.recorded_by))}</b>${p.note ? ` · <span style="color:var(--muted);">${escapeHtml(p.note)}</span>` : ''}</span><span style="font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;">${fmtMoney(p.total)}</span>${_rid ? `<button data-nomaad-receipt="${escapeHtml(_rid)}" data-amt="${Number(p.total) || 0}" title="Эх банкны баримт (PDF) харах" style="border:none;background:none;color:var(--accent,#7c3aed);cursor:pointer;font-size:13px;line-height:1;padding:0 0 0 4px;">📄</button>` : ''}${(state.isCEO && p.id) ? `<button data-nomaad-reverse="${escapeHtml(o.quote_no)}" data-pay-id="${escapeHtml(p.id)}" title="Буруу бол буцаах (зөвхөн захирал)" style="border:none;background:none;color:var(--danger);cursor:pointer;font-size:14px;line-height:1;padding:0 0 0 4px;">↩</button>` : ''}</div>`; }).join('')}
+  const logHistoryHtml = plog.length ? `<div class="order-meta nmc-log">
+    <div class="nmc-log-head">📝 Бүртгэлийн түүх (${plog.length})</div>
+    ${plog.slice().reverse().map(p => { const _rid = receiptIdFromRef(p.note || ''); return `<div class="nmc-log-row"><span class="nmc-log-who">${escapeHtml(fmtDateTimeUB(p.recorded_at))} · <b class="nmc-b">${escapeHtml(memberName(p.recorded_by))}</b>${p.note ? ` · <span class="nmc-muted">${escapeHtml(p.note)}</span>` : ''}</span><span class="nmc-log-amt">${fmtMoney(p.total)}</span>${_rid ? `<button data-nomaad-receipt="${escapeHtml(_rid)}" data-amt="${Number(p.total) || 0}" title="Эх банкны баримт (PDF) харах" class="nmc-ico">📄</button>` : ''}${(state.isCEO && p.id) ? `<button data-nomaad-reverse="${escapeHtml(o.quote_no)}" data-pay-id="${escapeHtml(p.id)}" title="Буруу бол буцаах (зөвхөн захирал)" class="nmc-ico nmc-ico-rev">↩</button>` : ''}</div>`; }).join('')}
   </div>` : '';
   // Серверт хадгалагдаагүй төлбөр (upload үед интернэт/сервер унасан) — улаан анхааруулга + дахин оролдох
   const pend = nomaadPendingFor(o.quote_no);
-  const pendingBanner = pend.length ? `<div style="margin:6px 0;background:rgba(239,68,68,.12);border:1px solid var(--danger);border-radius:8px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;">
-    <span style="color:var(--danger);font-weight:600;">⚠ ${pend.length} төлбөр серверт хадгалагдаагүй</span>
-    <button class="btn btn-primary" data-nomaad-retry="${q}" style="padding:4px 12px;font-size:11.5px;">↻ Дахин оролдох</button>
+  const pendingBanner = pend.length ? `<div class="nmc-pend">
+    <span class="nmc-bad">⚠ ${pend.length} төлбөр серверт хадгалагдаагүй</span>
+    <button class="btn btn-primary nmc-btn-sm" data-nomaad-retry="${q}">↻ Дахин оролдох</button>
   </div>` : '';
   // Үлдэгдэл = гэрээний дүн − хүлээн авсан орлого (Эцсийн гэрээний дүн байвал тэрийг, эс бөгөөс Нийт дүн)
   const contractTotal = nomaadEffTotal(o);
@@ -24348,14 +24348,14 @@ function nomaadCardHtml(o) {
   const hasDed = Number(o.final_amount) > 0 && Number(o.final_amount) !== gtRaw;
   const balance = contractTotal - income;
   const balanceHtml = balance > 0
-    ? `<div style="font-weight:700;color:var(--warn);font-size:13px;">Үлдэгдэл: ${fmtMoney(balance)}</div>`
+    ? `<div class="nmc-bal-row warn">Үлдэгдэл: ${fmtMoney(balance)}</div>`
     : balance < 0
-      ? `<div style="font-weight:700;color:var(--danger);font-size:13px;" title="Хүлээн авсан орлого гэрээний дүнгээс их — хүн нэмэгдсэн бол гэрээний дүнг Засах-аар шинэчилнэ үү.">⚠ Илүү төлсөн: ${fmtMoney(-balance)}</div>`
-      : `<div style="font-weight:700;color:var(--ok);font-size:13px;">✓ Бүрэн төлөгдсөн</div>`;
+      ? `<div class="nmc-bal-row bad" title="Хүлээн авсан орлого гэрээний дүнгээс их — хүн нэмэгдсэн бол гэрээний дүнг Засах-аар шинэчилнэ үү.">⚠ Илүү төлсөн: ${fmtMoney(-balance)}</div>`
+      : `<div class="nmc-bal-row ok">✓ Бүрэн төлөгдсөн</div>`;
   // Ашиг = гэрээний дүн (accrual орлого) − холбогдсон зардал
   const _exp = canSeeProfit() ? linkedExpenseSum('nomaad', o.quote_no) : { n: 0, sum: 0 };
   const profitHtml = _exp.n
-    ? `<div class="order-meta">Зардал (${_exp.n}): <b>${fmtMoney(_exp.sum)}</b> · Ашиг: <b style="color:${(contractTotal - _exp.sum) >= 0 ? 'var(--ok)' : 'var(--danger)'};">${fmtMoney(contractTotal - _exp.sum)}</b></div>`
+    ? `<div class="order-meta">Зардал (${_exp.n}): <b>${fmtMoney(_exp.sum)}</b> · Ашиг: <b class="${(contractTotal - _exp.sum) >= 0 ? 'ord-pos' : 'ord-neg'}">${fmtMoney(contractTotal - _exp.sum)}</b></div>`
     : '';
   const days = nomaadDaysLeft(o.date_start);
   const asgTasks = nomaadOrderTasks(o.quote_no);
@@ -24377,22 +24377,22 @@ function nomaadCardHtml(o) {
     const ownerCell = owner
       ? `<td class="nomaad-item-owner nomaad-item-assign" ${da} title="Солих">${escapeHtml(owner)}</td>`
       : `<td class="nomaad-item-owner nomaad-item-assign" ${da} title="Хувиарлах"><span class="na-assign-hint">+ хувиарлах</span></td>`;
-    return `<tr><td>${escapeHtml(it.name || '')}</td><td class="num">${it.qty || 0} ${escapeHtml(it.unit || '')}</td>${ownerCell}<td class="num">${it.included ? '<span style="color:var(--muted)">багцад</span>' : fmtMoney(it.total || 0)}</td></tr>`;
+    return `<tr><td>${escapeHtml(it.name || '')}</td><td class="num">${it.qty || 0} ${escapeHtml(it.unit || '')}</td>${ownerCell}<td class="num">${it.included ? '<span class="nmc-muted">багцад</span>' : fmtMoney(it.total || 0)}</td></tr>`;
   }).join('');
   const open = nomaadExpanded.has(o.quote_no);
   const subBreak = (Number(o.income_advance) || 0) + (Number(o.income_balance) || 0) + (Number(o.income_addon) || 0) + (Number(o.income_damage) || 0);
   // Зөвхөн захирал — хувийн дансаар орсон төлбөрийг PDF-гүй гар аргаар бүртгэнэ
-  const manualBtn = state.isCEO ? `<button class="btn" data-nomaad-income-manual="${q}" style="padding:4px 12px;font-size:11px;" title="Хувийн дансаар орсон төлбөр — гар аргаар (баримт шаардахгүй, зөвхөн захирал)">🔒 Хувийн данс (гар)</button>` : '';
+  const manualBtn = state.isCEO ? `<button class="btn nmc-btn-sm" data-nomaad-income-manual="${q}" title="Хувийн дансаар орсон төлбөр — гар аргаар (баримт шаардахгүй, зөвхөн захирал)">🔒 Хувийн данс (гар)</button>` : '';
   const incomeArea = income > 0
-    ? `<div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
-         <span style="font-weight:700;color:var(--ok);">Орлого: ${fmtMoney(income)}</span>
+    ? `<div class="nmc-inc">
+         <span class="nmc-inc-sum">Орлого: ${fmtMoney(income)}</span>
          ${balanceHtml}
-         ${subBreak > 0 ? `<div style="font-size:11px;color:var(--muted);">Урьд ${fmtMoney(o.income_advance || 0)} · Үлд ${fmtMoney(o.income_balance || 0)} · Нэм ${fmtMoney(o.income_addon || 0)} · Эвд ${fmtMoney(o.income_damage || 0)}</div>` : ''}
-         <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">${manualBtn}<button class="btn btn-primary" data-nomaad-income="${q}" style="padding:4px 12px;font-size:11px;">+ Төлбөр нэмэх (PDF)</button></div>
+         ${subBreak > 0 ? `<div class="nmc-inc-break">Урьд ${fmtMoney(o.income_advance || 0)} · Үлд ${fmtMoney(o.income_balance || 0)} · Нэм ${fmtMoney(o.income_addon || 0)} · Эвд ${fmtMoney(o.income_damage || 0)}</div>` : ''}
+         <div class="nmc-inc-acts">${manualBtn}<button class="btn btn-primary nmc-btn-sm" data-nomaad-income="${q}">+ Төлбөр нэмэх (PDF)</button></div>
        </div>`
-    : `<div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
+    : `<div class="nmc-inc">
          ${balanceHtml}
-         <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">${manualBtn}<button class="btn btn-primary" data-nomaad-income="${q}" style="padding:5px 14px;font-size:12px;">Орлого бүртгэх (PDF)</button></div>
+         <div class="nmc-inc-acts">${manualBtn}<button class="btn btn-primary nmc-btn" data-nomaad-income="${q}">Орлого бүртгэх (PDF)</button></div>
        </div>`;
   return `<div class="nomaad-card${open ? ' expanded' : ''}" data-nomaad="${q}">
     <div class="nomaad-card-head" data-nomaad-toggle="${q}">
@@ -24413,9 +24413,9 @@ function nomaadCardHtml(o) {
       </div>
     </div>
     <div class="nomaad-card-body" style="display:${open ? 'block' : 'none'};">
-      <div class="order-cust" style="margin-top:4px;"><span class="order-no">${q}</span> · <a href="tel:${escapeHtml(o.phone)}">${escapeHtml(o.phone || '')}</a>${o.contact ? ' · ' + escapeHtml(o.contact) : ''}</div>
+      <div class="order-cust nmc-cust"><span class="order-no">${q}</span> · <a href="tel:${escapeHtml(o.phone)}">${escapeHtml(o.phone || '')}</a>${o.contact ? ' · ' + escapeHtml(o.contact) : ''}</div>
       <div class="order-meta">${escapeHtml(o.camp || '')} · ${escapeHtml(o.tier || '')}</div>
-      ${nomaadIsCancelled(o) && o.note ? `<div class="order-meta" style="color:var(--danger);font-weight:600;">❌ ${escapeHtml(o.note)}</div>` : ''}
+      ${nomaadIsCancelled(o) && o.note ? `<div class="order-meta nmc-bad">❌ ${escapeHtml(o.note)}</div>` : ''}
       ${pendingBanner}
       ${profitHtml}
       ${manualBadge}
@@ -24428,27 +24428,27 @@ function nomaadCardHtml(o) {
           const fa = Number(o.final_amount) || 0, gt = Number(o.grand_total) || 0;
           if (!fa || fa === gt) return '';
           return fa < gt
-            ? ` · <b style="color:var(--danger)">Акт: ${fmtMoney(fa)} (гүйцэтгэлийн хасалт −${fmtMoney(gt - fa)})</b>`
-            : ` · <b style="color:var(--ok)">Акт: ${fmtMoney(fa)} (нэмэгдэл +${fmtMoney(fa - gt)})</b>`;
+            ? ` · <b class="ord-neg">Акт: ${fmtMoney(fa)} (гүйцэтгэлийн хасалт −${fmtMoney(gt - fa)})</b>`
+            : ` · <b class="ord-pos">Акт: ${fmtMoney(fa)} (нэмэгдэл +${fmtMoney(fa - gt)})</b>`;
         })()}</span>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end;">
+        <div class="nmc-acts">
           ${(isDoneQuote && !state.isCEO)
-            ? `<span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;" title="Гүйцэтгэсэн захиалга — мэдээллийг буруутгахаас сэргийлж бүх товч түгжсэн. Засварыг зөвхөн захирал хийнэ.">
-                 <button class="btn" disabled style="padding:5px 14px;font-size:12px;opacity:.45;cursor:not-allowed;">🔒 Засах</button>
-                 <button class="btn" disabled style="padding:5px 14px;font-size:12px;opacity:.45;cursor:not-allowed;">🔒 Харах</button>
-                 <button class="btn" disabled style="padding:5px 14px;font-size:12px;opacity:.45;cursor:not-allowed;">🔒 Илгээх</button>
-                 <button class="btn" disabled style="padding:5px 14px;font-size:12px;opacity:.45;cursor:not-allowed;">🔒 Бэлтгэл</button>
-                 <span style="font-size:11px;color:var(--ok);font-weight:700;">✓ Гүйцэтгэсэн · хаалттай</span>
+            ? `<span class="nmc-locked" title="Гүйцэтгэсэн захиалга — мэдээллийг буруутгахаас сэргийлж бүх товч түгжсэн. Засварыг зөвхөн захирал хийнэ.">
+                 <button class="btn nmc-btn" disabled>🔒 Засах</button>
+                 <button class="btn nmc-btn" disabled>🔒 Харах</button>
+                 <button class="btn nmc-btn" disabled>🔒 Илгээх</button>
+                 <button class="btn nmc-btn" disabled>🔒 Бэлтгэл</button>
+                 <span class="nmc-tag nmc-tag-ok">✓ Гүйцэтгэсэн · хаалттай</span>
                </span>`
-            : `${isDoneQuote ? `<span style="font-size:11px;color:var(--warn);font-weight:700;border:1px solid var(--warn);border-radius:6px;padding:2px 8px;" title="Гүйцэтгэсэн захиалга — зөвхөн захирал засах эрхтэй.">🔓 Захирлын засвар</span>` : ''}
-               <button class="btn" data-nomaad-edit="${q}" style="padding:5px 14px;font-size:12px;">✏️ Засах</button>
-               <button class="btn" data-nomaad-view="${q}" style="padding:5px 14px;font-size:12px;">📄 Үнийн санал харах</button>
-               <button class="btn" data-nomaad-send="${q}" style="padding:5px 14px;font-size:12px;">📧 Үнийн санал илгээх</button>
-               <button class="btn" data-nomaad-prep="${q}" style="padding:5px 14px;font-size:12px;">📋 Бэлтгэл</button>
-               <button class="btn" data-nomaad-contract="${q}" style="padding:5px 14px;font-size:12px;">📜 Гэрээ үүсгэх</button>
+            : `${isDoneQuote ? `<span class="nmc-tag nmc-tag-ceo" title="Гүйцэтгэсэн захиалга — зөвхөн захирал засах эрхтэй.">🔓 Захирлын засвар</span>` : ''}
+               <button class="btn nmc-btn" data-nomaad-edit="${q}">✏️ Засах</button>
+               <button class="btn nmc-btn" data-nomaad-view="${q}">📄 Үнийн санал харах</button>
+               <button class="btn nmc-btn" data-nomaad-send="${q}">📧 Үнийн санал илгээх</button>
+               <button class="btn nmc-btn" data-nomaad-prep="${q}">📋 Бэлтгэл</button>
+               <button class="btn nmc-btn" data-nomaad-contract="${q}">📜 Гэрээ үүсгэх</button>
                ${(income > 0 || Number(o.income_advance) > 0)
-                 ? `<button class="btn" data-nomaad-cancelco="${q}" style="padding:5px 14px;font-size:12px;color:var(--danger);border-color:var(--danger);">🚫 Манайхаас цуцлах</button>`
-                 : `<button class="btn" data-nomaad-delete="${q}" style="padding:5px 14px;font-size:12px;color:var(--danger);border-color:var(--danger);">❌ Больсон болгох</button>`}`}
+                 ? `<button class="btn nmc-btn nmc-btn-danger" data-nomaad-cancelco="${q}">🚫 Манайхаас цуцлах</button>`
+                 : `<button class="btn nmc-btn nmc-btn-danger" data-nomaad-delete="${q}">❌ Больсон болгох</button>`}`}
           ${incomeArea}
         </div>
       </div>

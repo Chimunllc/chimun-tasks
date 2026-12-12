@@ -5050,6 +5050,11 @@ body.role-daily #add-project { display: none !important; }
 .order-meta .vat-short { color: color-mix(in srgb, var(--warn) 55%, black); }
 .order-meta .ord-pos { color: var(--ok); }
 .order-meta .ord-neg { color: var(--danger); }
+/* Акт дүнгийн өнгө — `nomaadCardHtml`-ийн хөл нь `.order-sub` дотор байдаг
+   (`.order-meta` БИШ) тул тэр ангийг ч хамруулна: `<b>` нь `.order-sub`-ийн
+   muted өнгийг л авдаг, тусгай дүрэмгүй бол ялгарахгүй. */
+.order-sub .ord-pos { color: var(--ok); }
+.order-sub .ord-neg { color: var(--danger); }
 .order-ci { font-size: var(--fs-sm); line-height: 1.6; }
 .order-cx-req { font-size: var(--fs-sm); color: color-mix(in srgb, var(--warn) 55%, black); font-weight: 700; }
 .order-cx-why { color: var(--danger); }
@@ -5711,6 +5716,79 @@ details.recon-fold[open] > summary::before { content: '▾'; }
 .nomaad-item-assign:hover { background: var(--panel-hover, rgba(0,0,0,.04)); }
 .na-assign-hint { color: var(--muted); font-weight: 500; }
 .nomaad-item-assign:hover .na-assign-hint { color: var(--primary); }
+
+/* ─── NOMAAD захиалгын карт (`nomaadCardHtml`) — товч · төлбөрийн лог · хөл ───
+   2026-12-12: тэр функцийн 48 inline `style=` -ийг класс болгов (өмнө нь нэг
+   картад 49 байсан). Угтвар `nmc-` (nomaad card) — `nomaad-card-*` нь картын
+   БҮТЭЦ (толгой/бие/баруун багана), `nmc-*` нь түүний дотоод жижиг хэсгүүд.
+   ⚠ `.order-meta`/`.order-cust` -тай ХАМТ явдаг элементэд КОМПАУНД сонгогч
+     (`.order-meta.nmc-log`) ашиглана — `.order-meta { margin; font-size; color }`
+     нь 4909-р мөрөнд, дүрмийн ДАРААЛАЛД найдвал хожим зөрнө.
+   ⛔ Товчинд `min-height` БҮҮ бич — ≤720px-ийн `.btn { min-height: var(--tap) }`
+     ба `button { min-height: 44px }` хурууны хүрэх хэмжээг барина.
+   ⚠ Хэмжээ нэгтгэсэн (7 шатны фонт): 11.5px → `--fs-xs`, 14px дүрс → `--fs-md`,
+     орлогын хайрцгийн gap 5px → 4px. Өнгө нь токен болов: хатуу violet hex →
+     `--accent-purple`, хатуу тунгалаг улаан → `color-mix(var(--danger) 12%)`
+     (одоо харанхуй горимыг дагана).
+   ⛔ Тайлбарт хатуу өнгийг БИЧВЭРЭЭР ч бүү дурд — `tools/debt-check.js` нь
+     тайлбар дотрыг ч тоолдог тул «өөр өнгө» метрик ӨСНӨ. */
+
+/* Хөлийн товчнууд. Идэвхгүй төрх = `:disabled` (JS-ээс `opacity` бичихгүй). */
+.nmc-btn { padding: 5px 14px; font-size: var(--fs-sm); }
+.nmc-btn:disabled { opacity: .45; cursor: not-allowed; }
+.nmc-btn-danger { color: var(--danger); border-color: var(--danger); }
+.nmc-btn-sm { padding: var(--space-1) var(--space-3); font-size: var(--fs-xs); }
+
+/* Картын дотор дахин дахин хэрэглэгддэг жижиг хэсгүүд */
+.nmc-b { font-weight: 600; }
+.nmc-muted { color: var(--muted); }
+.nmc-bad, .order-meta.nmc-bad { color: var(--danger); font-weight: 600; }
+
+/* 📝 Төлбөр бүртгэлийн түүх */
+.order-meta.nmc-log { margin-top: 6px; padding: var(--space-2) 10px;
+  background: var(--panel-hover); border-radius: var(--r-md); }
+.nmc-log-head { margin-bottom: var(--space-1); font-size: var(--fs-xs);
+  font-weight: 600; color: var(--muted); }
+.nmc-log-row { display: flex; align-items: center; justify-content: space-between;
+  gap: var(--space-2); padding: 2px 0; font-size: var(--fs-xs); }
+.nmc-log-who { flex: 1; min-width: 0; }
+.nmc-log-amt { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.nmc-ico { border: none; background: none; color: var(--accent-purple);
+  font-size: var(--fs-md); line-height: 1; padding: 0 0 0 var(--space-1); cursor: pointer; }
+.nmc-ico-rev { color: var(--danger); }
+
+/* 🔒 Баримтгүй (гар) орлогын тууз */
+.order-meta.nmc-manual { margin-top: var(--space-1); color: var(--warn);
+  font-size: var(--fs-xs); font-weight: 600; }
+
+/* ⚠ Серверт хадгалагдаагүй төлбөр */
+.nmc-pend { margin: 6px 0; padding: var(--space-2) 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: var(--fs-sm); border: 1px solid var(--danger); border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--danger) 12%, transparent); }
+
+/* Үлдэгдлийн мөр — гурван төлөв (нэг бүтэц, өнгө нь модификатор) */
+.nmc-bal-row { font-size: var(--fs-md); font-weight: 700; }
+.nmc-bal-row.warn { color: var(--warn); }
+.nmc-bal-row.bad  { color: var(--danger); }
+.nmc-bal-row.ok   { color: var(--ok); }
+
+/* Орлогын багана (баруун доод) */
+.nmc-inc { display: flex; flex-direction: column; align-items: flex-end;
+  gap: var(--space-1); text-align: right; }
+.nmc-inc-sum { font-weight: 700; color: var(--ok); }
+.nmc-inc-break { font-size: var(--fs-xs); color: var(--muted); }
+.nmc-inc-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+/* Картын хөл — үйлдлийн эгнээ ба түгжээний шошго */
+.order-cust.nmc-cust { margin-top: var(--space-1); }
+.nmc-acts { display: flex; align-items: center; flex-wrap: wrap;
+  justify-content: flex-end; gap: 10px; }
+.nmc-locked { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.nmc-tag { font-size: var(--fs-xs); font-weight: 700; }
+.nmc-tag-ok { color: var(--ok); }
+.nmc-tag-ceo { color: var(--warn); border: 1px solid var(--warn);
+  border-radius: var(--r-sm); padding: 2px var(--space-2); }
 
 /* ─── Нэмэлт үйлчилгээний задаргааны мөр (`attachNomaadAnalytics`) ───
    Мөр дээр дарахад доторх үйлчилгээнүүд нээгдэнэ. Нэр нь урт байдаг тул

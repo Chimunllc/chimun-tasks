@@ -19816,21 +19816,20 @@ function _renderCateringServings(modal) {
   const menu = (state.cateringMenu || []).filter(m => m.active !== false);
   const menuOpts = CATERING_MENU_CATS.map(meal => { const items = menu.filter(m => m.meal === meal); return items.length ? `<optgroup label="${escapeHtml(meal)}">${items.map(m => `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)}</option>`).join('')}</optgroup>` : ''; }).join('') + (() => { const o = menu.filter(m => !CATERING_MENU_CATS.includes(m.meal)); return o.length ? `<optgroup label="Бусад">${o.map(m => `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)}</option>`).join('')}</optgroup>` : ''; })();
   const evDate = (modal.querySelector('#kt-date') && modal.querySelector('#kt-date').value) || '';
-  const _inp = 'padding:6px 8px;border:1px solid var(--border);border-radius:7px;font-size:12px;background:var(--panel);color:var(--text);';
   const slotSel = (s) => `<option value="">— цаг —</option>` + CATERING_SLOTS.map(m => `<option value="${escapeHtml(m)}"${m === s ? ' selected' : ''}>${escapeHtml(m)}</option>`).join('');
   const timeSel = (t) => { const list = (t && !CATERING_TIMES.includes(t)) ? [t, ...CATERING_TIMES] : CATERING_TIMES; return `<option value="">--:--</option>` + list.map(x => `<option value="${escapeHtml(x)}"${x === t ? ' selected' : ''}>${escapeHtml(x)}</option>`).join(''); };
-  wrap.innerHTML = rows.map((sv, i) => `<div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--panel-hover);">
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
-        <select data-kt-slot="${i}" style="${_inp}flex:1;min-width:120px;">${slotSel(sv.slot || '')}</select>
-        <input type="date" data-kt-date="${i}" value="${escapeHtml(sv.date || evDate || '')}" title="Огноо (маргаашийн хоол бол дараагийн өдөр)" style="${_inp}width:140px;">
-        <select data-kt-time="${i}" style="${_inp}width:92px;">${timeSel(sv.time || '')}</select>
-        <input type="number" data-kt-portions="${i}" value="${sv.portions || ''}" placeholder="порц" style="${_inp}width:70px;">
-        <button type="button" data-kt-rmserv="${i}" style="width:28px;height:28px;border-radius:7px;border:1px solid var(--danger);color:var(--danger);background:var(--panel);cursor:pointer;flex-shrink:0;">×</button>
+  wrap.innerHTML = rows.map((sv, i) => `<div class="kt-sv">
+      <div class="kt-sv-top">
+        <select data-kt-slot="${i}" class="kt-sv-slot">${slotSel(sv.slot || '')}</select>
+        <input type="date" data-kt-date="${i}" value="${escapeHtml(sv.date || evDate || '')}" title="Огноо (маргаашийн хоол бол дараагийн өдөр)" class="kt-sv-date">
+        <select data-kt-time="${i}" class="kt-sv-time">${timeSel(sv.time || '')}</select>
+        <input type="number" data-kt-portions="${i}" value="${sv.portions || ''}" placeholder="порц" class="kt-sv-qty">
+        <button type="button" data-kt-rmserv="${i}" class="kt-sv-x">×</button>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;">${(sv.dishes || []).map((d, di) => { const nd = _ktDishNorm(d); return `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;background:var(--panel);border:1px solid var(--border);border-radius:20px;padding:2px 6px 2px 10px;">${escapeHtml(nd.n)}<input type="number" min="0" data-kt-qty="${i}:${di}" value="${nd.q || ''}" placeholder="#" title="тоо/порц" style="width:44px;padding:2px 4px;border:1px solid var(--border);border-radius:6px;font-size:11px;background:var(--panel-hover);color:var(--text);text-align:center;"><button type="button" data-kt-rmdish="${i}:${di}" style="border:none;background:none;color:var(--danger);cursor:pointer;font-size:13px;line-height:1;padding:0;">×</button></span>`; }).join('') || '<span style="font-size:11px;color:var(--muted);">Хоол сонгоогүй</span>'}</div>
-      <select data-kt-adddish="${i}" style="width:100%;padding:6px 8px;border:1px dashed var(--border);border-radius:7px;font-size:12px;background:var(--panel);color:var(--muted);margin-bottom:5px;"><option value="">+ Цэснээс хоол нэмэх…</option>${menuOpts}</select>
-      <div style="display:flex;gap:5px;"><input data-kt-custom="${i}" placeholder="✍️ Гараар бичих (жиш: Хорхог хийх үйлчилгээ)…" style="${_inp}flex:1;"><button type="button" data-kt-customadd="${i}" class="btn" style="padding:5px 12px;font-size:12px;flex-shrink:0;">Нэмэх</button></div>
-    </div>`).join('') || '<div style="font-size:12px;color:var(--muted);padding:6px 0;">Хоол/цаг нэмээгүй байна.</div>';
+      <div class="kt-sv-dishes">${(sv.dishes || []).map((d, di) => { const nd = _ktDishNorm(d); return `<span class="kt-sv-dish">${escapeHtml(nd.n)}<input type="number" min="0" data-kt-qty="${i}:${di}" value="${nd.q || ''}" placeholder="#" title="тоо/порц" class="kt-sv-dq"><button type="button" data-kt-rmdish="${i}:${di}" class="kt-sv-rm">×</button></span>`; }).join('') || '<span class="kt-sv-none">Хоол сонгоогүй</span>'}</div>
+      <select data-kt-adddish="${i}" class="kt-sv-add"><option value="">+ Цэснээс хоол нэмэх…</option>${menuOpts}</select>
+      <div class="kt-sv-row"><input data-kt-custom="${i}" placeholder="✍️ Гараар бичих (жиш: Хорхог хийх үйлчилгээ)…" class="kt-sv-custom"><button type="button" data-kt-customadd="${i}" class="btn kt-sv-addbtn">Нэмэх</button></div>
+    </div>`).join('') || '<div class="kt-sv-empty">Хоол/цаг нэмээгүй байна.</div>';
   wrap.querySelectorAll('[data-kt-slot]').forEach(el => el.onchange = () => { rows[+el.dataset.ktSlot].slot = el.value; });
   wrap.querySelectorAll('[data-kt-date]').forEach(el => el.onchange = () => { rows[+el.dataset.ktDate].date = el.value; });
   wrap.querySelectorAll('[data-kt-time]').forEach(el => el.onchange = () => { rows[+el.dataset.ktTime].time = el.value; });

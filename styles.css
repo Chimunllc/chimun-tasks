@@ -85,7 +85,7 @@
     --otable-cols: 20px 56px minmax(160px, 1fr) 140px 120px 96px 100px 132px;
     /* Төлбөрийн товч — «✓ Төлсөн / Дутуу · бүртгэх / + Төлбөр бүртгэх» бүгд ИЖИЛ өргөн */
     --pay-btn-w: 128px;
-    --m-dlv-w: 122px;                       /* утасны картын «Авах хэлбэр» шошгоны өргөн */
+    --m-dlv-w: 104px;                       /* утасны картын «Авах хэлбэр» шошгоны өргөн */
 
     /* ── ЗАХИАЛГЫН ЖАГСААЛТ (2026-12-10 шинэ загвар) ──
        ⚠ Өнгө бүр styles.css-д АЛЬ ХЭДИЙН байгаа бичиглэл эсвэл color-mix — debt-check
@@ -5156,6 +5156,7 @@ summary.order-items-toggle { cursor: pointer; }
 .okpi-cmp { margin-left: 6px; font-size: var(--fs-sm); font-weight: 600; }
 .okpi-cmp.up { color: var(--ok-ink); }
 .okpi-cmp.down { color: var(--danger); }
+.okpi-cmp-l { font-weight: 500; color: var(--muted); font-size: var(--fs-xs); }
 
 /* ── ТАБУУД — зүүн цэсийг орлов. contain: олон таб утсанд хуудсыг өргөсгөхгүй (зөвхөн мөр нь гүйнэ) ── */
 .ordv-tabs { contain: inline-size; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: var(--space-3); scrollbar-width: none; }
@@ -5241,7 +5242,7 @@ summary.order-items-toggle { cursor: pointer; }
 .br-dlv-cell { grid-column: 5; display: flex; align-items: center; }
 .br-dates { grid-column: 6; }
 .br-amt { grid-column: 7; }
-.br-pay-cell { grid-column: 8; display: flex; align-items: center; justify-content: flex-end; }
+.br-pay-cell { grid-column: 8; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 3px; }
 .br-num { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .br-av { width: 32px; height: 32px; border-radius: 50%; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; background: var(--av, var(--muted)); color: var(--on-primary); font-size: var(--fs-xs); font-weight: 700; }
 .br-cust-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -5266,7 +5267,9 @@ summary.order-items-toggle { cursor: pointer; }
 
 /* ── Төлөв — 7 гэр бүл (`orderStatusFamily`). Улаан/шар төлөвт ХЭЗЭЭ Ч үгүй ── */
 .br-status { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: var(--r-full); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; color: var(--st-fg, var(--muted)); background: color-mix(in srgb, var(--st-fg, var(--muted)) 12%, var(--panel)); }
-.br-status.st-draft     { --st-fg: var(--st-draft); }
+.br-status.st-draft     { --st-fg: var(--st-draft); color: var(--on-primary); background: var(--st-draft); }   /* 2026-12-14: ноорог = ДҮҮРЭН саарал — бусад зөөлөн өнгөөс тод ялгагдана */
+.olist-row.is-draft > summary { background: color-mix(in srgb, var(--st-draft) 6%, var(--panel)); box-shadow: inset 3px 0 0 var(--st-draft); }
+.olist-row.is-draft > summary .br-cust, .olist-row.is-draft > summary .br-amt { color: var(--text-soft); }
 .br-status.st-booked    { --st-fg: var(--st-booked); }
 .br-status.st-started   { --st-fg: var(--st-started); }
 .br-status.st-picked    { --st-fg: var(--st-picked); }
@@ -5275,10 +5278,11 @@ summary.order-items-toggle { cursor: pointer; }
 .br-status.st-cancelled { --st-fg: var(--muted); text-decoration: line-through; }
 
 /* ── Авах хэлбэр — дүрс + үг, хэлбэрээр ч ялгаатай (дүүрэн / тасархай) ── */
-.br-dlv { display: inline-flex; align-items: center; gap: 6px; border-radius: var(--r-sm); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
-.br-dlv .ricon { width: 14px; height: 14px; }
-.br-dlv-out { padding: 4px 10px; background: var(--dlv-out); color: var(--on-primary); border: 1px solid var(--dlv-out); }
-.br-dlv-pick { padding: 4px 10px; background: var(--panel); color: var(--text-soft); border: 1px dashed var(--muted); }
+/* 2026-12-14 (CEO): «арай том» → өндөр, үсэг, дүрс, зай багасав (утсанд ч) */
+.br-dlv { display: inline-flex; align-items: center; gap: 4px; border-radius: var(--r-sm); font-size: var(--fs-xs); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.br-dlv .ricon { width: 11px; height: 11px; }
+.br-dlv-out { padding: 2px 7px; background: var(--dlv-out); color: var(--on-primary); border: 1px solid var(--dlv-out); }
+.br-dlv-pick { padding: 2px 7px; background: var(--panel); color: var(--text-soft); border: 1px dashed var(--muted); }
 
 /* ── Хугацаа: огноо + доор нь «N хоног» ── */
 .br-dates { display: flex; flex-direction: column; gap: 1px; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -5290,11 +5294,16 @@ summary.order-items-toggle { cursor: pointer; }
 /* ── Төлбөр — мөр бүрт ЯГ НЭГ элемент, бүгд ИЖИЛ өргөнтэй ── */
 .br-pay-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--pay-btn-w); min-height: var(--tap-sm); padding: 0 var(--space-2); border-radius: var(--r-md); border: 1px solid transparent; font-family: inherit; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; box-sizing: border-box; }
 button.br-pay-btn { cursor: pointer; }
-.br-pay-btn.pay-ok   { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 35%, transparent); color: var(--ok-ink); }
-.br-pay-btn.pay-part { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 45%, transparent); color: var(--warn-ink); }
-.br-pay-btn.pay-none { background: var(--panel); border-color: color-mix(in srgb, var(--ord-primary) 35%, transparent); color: var(--ord-primary); }
-.br-pay-btn.pay-none:hover { background: color-mix(in srgb, var(--ord-primary) 8%, var(--panel)); }
-button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--warn) 22%, var(--panel)); }
+/* 2026-12-14 (CEO): Төлсөн = ДҮҮРЭН тод ногоон · Дутуу = шар · Огт төлөөгүй = ягаан-улаан */
+.br-pay-btn.pay-ok   { background: var(--ok-ink); border-color: var(--ok-ink); color: var(--on-primary); font-weight: 700; }
+.br-pay-btn.pay-part { background: color-mix(in srgb, var(--warn) 28%, var(--panel)); border-color: var(--warn); color: var(--warn-ink); }
+.br-pay-btn.pay-none { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 55%, transparent); color: color-mix(in srgb, var(--danger) 70%, black); }
+.br-pay-btn.pay-none:hover { background: color-mix(in srgb, var(--danger) 16%, var(--panel)); }
+button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--warn) 40%, var(--panel)); }
+/* Барьцаа — нэрний доорх шошгоос Төлбөрийн нүд рүү (товчны доор жижиг) */
+.br-pay-dep { display: flex; }
+.br-pay-dep .br-depchip { font-size: 10px; padding: 1px 6px; }
+.br-pay-dep .br-depchip .ricon { width: 10px; height: 10px; }
 .br-pay-btn.pay-na { color: var(--muted); }
 .br-pay-btn.pay-static { cursor: default; }
 
@@ -5341,7 +5350,10 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--warn) 22
   .olist-row > summary .br-dates { grid-column: 3 / 5; grid-row: 3; flex-direction: row; align-items: center; gap: 6px; }
   .olist-row > summary .br-sel { grid-column: 4; grid-row: 2; justify-self: end; }
   .olist-row > summary .br-sel:empty { display: none; }
-  .olist-row > summary .br-pay-cell { grid-column: 1 / -1; grid-row: 4; }
+  .olist-row > summary .br-pay-cell { grid-column: 1 / -1; grid-row: 4; align-items: stretch; }
+  .olist-row > summary .br-pay-dep { justify-content: flex-end; }
+  /* Харьцуулалт утсанд тооны ДООР тусдаа мөрөнд — «2025 оны 12-р сартай» тасрахгүй */
+  .okpis .okpi-cmp { display: block; margin-left: 0; margin-top: 2px; white-space: normal; }
   .olist-row > summary .br-pay-cell:empty { display: none; }
   .br-days { font-size: var(--fs-md); }
   .br-days::before { content: '· '; }

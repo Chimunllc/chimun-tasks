@@ -11337,15 +11337,7 @@ function orderListRow(e, k, todayStr) {
   const badChip = _bad.length
     ? `<span class="br-badchip" title="${escapeHtml(_bad.length + ' бараа каталогт олдсонгүй: ' + _bad.map(x => x.name).join(', ') + ' — нөөцөд тооцогдохгүй, шалгана уу')}">${rowIcon('warn')}${_bad.length}</span>`
     : '';
-  const srcChip = orderSourceKey(o) === 'site'
-    ? `<span class="br-srcchip" title="mevent.mn сайтаас ирсэн захиалга">${rowIcon('globe')}Сайтаас</span>` : '';
-  const _qs = quotesOf(o);
-  const _qLast = _qs.length ? _qs[_qs.length - 1] : null;
-  // Ноорог = үнийн саналын шат. Санал ИЛГЭЭГЭЭГҮЙ ноорог чимээгүй мартагддаг тул
-  // (жиш. 42 саяын санал сар гүйцэд хэвтсэн) жагсаалтад ил тэмдэглэнэ.
-  const quoteChip = _qs.length
-    ? `<span class="br-qchip" title="${escapeHtml(_qs.length + ' удаа илгээсэн · сүүлд ' + String((_qLast && _qLast.at) || '').slice(0, 10) + (canSeeOrderMoney() ? ' · ' + fmtMoney(Number(_qLast && _qLast.amount) || 0) : ''))}">${rowIcon('sent')}${_qs.length} мессеж</span>`
-    : (String(o.status) === 'draft' ? `<span class="br-qchip none" title="Ноорог боловч үнийн санал илгээгээгүй байна — «📄 Үнийн санал»-аар илгээнэ">${rowIcon('mail')}Илгээгээгүй</span>` : '');
+  // 2026-12-14 (CEO): «Сайтаас» ба «N мессеж / Илгээгээгүй» шошго хасав — хэрэггүй гэж үзсэн.
   const id = escapeHtml(String(o.id));
   // Мөрийн үйлдэл товч = ТӨЛБӨР АВАХ (үлдэгдэлтэй үед шууд төлбөрийн модал нээнэ).
   // Дамжлагын алхмууд (Бэлдэх/Цэвэрлэх/Гаргах…) захиалгыг нээгээд дотор нь хийнэ — мөрөн дээр гаргахгүй.
@@ -11402,14 +11394,15 @@ function orderListRow(e, k, todayStr) {
   // шалтгааны шошго зөвхөн мөнгө харах эрхтэйд.
   // Шошгууд = нэрний доорх ЖИЖИГ САРААЛ мөр (2026-12-10). Зөвхөн анхааруулга (Илгээгээгүй ·
   // цуцлах хүсэлт · каталогт олдоогүй бараа) өнгөтэй — бусад нь энгийн бичвэр. Илгээгээгүй эхэнд.
-  const _chips = (_money ? [quoteChip, depWarn, srcChip, vatChip, cxReasonChip, badChip, cxChip] : [badChip, cxChip]).filter(Boolean);
+  // 2026-12-14 (CEO): «N мессеж», «Илгээгээгүй», «Сайтаас» шошго хасав; «Барьцаатай» → Төлбөрийн нүдэнд (доор).
+  const _chips = (_money ? [vatChip, cxReasonChip, badChip, cxChip] : [badChip, cxChip]).filter(Boolean);
   // Нэг сав дотор — утсанд шошгууд БҮГД доод мөрөнд бууж, харилцагчийн нэр бүтэн өргөн авна
   const chips = _chips.length ? `<span class="br-chips">${_chips.join('')}</span>` : '';
   // Утасны картад нэг л шошго (баруун талд): эрсдэл → цуцлах хүсэлт → илгээгээгүй → барьцаа → сайт.
   // «N мессеж» нь ердийн тохиолдол тул утсанд гаргахгүй. Өргөн дэлгэцэд нуугдана (CSS).
-  const _mtag = (_money ? [badChip, cxChip, /br-qchip none/.test(quoteChip) ? quoteChip : '', depWarn, srcChip, cxReasonChip] : [badChip, cxChip]).find(Boolean) || '';
+  const _mtag = (_money ? [badChip, cxChip, cxReasonChip] : [badChip, cxChip]).find(Boolean) || '';
   const _custNm = orderCustName(o);   // байгууллагын захиалгад = байгууллага (гэрээний тал)
-  return `<details class="olist-row${_money ? '' : ' compact'} ${urgCls}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
+  return `<details class="olist-row${_money ? '' : ' compact'}${String(o.status) === 'draft' ? ' is-draft' : ''} ${urgCls}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
     <span class="br-sel">${selBox}</span>
     <span class="br-id"><span class="br-num">#${o.number ?? ''}</span></span>
     <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust-txt"><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${chips}</span></span>
@@ -11421,7 +11414,7 @@ function orderListRow(e, k, todayStr) {
       return ld == null ? '' : ` title="Захиалга ${escapeHtml(String(o.created_at || '').slice(0, 10))}-нд ирсэн — арга хэмжээнээс ${ld} хоногийн өмнө"`;
     })()}><span class="br-dr">${_d1 || '—'}<span class="br-arrow">→</span>${_d2 || '—'}</span>${_span ? `<span class="br-days">${_span} хоног</span>` : ''}</span>
     <span class="br-amt"${_money && _rev !== _tot ? ` title="Борлуулалт ${escapeHtml(fmtMoney(_rev))} · нийт авах ${escapeHtml(fmtMoney(_tot))} (барьцаа ${escapeHtml(fmtMoney(_depAmt))} багтсан)"` : ''}>${_money ? fmtMoney(_rev) : ''}</span>
-    <span class="br-pay-cell">${actBtn || payPill}</span>
+    <span class="br-pay-cell">${actBtn || payPill}${_money && depWarn ? `<span class="br-pay-dep">${depWarn}</span>` : ''}</span>
   </summary><div class="olist-detail">${bqOrderCard(o)}</div></details>`;
 }
 // ── Хугацааны бүлэг — «Өнөөдөр / Маргааш» ЖАГСААЛТ дотроо гарчиг мөр болж харагдана ──
@@ -11505,15 +11498,20 @@ function orderPrevYm(m) {
   const y = Number(String(m).slice(0, 4)), mo = Number(String(m).slice(5, 7));
   return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
 }
-// → { key, from, to (YYYY-MM, хоосон = бүх), month (ганц сар бол), prev (харьцуулах сар), partial (явж буй сар), chip, tag }
+// → { key, from, to (YYYY-MM, хоосон = бүх), month (ганц сар бол), partial (явж буй сар/жил), chip, tag,
+//     cmpFrom/cmpTo (харьцуулах хүрээ = ӨМНӨХ ОНЫ мөн сар / өмнөх он), cmpUpTo (явж буй бол өмнөх оны мөн өдөр хүртэл), cmpLabel }
+// Харьцуулалт (2026-12-14, CEO): өмнөх САРТАЙ биш — ӨМНӨХ ОНЫ МӨН САРТАЙ (улирлын нөлөөг арилгана).
 function orderPeriodRange(p, todayStr) {
-  const ym = String(todayStr).slice(0, 7), y = ym.slice(0, 4);
-  if (p === 'all') return { key: 'all', from: '', to: '', month: '', prev: '', partial: false, chip: 'Бүх хугацаа', tag: 'бүх хугацаа' };
-  if (p === 'year') return { key: 'year', from: y + '-01', to: y + '-12', month: '', prev: '', partial: false, chip: y + ' он', tag: y + ' он' };
+  const ym = String(todayStr).slice(0, 7), y = ym.slice(0, 4), py = String(Number(y) - 1);
+  const upTo = py + String(todayStr).slice(4, 10);   // өмнөх оны мөн өдөр
+  if (p === 'all') return { key: 'all', from: '', to: '', month: '', partial: false, chip: 'Бүх хугацаа', tag: 'бүх хугацаа', cmpFrom: '', cmpTo: '', cmpUpTo: '', cmpLabel: '' };
+  if (p === 'year') return { key: 'year', from: y + '-01', to: y + '-12', month: '', partial: true, chip: y + ' он', tag: y + ' он',
+    cmpFrom: py + '-01', cmpTo: py + '-12', cmpUpTo: upTo, cmpLabel: py + ' онтой' };
   const m = p === 'prev' ? orderPrevYm(ym) : (/^\d{4}-\d{2}$/.test(String(p)) ? String(p) : ym);
-  const mo = Number(m.slice(5, 7));
-  return { key: p === 'prev' ? 'prev' : (m === ym ? 'this' : m), from: m, to: m, month: m, prev: orderPrevYm(m), partial: m === ym,
-    chip: m.slice(0, 4) === y ? `${mo}-р сар` : m, tag: m };
+  const mo = Number(m.slice(5, 7)), cm = String(Number(m.slice(0, 4)) - 1) + m.slice(4, 7);
+  return { key: p === 'prev' ? 'prev' : (m === ym ? 'this' : m), from: m, to: m, month: m, partial: m === ym,
+    chip: m.slice(0, 4) === y ? `${mo}-р сар` : m, tag: m,
+    cmpFrom: cm, cmpTo: cm, cmpUpTo: m === ym ? upTo : '', cmpLabel: `${cm.slice(0, 4)} оны ${mo}-р сартай` };
 }
 function orderInPeriod(e, r) {
   if (!r || !r.from) return true;
@@ -11543,10 +11541,10 @@ function orderPctChange(cur, prev) {
   if (!(Number(prev) > 0)) return null;
   return Math.round((Number(cur) - Number(prev)) / Number(prev) * 100);
 }
-function orderCmpHtml(pct, partial) {
+function orderCmpHtml(pct, partial, label) {
   if (pct == null) return '';
-  const up = pct >= 0;
-  return `<span class="okpi-cmp ${up ? 'up' : 'down'}" title="${partial ? 'Өмнөх сарын мөн өдрүүдтэй (1-нээс өнөөдрийн өдөр хүртэл) харьцуулав' : 'Өмнөх сартай харьцуулав'}">${up ? '▲' : '▼'} ${Math.abs(pct)}%</span>`;
+  const up = pct >= 0, lb = String(label || 'өмнөх онтой');
+  return `<span class="okpi-cmp ${up ? 'up' : 'down'}" title="${escapeHtml(lb + ' харьцуулав' + (partial ? ' (өнөөдрийн өдөр хүртэлх хэсэг)' : ''))}">${up ? '▲' : '▼'} ${Math.abs(pct)}% <span class="okpi-cmp-l">${escapeHtml(lb)}</span></span>`;
 }
 // Хуудаслалт (2026-12-10): 30 мөр. Дугаар — эхний, сүүлийн, одоогийн ±1; завсар нь «…».
 const ORDER_PAGE_SIZE = 30;
@@ -11891,9 +11889,11 @@ function renderOrders() {
   // ── ТАБУУД (хүснэгтийн дээр) — зүүн талын төлөвийн цэсийг орлов (2026-12-10 шинэ загвар) ──
   // Зүүн цэс дэлгэцийн ~200px эзэлж хүснэгт багтахгүй болгодог байв. Өдөр тутам хардаг бүлгүүд
   // таб, ховор хардаг (Дууссан/Архив/Цуцалсан/Больсон) нь «Дууссан, архив» цэсэнд.
-  const _TABS = [{ key: 'all', label: 'Бүгд' }, { key: 'today', label: 'Өнөөдөр' }, { key: 'tomorrow', label: 'Маргааш' }, { key: 'week', label: '7 хоног' }];
+  // 2026-12-14 (CEO): «Маргааш» таб хасав — «7 хоног» түүнийг багтаана (жагсаалт доторх «Маргааш» бүлгийн гарчиг хэвээр).
+  //   «Илгээгээгүй» таб ч хасав — ноорог мөр өөрөө өнгөөр ялгагдана. Хуучин хадгалсан түлхүүр → доор «Бүгд» рүү буцна.
+  const _TABS = [{ key: 'all', label: 'Бүгд' }, { key: 'today', label: 'Өнөөдөр' }, { key: 'week', label: '7 хоног' }];
   // Гүйцэтгэгчид зөвхөн идэвхтэй ажил — ноорог/төлбөр/архив/цуцалсан бүлэг хэрэггүй
-  if (!_staffOnly) _TABS.push({ key: 'draft', label: 'Ноорог' }, { key: 'unpaid', label: 'Төлбөр дутуу' }, { key: 'unsent', label: 'Илгээгээгүй', warn: true });
+  if (!_staffOnly) _TABS.push({ key: 'draft', label: 'Ноорог' }, { key: 'unpaid', label: 'Төлбөр дутуу' });
   // ⏳ Цуцлах хүсэлт — батлах эрхтэй хүнд ҮРГЭЛЖ, бусдад хүсэлт байвал л (хүсэлтээ хаана явааг харна)
   const _cxN = _staffOnly ? 0 : combined.filter(e => orderHasOpenCancelReq(e.o)).length;
   if (!_staffOnly && (_cxN > 0 || canApproveCancel())) _TABS.push({ key: 'cxreq', label: 'Цуцлах хүсэлт', hot: _cxN > 0 && canApproveCancel() });
@@ -12017,23 +12017,19 @@ function renderOrders() {
   const _sumE = _perE.filter(e => !['canceled', 'deleted'].includes(bucketOf(e.o.status)));
   const _saleE = _sumE.filter(e => !['draft', 'canceled', 'deleted'].includes(String(e.o.status)));
   // Боломжит борлуулалт — зөвхөн харуулах зорилготой, санхүүд хэзээ ч орохгүй.
-  const _site = siteShare(_sumE.map(e => e.o));
   const _draftE = _sumE.filter(e => String(e.o.status) === 'draft');
   const sumDraft = draftPipelineTotal(_draftE.map(e => e.o));
   const sumTotal = _saleE.reduce((s, e) => s + (typeof orderRevenue === 'function' ? orderRevenue(e.o, 'accrual') : e.total), 0);
   const saleN = _saleE.length;
   const _seeMoney = canSeeOrderMoney();   // ⚠ otableHead-д хэрэглэгддэг тул түүнээс ӨМНӨ
   const otableHead = `<div class="otable-head"><span>${orderCanBulkSelect() ? '<input type="checkbox" class="olist-sel" data-sel-all aria-label="Энэ хуудсын бүх мөрийг сонгох">' : ''}</span><span>#</span><span>Харилцагч</span><span>Төлөв</span><span>Авах хэлбэр</span><span>Хугацаа</span>${_seeMoney ? '<span class="r" title="Дүн = борлуулалт = нийт − барьцаа (буцаадаг тул орлогод ороогүй)">Дүн</span><span class="r">Төлбөр</span>' : '<span></span><span></span>'}</div>`;
-  // «Илгээгээгүй» = ажлын дараалал → хугацаагүй (табын тоотой ЯГ ижил)
-  const _unsentN = _seeMoney ? baseAll.filter(e => matchFilter(e, 'unsent')).length : 0;
-  // Өмнөх сартай харьцуулалт — зөвхөн ганц сар сонгосон үед. Явж буй сар бол өмнөх сарын
-  // 1-нээс өнөөдрийн өдөр хүртэлх хэсэгтэй (бүтэн сартай харьцуулбал сар бүрийн эхэнд худал ▼ гарна).
+  // Өмнөх ОНЫ мөн сартай (Энэ жил → өмнөх онтой) харьцуулалт. Бүх хугацаанд харьцуулалтгүй.
+  // Явж буй сар/жил бол өмнөх оны мөн өдөр хүртэлх хэсэгтэй (бүтэн хугацаатай бол эхэнд худал ▼ гарна).
   let _cmpN = '', _cmpS = '';
-  if (_pr.prev) {
-    const _dd = todayStr.slice(8, 10);
-    const _ps = orderSalesOf(baseAll.filter(e => e.ym === _pr.prev && (!_pr.partial || String(e.date || '').slice(8, 10) <= _dd)));
-    _cmpN = orderCmpHtml(orderPctChange(saleN, _ps.n), _pr.partial);
-    _cmpS = orderCmpHtml(orderPctChange(sumTotal, _ps.sum), _pr.partial);
+  if (_pr.cmpFrom) {
+    const _ps = orderSalesOf(baseAll.filter(e => e.ym >= _pr.cmpFrom && e.ym <= _pr.cmpTo && (!_pr.cmpUpTo || String(e.date || '').slice(0, 10) <= _pr.cmpUpTo)));
+    _cmpN = orderCmpHtml(orderPctChange(saleN, _ps.n), !!_pr.cmpUpTo, _pr.cmpLabel);
+    _cmpS = orderCmpHtml(orderPctChange(sumTotal, _ps.sum), !!_pr.cmpUpTo, _pr.cmpLabel);
   }
   const _ls = leadStats(_sumE.map(e => e.o));
   const _kpi = (cls, label, big, small, title) => `<div class="okpi${cls ? ' ' + cls : ''}"${title ? ` title="${escapeHtml(title)}"` : ''}><span class="okpi-l">${label}</span><b class="okpi-v">${big}</b><span class="okpi-s">${small}</span></div>`;
@@ -12041,9 +12037,8 @@ function renderOrders() {
       _ls.median == null ? 'баталгаажсан' : `дунджаар ${_ls.median} хоногийн өмнө`,
       _ls.median == null ? '' : `Захиалга ирсэн өдрөөс арга хэмжээ хүртэлх хоног (медиан). ${_ls.sameDay} нь тэр өдрөө, ${_ls.within2} нь 2 хоногийн дотор, ${_ls.over14} нь 2 долоо хоногоос эрт ирсэн.`)}${
     _seeMoney ? _kpi('okpi-rev', `Борлуулалт · ${escapeHtml(_pr.tag)}`, `<span class="osum-rev">${fmtMoney(sumTotal)}</span>${_cmpS}`, 'ноорог, цуцалсан ороогүй', 'Барьцаа хасагдсан (буцаадаг тул орлого биш).') : ''}${
-    _seeMoney && _site.site ? _kpi('sum-site', 'Сайтаас', `${_site.site}<span class="okpi-of">/${_site.total}</span>`, `${_site.pct}%`, 'Booqable түүхийг хасч тооцов (гарсан систем). Сайт хэдэн захиалга авчирсныг харуулна.') : ''}${
-    _seeMoney ? _kpi('sum-pipeline', 'Ноорог', String(_draftE.length), `боломжит ${fmtMoney(sumDraft)}`, 'Ноорог захиалгын нийт дүн — хэдэн төгрөгний үнийн санал явсныг харуулна. Борлуулалт БИШ, санхүүд ОРОХГҮЙ.') : ''}${
-    _seeMoney ? `<button type="button" class="okpi okpi-warn sum-unsent" data-ofilter="unsent" title="Ноорог боловч үнийн санал илгээгээгүй. Захиалга нээж «📄 Үнийн санал» дарж илгээнэ."><span class="okpi-l">Илгээгээгүй</span><b class="okpi-v">${_unsentN}</b><span class="okpi-s">дарж жагсаах →</span></button>` : ''}</div>`;
+    _seeMoney ? _kpi('sum-pipeline', 'Ноорог', String(_draftE.length), `боломжит ${fmtMoney(sumDraft)}`, 'Ноорог захиалгын нийт дүн — хэдэн төгрөгний үнийн санал явсныг харуулна. Борлуулалт БИШ, санхүүд ОРОХГҮЙ.') : ''}</div>`;
+  // 2026-12-14 (CEO): «Сайтаас» ба «Илгээгээгүй» картыг хасав — хэрэггүй гэж үзсэн.
   const cxSum = (() => {
     // Цуцалсан/устгасан харагдац — ЯАГААД алдсаныг шалтгаанаар тоолж харуулна.
     if (!_seeMoney || !['canceled', 'deleted'].includes(state.ordersFilter)) return '';

@@ -1339,12 +1339,12 @@ need(['parseVat', 'encodeVat', 'custInfoOf', 'setCustInfo', 'parsePaidRef', 'par
 // түлхдэг. Мөнгөний багана хоосон үед мөр `compact` болж 4 биш 2 мөрт багтана.
 {
   const row = src.slice(src.indexOf('function orderListRow('), src.indexOf('function orderListHtml('));
-  ok(/_money \?[^\n]*depWarn[^\n]*:[^\n]*badChip, cxChip\]/.test(row),
-     'scan: барьцаа/НӨАТ/үнийн санал/суваг шошго зөвхөн мөнгө харах эрхтэйд');
+  ok(/_money \?[^\n]*vatChip[^\n]*:[^\n]*badChip, cxChip\]/.test(row) && /\$\{_money && depWarn \?/.test(row),
+     'scan: барьцаа (Төлбөрийн нүдэнд) / НӨАТ шошго зөвхөн мөнгө харах эрхтэйд');
   ok(/class="olist-row\$\{_money \? '' : ' compact'\}/.test(row),
      'scan: мөнгөгүй мөр .compact класстай (утсанд 2 мөрт багтана)');
-  ok(/_seeMoney && _site\.site \?/.test(src),
-     'scan: сайтын эзлэх хувь = борлуулалтын үзүүлэлт, ажилтанд харагдахгүй');
+  // 2026-12-14 (CEO): «Сайтаас» карт хасагдсан
+  ok(!/_kpi\('sum-site'/.test(src), 'scan: «Сайтаас» тоймын карт хасагдсан (CEO, 2026-12-14)');
 }
 
 // 0l) SCAN — «Самбар» харагдац БҮРМӨСӨН хасагдсан (2026-09-04)
@@ -2965,17 +2965,17 @@ function finish() {
   st.ordersFilter = 'all';
   let h = String(RO());
   ok(/class="ordv-tabs"/.test(h) && !/ordv-side/.test(h), 'захиалга: зүүн цэсний оронд дээд табууд');
-  ['Бүгд', 'Өнөөдөр', 'Маргааш', 'Ноорог', 'Төлбөр дутуу', 'Илгээгээгүй'].forEach(l => ok(h.includes('>' + l + '<span class="ordv-tab-n">'), 'захиалга таб: «' + l + '»'));
+  // 2026-12-14 (CEO): «Маргааш», «Илгээгээгүй» таб хасагдсан
+  ['Маргааш', 'Илгээгээгүй'].forEach(l => ok(!h.includes('>' + l + '<span class="ordv-tab-n">'), 'захиалга таб: «' + l + '» хасагдсан'));
+  ['Бүгд', 'Өнөөдөр', '7 хоног', 'Ноорог', 'Төлбөр дутуу'].forEach(l => ok(h.includes('>' + l + '<span class="ordv-tab-n">'), 'захиалга таб: «' + l + '»'));
   const tabN = (k) => { const m = h.match(new RegExp('data-ofilter="' + k + '">[^<]*<span class="ordv-tab-n">(\\d+)')); return m ? Number(m[1]) : -1; };
   eq(tabN('all'), 4, 'Бүгд = ноорог + захиалсан (дууссан/архив/цуцалсан цэс рүү)');
   eq(tabN('today'), 1, 'Өнөөдөр = өнөөдөр эхлэх идэвхтэй захиалга');
-  eq(tabN('tomorrow'), 1, 'Маргааш = маргааш эхлэх');
   eq(tabN('week'), 2, '7 хоног = өнөөдрөөс +6 хоногт эхлэх идэвхтэй (ноорог +10 хоног — гадна)');
-  ok(/data-ofilter="tomorrow">Маргааш<span class="ordv-tab-n">\d+<\/span><\/button><button[^>]*data-ofilter="week">7 хоног</.test(h), '7 хоног таб: «Маргааш»-ийн яг дараа');
+  ok(/data-ofilter="today">Өнөөдөр<span class="ordv-tab-n">\d+<\/span><\/button><button[^>]*data-ofilter="week">7 хоног</.test(h), '7 хоног таб: «Өнөөдөр»-ийн яг дараа');
   eq(tabN('draft'), 2, 'Ноорог таб');
   eq(tabN('unpaid'), 1, 'Төлбөр дутуу = идэвхтэй/дууссан, үлдэгдэлтэй (ноорог биш)');
-  eq(tabN('unsent'), 1, 'Илгээгээгүй = үнийн санал илгээгээгүй ноорог');
-  ok(/class="okpis"/.test(h) && /Борлуулалт/.test(h) && /class="okpi okpi-warn sum-unsent" data-ofilter="unsent"/.test(h), 'тойм: 5 карт, «Илгээгээгүй» дарахад шүүнэ');
+  ok(/class="okpis"/.test(h) && /Борлуулалт/.test(h) && !/sum-unsent|sum-site/.test(h), 'тойм: «Илгээгээгүй», «Сайтаас» карт хасагдсан');
   ok(/<details class="oarch">/.test(h) && ['done', 'archived', 'canceled', 'deleted'].every(k => h.includes('class="oarch-i" data-ofilter="' + k + '"')), '«Дууссан, архив» цэс: 4 бүлэг');
   ok(/id="orders-report-btn"/.test(h) && !/orders-manage-btn/.test(h), '«Дууссан, архив» цэс: 📥 тайлан (☑ Удирдах горим PR C-д хасагдсан — сонгох нүд үргэлж бий)');
   ok(/data-ocalmode="list"/.test(h) && /data-ocalmode="cal"/.test(h) && (h.match(/id="new-order-btn"/g) || []).length === 1, 'толгой: Жагсаалт|Календарь + ГАНЦ шинэ захиалгын товч');
@@ -3141,11 +3141,13 @@ function finish() {
   eq(PGET(), 'this', 'хугацаа: анхдагч = «Энэ сар» (өмнө «Бүх хугацаа» байсан)');
   // ── Хүрээ ──
   const r1 = PR('this', '2026-12-14');
-  eq([r1.from, r1.to, r1.prev, r1.partial, r1.chip, r1.tag].join('|'), '2026-12|2026-12|2026-11|true|12-р сар|2026-12', 'хугацаа: Энэ сар = 2026-12, харьцуулах 2026-11 (явж буй)');
+  eq([r1.from, r1.to, r1.cmpFrom, r1.cmpUpTo, r1.partial, r1.chip, r1.tag].join('|'), '2026-12|2026-12|2025-12|2025-12-14|true|12-р сар|2026-12', 'хугацаа: Энэ сар = 2026-12, харьцуулах ӨМНӨХ ОНЫ 12-р сар (мөн өдөр хүртэл)');
+  eq(r1.cmpLabel, '2025 оны 12-р сартай', 'харьцуулалт: шошго «2025 оны 12-р сартай»');
   const r2 = PR('prev', '2026-01-10');
-  eq([r2.month, r2.prev, r2.partial, r2.chip].join('|'), '2025-12|2025-11|false|2025-12', 'хугацаа: Өмнөх сар оны хил давна (1-р сараас → өмнөх оны 12)');
+  eq([r2.month, r2.cmpFrom, r2.cmpUpTo, r2.partial, r2.chip].join('|'), '2025-12|2024-12||false|2025-12', 'хугацаа: Өмнөх сар оны хил давна; харьцуулалт өмнөх оны мөн сар (бүтэн)');
   const r3 = PR('year', '2026-05-02');
-  eq([r3.from, r3.to, r3.month, r3.prev].join('|'), '2026-01|2026-12||', 'хугацаа: Энэ жил — харьцуулалтгүй');
+  eq([r3.from, r3.to, r3.month, r3.cmpFrom, r3.cmpTo, r3.cmpUpTo, r3.cmpLabel].join('|'), '2026-01|2026-12||2025-01|2025-12|2025-05-02|2025 онтой', 'хугацаа: Энэ жил — өмнөх оны мөн өдөр хүртэлтэй харьцуулна');
+  eq(PR('all', '2026-05-02').cmpFrom, '', 'хугацаа: Бүх хугацаа — харьцуулалтгүй');
   eq(PR('all', '2026-05-02').from, '', 'хугацаа: Бүх хугацаа — шүүлтгүй');
   eq(PR('2026-03', '2026-05-02').key, '2026-03', 'хугацаа: сонгосон сар');
   // ── Төхөөрөмж санана ──
@@ -3183,6 +3185,16 @@ function finish() {
   eq(rev(h), FM(SALES(UO()).sum), 'борлуулалт: Бүх хугацаа = orderRevenue accrual (ноорог/цуцалсан ороогүй) — дүрэм өөрчлөгдөөгүй');
   eq(kpiN(h), 5, 'тойм: Бүх хугацаа → бүх баталгаажсан захиалга');
   ok(/Захиалга · бүх хугацаа/.test(h) && !/okpi-cmp/.test(h), 'тойм: Бүх хугацаа — харьцуулалтгүй');
+  // ── Өмнөх ОНЫ мөн сартай харьцуулалт (2026-12-14, CEO) — өнгөрсөн оны мөн сарын 1 захиалга (оны 5-нд) ──
+  {
+    const _ly = new Date(_d.getFullYear() - 1, _d.getMonth(), 1), lyD = fmt(_ly);
+    st.appOrders = st.appOrders.concat([mkO(906, 'returned', { starts_at: lyD, stops_at: lyD, total_mnt: 50000, paid_mnt: 50000 })]);
+    st.ordersPeriod = 'this'; st.ordersFilter = 'all'; h = String(RO());
+    // Өнгөрсөн оны мөн сард: 903, 904, 905 (5-нд) + 906 (1-нд) = 4 захиалга, 350,000₮. Энэ сар: 901 = 1, 100,000₮.
+    ok(new RegExp('okpi-cmp down[^>]*>▼ 75% <span class="okpi-cmp-l">' + (_d.getFullYear() - 1) + ' оны ' + (_d.getMonth() + 1) + '-р сартай').test(h), 'харьцуулалт: Энэ сар ↔ өмнөх оны мөн сар (1 vs 4 = ▼ 75%), шошготой');
+    ok(/▼ 71% <span class="okpi-cmp-l">/.test(h), 'харьцуулалт: борлуулалт 100,000 vs 350,000 = ▼ 71%');
+    st.appOrders = st.appOrders.filter(o => o.id !== 906);
+  }
   // ── Өмнөх сар ──
   st.ordersPeriod = 'prev'; h = String(RO());
   eq(kpiN(h), 1, 'тойм: Өмнөх сар → 1 захиалга');
@@ -3204,6 +3216,11 @@ function finish() {
     const i640 = cssC.indexOf('@media (max-width: 640px) {\n  .orders-head');
     const m640 = cssC.slice(i640, cssC.indexOf('\n}\n', i640));
     ok(/\.orders-controls > \.operiod-m \{ display: none; \}/.test(cssC) && /\.operiod \{ display: none; \}/.test(m640) && /\.orders-controls > \.operiod-m \{ display: block; \}/.test(m640), 'утас: чип нуугдаж «12-р сар ▾» гарна; компьютерт эсрэгээрээ');
+    // 2026-12-14 (CEO): төлбөрийн өнгө, ноорог, авах хэлбэрийн жижиг шошго
+    ok(/\.br-pay-btn\.pay-ok\s*\{ background: var\(--ok-ink\);[^}]*color: var\(--on-primary\)/.test(cssC), 'төлбөр: Төлсөн = дүүрэн ногоон, цагаан бичвэр');
+    ok(/\.br-pay-btn\.pay-part \{[^}]*--warn/.test(cssC) && /\.br-pay-btn\.pay-none \{ background: var\(--danger-soft\)/.test(cssC), 'төлбөр: Дутуу = шар, Огт төлөөгүй = ягаан-улаан');
+    ok(/\.br-status\.st-draft\s*\{[^}]*background: var\(--st-draft\)/.test(cssC) && /\.olist-row\.is-draft > summary \{/.test(cssC), 'ноорог: дүүрэн саарал шошго + мөр ялгагдана');
+    ok(/\.br-dlv \{[^}]*font-size: var\(--fs-xs\)/.test(cssC) && /\.br-dlv-out \{ padding: 2px 7px;/.test(cssC), 'авах хэлбэр: шошго жижигрэв');
   }
   // Мөнгө харах эрхгүй: борлуулалтын карт, харьцуулалт гарахгүй
   st.isCEO = false; st.me = 'W1'; st.memberPerms = { W1: { orders: true, 'orders.pay': false } };
@@ -10705,8 +10722,9 @@ need(['orderCustType']);
 // SCAN — илгээгээгүй ноорог ил тэмдэглэгдэнэ (2026-09-10)
 {
   // 2026-09-12: эможи → SVG дүрс (rowIcon). Шошго өөрөө хэвээр.
-  ok(/rowIcon\('mail'\)\}Илгээгээгүй/.test(src), 'scan: илгээгээгүй ноорогт тэмдэг гарна');
-  ok(/sum-unsent/.test(src), 'scan: илгээгээгүйн тоо тоймын мөрөнд бий');
+  // 2026-12-14 (CEO): «Илгээгээгүй» шошго, карт, таб хасагдсан — ноорог мөр өөрөө өнгөөр ялгагдана.
+  ok(!/rowIcon\('mail'\)\}Илгээгээгүй/.test(src) && !/sum-unsent/.test(src), 'scan: «Илгээгээгүй» шошго/карт хасагдсан');
+  ok(/is-draft/.test(src), 'scan: ноорог мөр .is-draft класстай (өнгөөр ялгагдана)');
 }
 
 // ── РЕПО ХООРОНДЫН ГЭРЭЭ — сайттай (mevent.mn) хуваалцдаг зүйлс ──────────────
@@ -16244,13 +16262,13 @@ async function swFetchTests() {
   const fn = src.slice(src.indexOf('function orderListRow('), src.indexOf('const ORDER_TIME_GROUPS'));
   ok(fn.length > 500, 'scan: orderListRow олдов');
   const declared = [...fn.matchAll(/const\s+(\w+Chip)\s*=/g)].map(m => m[1]);
-  ok(declared.length >= 5, 'scan: мөрийн шошгууд тодорхойлогдсон (' + declared.length + ')');
+  ok(declared.length >= 4, 'scan: мөрийн шошгууд тодорхойлогдсон (' + declared.length + ')');   // 2026-12-14: quoteChip, srcChip хасагдсан
   const line = (fn.match(/const _chips = .*/) || [''])[0];
   ok(!!line, 'scan: _chips жагсаалт олдов');
   const missing = declared.filter(n => !line.includes(n));
   eq(missing.length, 0, 'scan: тооцоолсон шошго бүр _chips-д орсон' +
      (missing.length ? ' → дутуу: ' + missing.join(', ') : ''));
-  ok(line.includes('quoteChip'), 'scan: «Илгээгээгүй» шошго мөрөнд гарна');
+  ok(!/quoteChip|srcChip/.test(fn), 'scan: «N мессеж / Илгээгээгүй», «Сайтаас» шошго хасагдсан (2026-12-14)');
 }
 
 
@@ -23943,9 +23961,9 @@ async function swFetchTests() {
     ok(/\.br-pay-btn \{[^}]*width: var\(--pay-btn-w\)/.test(cssC), 'төлбөр: товчнууд ИЖИЛ өргөнтэй (нэг токен)');
     // ── Утасны карт (≤640px, PR D): ганц шошго баруун талд, аватаргүй ──
     const mtag = (h) => (h.match(/<span class="br-mtag">([^]*?)<\/span>\s*<span class="br-dlv-cell">/) || [])[1];
-    ok(/br-qchip none/.test(mtag(row(mk('draft', { paid_mnt: 0 })))), 'утас: илгээгээгүй ноорогт «Илгээгээгүй» шошго');
+    ok(!/br-qchip/.test(row(mk('draft', { paid_mnt: 0 }))), 'утас: «Илгээгээгүй» шошго хасагдсан (2026-12-14)');
     const dep = row(mk('reserved', { deposit_mnt: 50000, _app: true, stage_meta: { quotes: [{ at: '2026-12-01' }] } }));
-    ok(/br-depchip/.test(mtag(dep)) && !/br-qchip/.test(mtag(dep)), 'утас: «N мессеж» биш, «Барьцаатай» шошго (мессеж ердийн тохиолдол)');
+    ok(!/br-qchip/.test(dep) && !/br-depchip/.test(mtag(dep)) && /<span class="br-pay-dep"><span class="br-depchip dep-hold"/.test(dep), 'барьцаа: «N мессеж» алга, «Барьцаатай» Төлбөрийн нүдэнд (нэрний доор биш)');
     eq(mtag(row(mk('reserved', { deposit_mnt: 0, source: 'app' }))), '', 'утас: шошгогүй захиалгад хоосон');
     ok(/\.br-mtag \{ display: none; \}/.test(cssC), 'утас: ганц шошго өргөн дэлгэцэд нуугдана (шошгууд нэрний доор бүтэн)');
     const m640 = (() => { const i = cssC.indexOf('/* ═══ УТАС (≤640px)'); const s = cssC.indexOf('@media (max-width: 640px) {', i); let d = 0, k = cssC.indexOf('{', s); for (; k < cssC.length; k++) { if (cssC[k] === '{') d++; else if (cssC[k] === '}') { d--; if (!d) break; } } return cssC.slice(s, k); })();

@@ -74,7 +74,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [error, debt]
+        # ⛔ `debt` ЗАМ УНТРААЛТТАЙ (2026-12-14, CEO): шөнө бүр ~12$-ийн Max
+        #    багцын хэрэглээ идэж, хэрэглэгчид харагдахгүй inline style цэвэрлэгээ
+        #    хийж байв (10-27…12-13: ~40 PR, бүгд «inline style-ыг класс болгов»).
+        #    Дизайны өрийг «хүрэх бүрдээ нэгтгэ» дүрмээр л бууруулна (CLAUDE.md).
+        #    Буцааж асаах = `lane: [error, debt]` (доорх debt-ийн код хэвээр).
+        lane: [error]
     steps:
       - name: Түлхүүр шалгах
         id: key

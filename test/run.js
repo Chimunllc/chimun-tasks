@@ -14,6 +14,14 @@ function _soon(n) { const d = new Date(); d.setDate(d.getDate() + Number(n || 0)
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+// Дүрмийн бүх бичвэр = CLAUDE.md (индекс) + docs/rules/*.md (2026-12-14-нөөс дэлгэрэнгүй дүрэм тэнд).
+function rulesText() {
+  const root = path.join(__dirname, '..');
+  const dir = path.join(root, 'docs', 'rules');
+  const parts = [fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8')];
+  if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir).sort()) if (f.endsWith('.md')) parts.push(fs.readFileSync(path.join(dir, f), 'utf8'));
+  return parts.join('\n');
+}
 
 // ── browser globals mock (app.js ачаалах үед унахгүй байх хамгийн бага орчин) ──
 function stubEl() {
@@ -26649,7 +26657,7 @@ async function swFetchTests() {
 {
   const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
-  const md = fs.readFileSync(path.join(__dirname, '..', 'CLAUDE.md'), 'utf8');
+  const md = rulesText();
   const readme = fs.readFileSync(path.join(__dirname, '..', 'db', 'README.md'), 'utf8');
   const sql = fs.readFileSync(path.join(__dirname, '..', 'db', 'finance_salary_link.sql'), 'utf8');
   const sqlView = fs.readFileSync(path.join(__dirname, '..', 'db', 'salary_fin.sql'), 'utf8');
@@ -26691,7 +26699,40 @@ async function swFetchTests() {
   ok(/⟦EMP\|/.test(sqlView) && /position\(/.test(sqlView), 'scan: ажилтан өөрийн холбосон мөрийг харна (харагдац)');
   ok(/finance_salary_link\.sql/.test(readme) && /salary_fin\.sql/.test(readme), 'scan: db/README.md-д мөр нэмэгдсэн');
   // Баримт
-  ok(/ЦАЛИНГИЙН ГҮЙЛГЭЭ ↔ АЖИЛТАН/.test(md) && /⟦EMP\|/.test(md), 'scan: CLAUDE.md-д дүрэм бичигдсэн');
+  ok(/ЦАЛИНГИЙН ГҮЙЛГЭЭ ↔ АЖИЛТАН/.test(md) && /⟦EMP\|/.test(md), 'scan: CLAUDE.md / docs/rules-д дүрэм бичигдсэн');
+}
+
+// ═══ CLAUDE.md = ИНДЕКС, дэлгэрэнгүй дүрэм docs/rules/*.md-д (2026-12-14) ═════════════════
+// CLAUDE.md нь мессеж бүрт бүхэлдээ уншигддаг: 4,678 мөр (≈170 мянган токен) болж кредит идэж байв.
+// Энэ храповик файлыг дахин томрохоос хамгаална: шинэ дүрэм харгалзах docs/rules файлд л орно.
+{
+  const root = path.join(__dirname, '..');
+  const md = fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8');
+  const n = md.replace(/\n$/, '').split('\n').length;
+  ok(n <= 300, `CLAUDE.md индекс ≤ 300 мөр (одоо ${n}) — дэлгэрэнгүй дүрмийг docs/rules/*.md-д бич`);
+  const links = [...new Set(md.match(/docs\/rules\/[a-z0-9-]+\.md/g) || [])];
+  const files = fs.readdirSync(path.join(root, 'docs', 'rules')).filter(f => f.endsWith('.md'));
+  ok(files.length >= 10, 'docs/rules: сэдвийн файлууд байна');
+  for (const l of links) ok(fs.existsSync(path.join(root, l)), 'CLAUDE.md-ийн холбоос байгаа файл руу заана: ' + l);
+  for (const f of files) ok(links.includes('docs/rules/' + f), `docs/rules/${f} нь CLAUDE.md-ийн «Сэдвийн дүрэм»-д холбогдсон`);
+  ok(/## Сэдвийн дүрэм/.test(md) && /ЗААВАЛ унш/.test(md), 'CLAUDE.md: сэдвийн файлыг унших заавар байна');
+  // Хамгийн чухал дүрмүүд индекст үлдсэн (бүх ажилд хамаатай)
+  for (const [re, name] of [
+    [/Хатуу устгал ХЭЗЭЭ Ч ҮГҮЙ/, 'хатуу устгалгүй'],
+    [/main`-д ШУУД БҮҮ ТҮЛХ/, 'main-д шууд push хийхгүй'],
+    [/anon-д БҮҮ нээ/, 'anon-д хүснэгт нээхгүй'],
+    [/SQL-д утга шууд БҮҮ НАА/, 'n8n SQL-д утга наахгүй'],
+    [/public_catalog/, 'сайтын дүрэм public_catalog-д'],
+    [/orderRevenue/, 'мөнгөний ганц эх сурвалжууд'],
+    [/«Тест ногоон» ≠ «АЖИЛЛАЖ БАЙНА»/, 'тест ногоон ≠ ажиллаж байна'],
+    [/Хамтрагч хөгжүүлэгч/, 'хамтрагч хөгжүүлэгчийн дүрэм'],
+    [/Дизайны гэрээ/, 'дизайны гэрээ'],
+  ]) ok(re.test(md), 'CLAUDE.md индекст үлдсэн: ' + name);
+  // agent-night ба idea_triage шинэ бүтцийг мэддэг
+  const night = fs.readFileSync(path.join(root, '.github', 'workflows', 'agent-night.yml'), 'utf8');
+  ok(!/CLAUDE\.md`-г бүтнээр унш — бүх дүрэм тэнд/.test(night) && /docs\/rules/.test(night), 'шөнийн агент: индекс + docs/rules уншина');
+  const tri = fs.readFileSync(path.join(root, 'tools', 'idea_triage.py'), 'utf8');
+  ok(/def rules_links\(/.test(tri) && /rules_links\(md\)/.test(tri), 'idea_triage: аппын боломжийн гарчгийг docs/rules-ээс ч уншина');
 }
 
 // ═══ БАРЬЦААНААС СУУТГАЛ — ДҮН ШИНЖИЛГЭЭНД ГАРНА (2026-11-05, CEO: «хаягдаад байна») ══════

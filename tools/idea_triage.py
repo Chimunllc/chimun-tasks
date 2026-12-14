@@ -40,6 +40,7 @@ PUSH_ENV = '/opt/chimun/marketing/fb.env'        # PUSH_INTERNAL_KEY
 STATE_FILE = '/opt/chimun/marketing/idea_triage.state'
 PUSH_URL = 'https://n8n.nomaadcamp.com/webhook/push-broadcast'
 CLAUDE_MD_URL = 'https://raw.githubusercontent.com/Chimunllc/chimun-tasks/main/CLAUDE.md'
+RAW_BASE = CLAUDE_MD_URL.rsplit('/', 1)[0] + '/'   # docs/rules/*.md-г ижил газраас уншина
 UB = timezone(timedelta(hours=8))
 
 MODEL = 'claude-opus-5-5'
@@ -155,10 +156,20 @@ def plan_brief(plan):
     return out
 
 
-def claude_md_headings(md, limit=220):
-    """CLAUDE.md-ийн гарчгууд = «аппад юу аль хэдийн бий вэ» гэсэн жагсаалт."""
+def claude_md_headings(md, limit=260):
+    """CLAUDE.md + docs/rules-ийн гарчгууд = «аппад юу аль хэдийн бий вэ» гэсэн жагсаалт."""
     hs = [ln.lstrip('#').strip() for ln in str(md or '').split('\n') if ln.startswith(('## ', '### '))]
     return hs[:limit]
+
+
+def rules_links(md):
+    """CLAUDE.md (индекс) дахь `docs/rules/*.md` холбоосууд, давхардалгүй, дарааллаараа.
+    2026-12-14-нөөс CLAUDE.md нь индекс; дэлгэрэнгүй дүрэм (аппын боломжийн гарчгууд) тэдгээр файлд."""
+    out = []
+    for p in re.findall(r'docs/rules/[a-z0-9-]+\.md', str(md or '')):
+        if p not in out:
+            out.append(p)
+    return out
 
 
 def clean(s, n):
@@ -576,10 +587,18 @@ def cfg_json(key):
 def fetch_features():
     try:
         with urllib.request.urlopen(CLAUDE_MD_URL, timeout=20) as r:
-            return claude_md_headings(r.read().decode('utf-8', 'replace'))
+            md = r.read().decode('utf-8', 'replace')
     except Exception as e:
         print('⚠ CLAUDE.md уншигдсангүй:', e)
         return []
+    parts = [md]
+    for p in rules_links(md):
+        try:
+            with urllib.request.urlopen(RAW_BASE + p, timeout=20) as r:
+                parts.append(r.read().decode('utf-8', 'replace'))
+        except Exception as e:
+            print('⚠', p, 'уншигдсангүй:', e)
+    return claude_md_headings('\n'.join(parts))
 
 
 def context(today):
@@ -707,6 +726,8 @@ def selftest():
     eq('хийхгүй шалтгаан явна', pb[1].get('why_not'), 'үнэтэй')
 
     eq('гарчиг уншина', claude_md_headings('# A\n## Б\n### В\nтекст\n#### Г'), ['Б', 'В'])
+    eq('docs/rules холбоос, давхардалгүй', rules_links('a `docs/rules/orders.md` б docs/rules/ui.md в docs/rules/orders.md docs/x.md'),
+       ['docs/rules/orders.md', 'docs/rules/ui.md'])
 
     batch = [{'id': 5, 'body': 'Агуулахын гэрэл муу', 'author': '99112233'},
              {'id': 6, 'body': 'Гэрэл засах', 'author': '88001122'},

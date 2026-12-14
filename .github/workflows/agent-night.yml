@@ -217,7 +217,8 @@ jobs:
             --model claude-opus-5
             --allowedTools Read,Edit,Write,Glob,Grep,Bash
           prompt: |
-            Эхлээд `CLAUDE.md`-г бүтнээр унш — бүх дүрэм тэнд.
+            Эхлээд `CLAUDE.md` (индекс, хатуу дүрэм)-ийг унш, дараа нь засах хэсгийнхээ
+            `docs/rules/*.md`-г ЗААВАЛ унш — дэлгэрэнгүй дүрэм тэнд (`grep -rn 'түлхүүр үг' docs/rules`).
 
             ӨНӨӨДРИЙН ЦОРЫН ГАНЦ АЖИЛ: GitHub Issue **#${{ steps.task.outputs.issue }}**
             (`[алдаа]` шошготой) дээрх алдааг зас.
@@ -273,7 +274,8 @@ jobs:
             --model claude-opus-5
             --allowedTools Read,Edit,Write,Glob,Grep,Bash
           prompt: |
-            Эхлээд `CLAUDE.md`-г бүтнээр унш — дизайны гэрээ болон бүх дүрэм тэнд.
+            Эхлээд `CLAUDE.md` (индекс)-ийг унш, дараа нь `docs/rules/ui.md` (дизайны гэрээ бүтнээр)-г
+            ЗААВАЛ унш; бусад дүрэм `docs/rules/*.md`-д.
 
             ӨНӨӨДРИЙН ЦОРЫН ГАНЦ АЖИЛ: `${{ steps.task.outputs.target }}` функцийн
             inline `style="..."` -уудыг `styles.css`-ийн класс болгож хөрвүүл.

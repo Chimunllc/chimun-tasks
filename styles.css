@@ -5145,6 +5145,17 @@ summary.order-items-toggle { cursor: pointer; }
 .okpis .okpi-warn { cursor: pointer; background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: color-mix(in srgb, var(--warn) 40%, var(--border)); }
 .okpi-warn .okpi-l, .okpi-warn .okpi-s, .okpi-warn .okpi-v { color: var(--warn-ink); }
 .okpis .okpi-warn:hover { border-color: var(--warn); }
+/* ── ХУГАЦААНЫ ЧИП (2026-12-14, Алхам 1) — тойм картын дээр. Утсанд нуугдаж, хайлтын мөрийн «12-р сар ▾» (.operiod-m) орлоно ── */
+.operiod { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.operiod-c { display: inline-flex; align-items: center; gap: 4px; font-family: inherit; font-size: var(--fs-md); font-weight: 500; color: var(--text-soft); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-full); padding: 6px var(--space-3); min-height: var(--tap-sm); cursor: pointer; white-space: nowrap; }
+.operiod-c:hover { border-color: var(--ord-primary); }
+.operiod-c.on { background: var(--ord-primary); border-color: var(--ord-primary); color: var(--on-primary); font-weight: 600; }
+.operiod-ym select { font-family: inherit; font-size: var(--fs-md); color: inherit; background: none; border: none; outline: none; cursor: pointer; padding: 0; }
+.operiod-ym select option { color: var(--text); background: var(--panel); }
+.orders-controls > .operiod-m { display: none; }
+.okpi-cmp { margin-left: 6px; font-size: var(--fs-sm); font-weight: 600; }
+.okpi-cmp.up { color: var(--ok-ink); }
+.okpi-cmp.down { color: var(--danger); }
 
 /* ── ТАБУУД — зүүн цэсийг орлов. contain: олон таб утсанд хуудсыг өргөсгөхгүй (зөвхөн мөр нь гүйнэ) ── */
 .ordv-tabs { contain: inline-size; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: var(--space-3); scrollbar-width: none; }
@@ -5359,6 +5370,9 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--warn) 22
   .ordv-main { display: contents; }
   .orders-controls { order: -1; }
   .orders-controls > .ofilt-sel { flex: 1 1 140px; width: 0; min-width: 0; }   /* урт «Эрэмбэ:» нэр 320px утсанд хуудсыг өргөсгөхгүй */
+  /* Хугацаа (Алхам 1): чипийн мөр нуугдаж, хуучин сарын сонголтын байранд «12-р сар ▾» */
+  .operiod { display: none; }
+  .orders-controls > .operiod-m { display: block; }
   .okpis { contain: inline-size; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; gap: var(--space-2); margin-bottom: var(--space-3); }
   .okpis::-webkit-scrollbar { display: none; }
   .okpis .okpi { flex: 0 0 auto; min-width: 150px; max-width: 72%; scroll-snap-align: start; }

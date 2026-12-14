@@ -175,6 +175,10 @@ async function processPr(env, pr, dry) {
   await graphql(PAT, 'mutation($id:ID!,$sha:GitObjectID){enablePullRequestAutoMerge(input:{pullRequestId:$id, mergeMethod:SQUASH, expectedHeadOid:$sha}){clientMutationId}}', { id: pr.node_id, sha });
 }
 
+function isClosedRace(msg) {
+  return /pull request is closed|already merged|is not open/i.test(String(msg || ''));
+}
+
 async function run(env, dry) {
   const partners = partnerList(env.PARTNER_LOGINS);
   if (!partners.length) { console.log('pr-guard: PARTNER_LOGINS хоосон, юу ч хийхгүй.'); return; }
@@ -185,12 +189,17 @@ async function run(env, dry) {
   let bad = 0;
   for (const pr of mine) {
     try { await processPr(env, pr, dry); }
-    catch (e) { bad++; console.error('pr-guard #' + pr.number + ' алдаа:', e.message); }
+    catch (e) {
+      // 2026-12-10: жагсаалт авсны дараа PR хаагдаж/нэгтгэгдэж амжвал «Pull request is closed» гэж буцдаг.
+      // Энэ алдаа биш — дараагийн гүйлтэд тэр PR жагсаалтад орохгүй. Улаан болгохгүй.
+      if (isClosedRace(e.message)) { console.log('pr-guard #' + pr.number + ': хаагдсан/нэгтгэгдсэн, алгасав.'); continue; }
+      bad++; console.error('pr-guard #' + pr.number + ' алдаа:', e.message);
+    }
   }
   if (bad) process.exitCode = 1;
 }
 
-module.exports = { analyze, approvedBy, partnerList, changedLines, commentBody, run, APPROVE_WORD, MARK };
+module.exports = { analyze, approvedBy, partnerList, changedLines, commentBody, run, isClosedRace, APPROVE_WORD, MARK };
 
 if (require.main === module) {
   if (process.argv.includes('--run') || process.argv.includes('--dry')) {

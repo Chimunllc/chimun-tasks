@@ -29242,6 +29242,8 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   ok(!G.approvedBy([cm('Chimunllc', 'CEO-баталсан 9999999')], 'Chimunllc', SHA), 'pr-guard: ӨӨР commit-ын баталгаа (шинэ commit ирсэн) хүчингүй');
   ok(!G.approvedBy([cm('Chimunllc', 'баталлаа')], 'Chimunllc', SHA), 'pr-guard: commit заагаагүй баталгаа хүчингүй');
   eq(G.partnerList(' Abc, def ghi '), ['abc', 'def', 'ghi'], 'pr-guard: хамтрагчийн жагсаалт');
+  ok(G.isClosedRace('graphql: Pull request Pull request is closed'), 'pr-guard: хаагдсан PR-ын уралдаан алдаа биш (2026-12-10)');
+  ok(!G.isClosedRace('graphql: Resource not accessible by integration'), 'pr-guard: жинхэнэ алдаа улаан хэвээр');
   const cb = G.commentBody({ sensitive: true, reasons: ['app.js: x'] }, false, SHA);
   ok(cb.startsWith(G.MARK) && cb.includes('CEO-баталсан abc1234'), 'pr-guard: тайлбар тэмдэгтэй, CEO юу бичихийг (commit-тай) заана');
   // Workflow: PR-ын кодыг ажиллуулахгүй, main-ын кодоор ажиллана.

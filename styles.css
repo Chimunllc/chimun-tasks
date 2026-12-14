@@ -5161,6 +5161,11 @@ summary.order-items-toggle { cursor: pointer; }
 /* ── ТАБУУД — зүүн цэсийг орлов. contain: олон таб утсанд хуудсыг өргөсгөхгүй (зөвхөн мөр нь гүйнэ) ── */
 .ordv-tabs { contain: inline-size; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: var(--space-3); scrollbar-width: none; }
 .ordv-tabs::-webkit-scrollbar { display: none; }
+/* 2026-12-14: компьютерт табууд ДАРААГИЙН МӨРӨНД орно — 1440px-д сүүлийн таб («e-barimt шивэх») тасарч харагддаг байв. Утсанд гүйлгэх хэвээр. */
+@media (min-width: 641px) {
+  .ordv-tabs { flex-wrap: wrap; overflow-x: visible; contain: none; }
+  .ordv-tabs[data-fade] { -webkit-mask-image: none; mask-image: none; }
+}
 /* Гүйлгэх талд бүдгэрэлт — «цааш бий» дохио (updatePillFade-ийн data-fade) */
 .ordv-tabs[data-fade="r"]  { -webkit-mask-image: linear-gradient(to right, var(--bg) calc(100% - 28px), transparent); mask-image: linear-gradient(to right, var(--bg) calc(100% - 28px), transparent); }
 .ordv-tabs[data-fade="l"]  { -webkit-mask-image: linear-gradient(to left,  var(--bg) calc(100% - 28px), transparent); mask-image: linear-gradient(to left,  var(--bg) calc(100% - 28px), transparent); }

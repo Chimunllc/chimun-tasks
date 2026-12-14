@@ -11458,19 +11458,32 @@ function orderGroupSub(g, todayStr, n) {
   }
   return `· ${day}${n} захиалга`;
 }
+// «7 хоног» таб (2026-12-11): бүлэг = ЭХЛЭХ ӨДӨР бүр. Гарчиг: Өнөөдөр / Маргааш / гараг.
+function orderStartDay(o) { return String((o && o.starts_at) || '').slice(0, 10); }
+function orderDayGroupMeta(d, todayStr) {
+  const diff = Math.round((Date.parse(d) - Date.parse(todayStr)) / 86400000);
+  const wd = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay();
+  if (diff === 0) return { label: 'Өнөөдөр', cls: 'og-today', wd };
+  if (diff === 1) return { label: 'Маргааш', cls: 'og-soon', wd };
+  return { label: _OG_WD[wd], cls: '', wd };
+}
+// grouped: false | true (хугацааны бүлэг) | 'day' (эхлэх өдөр бүрээр — «7 хоног» таб)
 function orderListHtml(shown, todayStr, cap, grouped, headHtml, from) {
   const nOf = {};
-  if (grouped) shown.forEach(e => { const g = orderTimeGroup(e.o, todayStr); nOf[g] = (nOf[g] || 0) + 1; });
+  const byDay = grouped === 'day';
+  const gOf = (o) => byDay ? orderStartDay(o) : orderTimeGroup(o, todayStr);
+  if (grouped) shown.forEach(e => { const g = gOf(e.o); nOf[g] = (nOf[g] || 0) + 1; });
   // Толгой мөр нь хүснэгт БҮРИЙН дотор (бүлэг бүр өөрийн толгойтой карт — шинэ загвар).
   let out = '', cur = null, open = false;
   const _f = Number(from) || 0;   // хуудасны эхлэл — бүлгийн тоо (nOf) БҮХ жагсаалтаас
   shown.slice(_f, _f + cap).forEach(e => {
     if (grouped) {
-      const g = orderTimeGroup(e.o, todayStr);
+      const g = gOf(e.o);
       if (g !== cur) {
         cur = g;
-        const m = _OTG[g];
-        out += (open ? '</div>' : '') + `<div class="ogroup ${m.cls}"><span class="og-dot"></span><span class="og-l">${m.label}</span><span class="og-sub">${escapeHtml(orderGroupSub(g, todayStr, nOf[g]))}</span></div><div class="otable">${headHtml || ''}`;
+        const m = byDay ? orderDayGroupMeta(g, todayStr) : _OTG[g];
+        const sub = byDay ? `· ${g.slice(5, 7)}/${g.slice(8, 10)}, ${_OG_WD[m.wd]} · ${nOf[g]} захиалга` : orderGroupSub(g, todayStr, nOf[g]);
+        out += (open ? '</div>' : '') + `<div class="ogroup ${m.cls}"><span class="og-dot"></span><span class="og-l">${m.label}</span><span class="og-sub">${escapeHtml(sub)}</span></div><div class="otable">${headHtml || ''}`;
         open = true;
       }
     } else if (!open) { out += '<div class="otable">' + (headHtml || ''); open = true; }
@@ -11801,6 +11814,7 @@ function renderOrders() {
   // өмнөх шигээ цуцалсан/больсноос БУСАД БҮХ захиалгаас хайна — эс бөгөөс хуучин захиалгыг
   // дугаараар нь хайхад олдохгүй болно.
   const _OPEN_B = ['draft', 'active'];
+  const _wkEnd = addDays(todayStr, 6);
   const matchFilter = (e, f) => {
     if (f === 'cxreq') return orderHasOpenCancelReq(e.o);   // ⏳ шийдвэр хүлээж буй цуцлах хүсэлт
     if (f === 'rfq') return orderRefundDue(e.o).total > 0;   // ↩ буцаах ёстой мөнгө (барьцаа/цуцлалт/илүү төлөлт)
@@ -11810,6 +11824,8 @@ function renderOrders() {
     if (f === 'dlv' || f === 'pick') return _OPEN_B.includes(b) && isDeliveryOrder(e.o) === (f === 'dlv');
     if (f === 'all') return q ? !['canceled', 'deleted'].includes(b) : _OPEN_B.includes(b);
     if (f === 'today' || f === 'tomorrow') return _OPEN_B.includes(b) && orderTimeGroup(e.o, todayStr) === f;
+    // 📅 7 хоног (2026-12-11) — идэвхтэй, ЭХЛЭХ өдөр нь өнөөдрөөс +6 хоног хүртэл (Өнөөдөр/Маргааштай ижил хасалт)
+    if (f === 'week') { const s = orderStartDay(e.o); return _OPEN_B.includes(b) && s >= todayStr && s <= _wkEnd; }
     if (f === 'unpaid') return (b === 'active' || b === 'done') && orderOwed(e.o) > 0;   // авлага үүссэн, дутуу
     if (f === 'unsent') return String(e.o.status) === 'draft' && quotesOf(e.o).length === 0;
     return b === f;
@@ -11818,7 +11834,7 @@ function renderOrders() {
   // ── ТАБУУД (хүснэгтийн дээр) — зүүн талын төлөвийн цэсийг орлов (2026-12-10 шинэ загвар) ──
   // Зүүн цэс дэлгэцийн ~200px эзэлж хүснэгт багтахгүй болгодог байв. Өдөр тутам хардаг бүлгүүд
   // таб, ховор хардаг (Дууссан/Архив/Цуцалсан/Больсон) нь «Дууссан, архив» цэсэнд.
-  const _TABS = [{ key: 'all', label: 'Бүгд' }, { key: 'today', label: 'Өнөөдөр' }, { key: 'tomorrow', label: 'Маргааш' }];
+  const _TABS = [{ key: 'all', label: 'Бүгд' }, { key: 'today', label: 'Өнөөдөр' }, { key: 'tomorrow', label: 'Маргааш' }, { key: 'week', label: '7 хоног' }];
   // Гүйцэтгэгчид зөвхөн идэвхтэй ажил — ноорог/төлбөр/архив/цуцалсан бүлэг хэрэггүй
   if (!_staffOnly) _TABS.push({ key: 'draft', label: 'Ноорог' }, { key: 'unpaid', label: 'Төлбөр дутуу' }, { key: 'unsent', label: 'Илгээгээгүй', warn: true });
   // ⏳ Цуцлах хүсэлт — батлах эрхтэй хүнд ҮРГЭЛЖ, бусдад хүсэлт байвал л (хүсэлтээ хаана явааг харна)
@@ -11920,6 +11936,9 @@ function renderOrders() {
       return af ? as.localeCompare(bs) : bs.localeCompare(as);  // ирээдүй өсөхөөр, өнгөрсөн буурахаар
     },
   };
+  // «7 хоног» табад хугацааны эрэмбэ = эхлэх өдрөөр (өдөр бүр гарчигтай)
+  const _wkDay = state.ordersFilter === 'week' && state.ordersSort === 'smart';
+  if (_wkDay) _sortFns.smart = (a, b) => orderStartDay(a.o).localeCompare(orderStartDay(b.o)) || (Number(b.o.number) || 0) - (Number(a.o.number) || 0);
   shown.sort(_sortFns[state.ordersSort] || _sortFns.smart);
 
   // ── ТОЙМ = 5 КАРТ (2026-12-10). Өмнө нь нэг урт өгүүлбэр 2 мөрт урсдаг байв. ──
@@ -11979,7 +11998,7 @@ function renderOrders() {
       state.isCEO ? '<button class="btn btn-sm" id="bulk-restore">↩ Сэргээх</button><button class="btn btn-sm" id="bulk-archive">🗄 Архивлах</button><button class="btn btn-sm btn-danger" id="bulk-delete">🚫 Больсон</button>' : ''}<button class="btn btn-sm" id="bulk-clear">✕ Цэвэрлэх</button></div>`
     : '';
   const body = shown.length
-    ? cxSum + orderQueueBar() + bulkBar + orderListHtml(shown, todayStr, ORDER_PAGE_SIZE, state.ordersSort === 'smart', otableHead, _from) + pager
+    ? cxSum + orderQueueBar() + bulkBar + orderListHtml(shown, todayStr, ORDER_PAGE_SIZE, _wkDay ? 'day' : state.ordersSort === 'smart', otableHead, _from) + pager
     : cxSum + orderQueueBar() + `<div class="orders-empty"><div class="icon">🔍</div><div>Энэ шүүлтэд захиалга алга.</div></div>`;
 
   // (Банкны тулгалт нь Санхүүгийн хяналт тул захиалгаас хассан — Санхүү хуулгыг тусдаа уншина.)

@@ -2961,6 +2961,8 @@ function finish() {
   eq(tabN('all'), 4, 'Бүгд = ноорог + захиалсан (дууссан/архив/цуцалсан цэс рүү)');
   eq(tabN('today'), 1, 'Өнөөдөр = өнөөдөр эхлэх идэвхтэй захиалга');
   eq(tabN('tomorrow'), 1, 'Маргааш = маргааш эхлэх');
+  eq(tabN('week'), 2, '7 хоног = өнөөдрөөс +6 хоногт эхлэх идэвхтэй (ноорог +10 хоног — гадна)');
+  ok(/data-ofilter="tomorrow">Маргааш<span class="ordv-tab-n">\d+<\/span><\/button><button[^>]*data-ofilter="week">7 хоног</.test(h), '7 хоног таб: «Маргааш»-ийн яг дараа');
   eq(tabN('draft'), 2, 'Ноорог таб');
   eq(tabN('unpaid'), 1, 'Төлбөр дутуу = идэвхтэй/дууссан, үлдэгдэлтэй (ноорог биш)');
   eq(tabN('unsent'), 1, 'Илгээгээгүй = үнийн санал илгээгээгүй ноорог');
@@ -2985,6 +2987,34 @@ function finish() {
   st.ordersSearch = '';
   // Хуучин түлхүүр ('active') → Бүгд
   st.ordersFilter = 'active'; RO(); eq(st.ordersFilter, 'all', 'хуучин «Захиалсан» түлхүүр → Бүгд (хоосон жагсаалтад гацахгүй)');
+  // 📅 7 хоног таб — хил (өнөөдөр, +6 орно; өчигдөр, +7 орохгүй), хасалт (дууссан/цуцалсан/архив), өдрөөр бүлэг
+  {
+    const sv = { ao: st.appOrders, sort: st.ordersSort };
+    st.appOrders = [
+      mkO(301, 'reserved', { starts_at: iso(0), stops_at: iso(1) }), mkO(302, 'draft', { starts_at: iso(2), stops_at: iso(3) }),
+      mkO(303, 'reserved', { starts_at: iso(6), stops_at: iso(8) }), mkO(304, 'reserved', { starts_at: iso(6), stops_at: iso(7) }),
+      mkO(305, 'reserved', { starts_at: iso(7), stops_at: iso(8) }), mkO(306, 'rented', { starts_at: iso(-1), stops_at: iso(2) }),
+      mkO(307, 'canceled', { starts_at: iso(1), stops_at: iso(2) }), mkO(308, 'returned', { starts_at: iso(3), stops_at: iso(3) }),
+      mkO(309, 'archived', { starts_at: iso(4), stops_at: iso(4) }), mkO(310, 'deleted', { starts_at: iso(5), stops_at: iso(5) }),
+    ];
+    st.ordersFilter = 'week'; st.ordersSort = 'smart'; st.ordersPage = 1;
+    const hW = String(RO());
+    const m = hW.match(/data-ofilter="week">7 хоног<span class="ordv-tab-n">(\d+)/);
+    eq(m && Number(m[1]), 4, '7 хоног: өнөөдөр, +2 (ноорог), +6 ×2 = 4');
+    const lst = hW.slice(hW.indexOf('class="olist"'));
+    const ids = (lst.match(/data-row-oid="(\d+)"/g) || []).map(x => Number(x.match(/\d+/)[0]));
+    eq([...new Set(ids)], [301, 302, 304, 303], '7 хоног: эхлэх өдрөөр өсөхөөр (нэг өдөрт шинэ дугаар эхэнд); +7, өчигдөр, дууссан/цуцалсан/архив/устгасан хасагдана');
+    const heads = (lst.match(/<span class="og-l">([^<]*)<\/span>/g) || []).map(x => x.replace(/<[^>]+>/g, ''));
+    eq(heads.length, 3, '7 хоног: өдөр бүрт нэг гарчиг (өнөөдөр, +2, +6)');
+    eq(heads[0], 'Өнөөдөр', '7 хоног: эхний гарчиг Өнөөдөр');
+    ok(/class="ogroup og-today"/.test(lst) && /· 2 захиалга/.test(lst), '7 хоног: гарчгийн дэд мөрөнд огноо, гараг, тоо');
+    const pad2 = n => String(n).padStart(2, '0'); const d6 = iso(6);
+    ok(lst.includes(`· ${d6.slice(5, 7)}/${d6.slice(8, 10)}, `), '7 хоног: +6 хоногийн гарчигт сар/өдөр');
+    // Өөр эрэмбэ сонгосон бол өдрийн гарчиг гарахгүй (бусад табтай адил)
+    st.ordersSort = 'number'; const hN = String(RO());
+    ok(!/class="ogroup/.test(hN.slice(hN.indexOf('class="olist"'))), '7 хоног: «Дугаараар» эрэмбэд гарчиггүй');
+    st.appOrders = sv.ao; st.ordersSort = sv.sort; st.ordersFilter = 'all';
+  }
   // Хуудаслалт — 30 мөр
   const many = []; for (let i = 100; i < 135; i++) many.push(mkO(i, 'reserved'));
   st.appOrders = many; st.ordersFilter = 'all'; st.ordersPage = 1;

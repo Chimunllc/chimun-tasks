@@ -86,6 +86,8 @@
     /* Төлбөрийн товч — «✓ Төлсөн / Дутуу · бүртгэх / + Төлбөр бүртгэх» бүгд ИЖИЛ өргөн */
     --pay-btn-w: 128px;
     --pay-part: color-mix(in srgb, var(--warn) 62%, var(--danger));   /* 2026-12-15: «Дутуу» = улбар шар (шар = Захиалсан) */
+    --otable-cols-side: 20px 56px minmax(96px, 1fr) 124px 112px 92px 100px 128px;   /* зүүн цэстэй үеийн хүснэгт (>1320px) */
+    --ord-side-w: 184px;                    /* 2026-12-15: компьютерийн зүүн цэсний өргөн */
     --m-dlv-w: 104px;                       /* утасны картын «Авах хэлбэр» шошгоны өргөн */
 
     /* ── ЗАХИАЛГЫН ЖАГСААЛТ (2026-12-10 шинэ загвар) ──
@@ -5164,7 +5166,6 @@ summary.order-items-toggle { cursor: pointer; }
 .ordv-tabs::-webkit-scrollbar { display: none; }
 /* 2026-12-14: компьютерт табууд ДАРААГИЙН МӨРӨНД орно — 1440px-д сүүлийн таб («e-barimt шивэх») тасарч харагддаг байв. Утсанд гүйлгэх хэвээр. */
 @media not all and (max-width: 640px) {   /* = 641px+; утасны 640px-ийн хил дахин ашиглав (шинэ breakpoint биш) */
-  .ordv-tabs { flex-wrap: wrap; overflow-x: visible; contain: none; }
   .ordv-tabs[data-fade] { -webkit-mask-image: none; mask-image: none; }
 }
 /* Гүйлгэх талд бүдгэрэлт — «цааш бий» дохио (updatePillFade-ийн data-fade) */
@@ -5178,6 +5179,12 @@ summary.order-items-toggle { cursor: pointer; }
 .ordv-tab.on .ordv-tab-n { color: var(--ord-primary); background: color-mix(in srgb, var(--ord-primary) 12%, var(--panel)); }
 .ordv-tab-warn .ordv-tab-n, .ordv-tab-hot .ordv-tab-n { color: var(--warn-ink); background: color-mix(in srgb, var(--warn) 18%, var(--panel)); }
 .ordv-tab-x { font-size: var(--fs-xs); color: var(--muted); }
+/* 2026-12-15 (CEO): табын бүлэг — утсанд гарчиггүй чипийн мөр (display: contents), компьютерт зүүн цэс */
+.ordv-grp { display: contents; }
+.ordv-grp-h { display: none; }
+.ordv-tabs > .ordv-grp > .oarch-side { display: none; }
+.ordv-tabs .ordv-tab.ordv-tab-booked { border-color: var(--warn); }
+.ordv-tabs .ordv-tab.ordv-tab-booked.on { background: var(--warn); border-color: var(--warn); color: color-mix(in srgb, var(--warn) 25%, black); }
 
 /* ── Шүүлтийн мөр: хайлт · сар · Шүүлтүүр N · Эрэмбэ · Дууссан, архив ── */
 .orders-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
@@ -5213,6 +5220,27 @@ summary.order-items-toggle { cursor: pointer; }
 
 .ordv { display: block; }
 .ordv-main { min-width: 0; }
+/* 2026-12-15 (CEO): компьютерт табууд ЗҮҮН ЦЭС (суурь .ordv/.ordv-grp дүрмийн ДАРАА — жин ижил тул дараалал шийднэ) */
+@media not all and (max-width: 640px) {
+  /* Зүүн цэс: бүлэг · гарчиг · мөр бүрд тоо баруун талд */
+  .ordv { display: grid; grid-template-columns: var(--ord-side-w) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; column-gap: var(--space-4); align-items: start; }
+  .ordv > * { grid-column: 2; }
+  .ordv > .ordv-tabs { grid-column: 1; grid-row: 1 / 5; position: sticky; top: var(--space-2); flex-direction: column; flex-wrap: nowrap; overflow: visible; contain: none; gap: 0; border-bottom: none; margin: 0; padding: var(--space-2); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg); }
+  .ordv-grp { display: flex; flex-direction: column; }
+  .ordv-grp + .ordv-grp { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border); }
+  .ordv-grp-h { display: block; padding: var(--space-1) var(--space-2); font-size: var(--fs-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .ordv-tabs .ordv-tab { justify-content: space-between; width: 100%; min-height: 34px; margin: 0; padding: 6px var(--space-2); border-bottom: none; border-radius: var(--r-md); text-align: left; }
+  .ordv-tabs .ordv-tab.on { background: color-mix(in srgb, var(--ord-primary) 10%, var(--panel)); }
+  .ordv-tabs .ordv-tab-m { display: none; }
+  .ordv-tabs > .ordv-grp > .oarch-side { display: block; margin: 0; }
+  .ordv-tabs .oarch-side .oarch-btn { display: block; padding: 7px var(--space-2); }
+  .orders-controls > .oarch { display: none; }
+  .ofilt-body { left: auto; right: 0; }   /* Шүүлтүүр баруун захад — попап дэлгэцээс гарахгүй */
+}
+/* Хүснэгт (>1320px; доош нь карт) зүүн цэсэнд зай гаргана — 1320px-ийн хил дахин ашиглав */
+@media not all and (max-width: 1320px) {
+  .ordv .otable-head, .ordv .olist-row > summary { grid-template-columns: var(--otable-cols-side); }
+}
 
 /* ── Дүнгийн мөр ── (2026-12-10: 5 карт болсон — дээрх .okpis). Борлуулалтыг тодруулна. */
 .osum-rev { color: var(--ok-ink); font-weight: 800; }
@@ -5224,6 +5252,8 @@ summary.order-items-toggle { cursor: pointer; }
 .otable + .ogroup { margin-top: var(--space-4); }
 .og-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted-soft); flex: 0 0 auto; }
 .og-over .og-dot, .og-today .og-dot { background: var(--danger); }
+.og-att { color: var(--warn-ink); }
+.og-att .og-dot { background: var(--warn); }
 .og-soon .og-dot { background: var(--warn); }
 .og-sub { font-weight: 400; color: var(--muted); }
 .og-closed { color: var(--muted); }

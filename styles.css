@@ -85,6 +85,7 @@
     --otable-cols: 20px 56px minmax(160px, 1fr) 140px 120px 96px 100px 132px;
     /* Төлбөрийн товч — «✓ Төлсөн / Дутуу · бүртгэх / + Төлбөр бүртгэх» бүгд ИЖИЛ өргөн */
     --pay-btn-w: 128px;
+    --pay-part: color-mix(in srgb, var(--warn) 62%, var(--danger));   /* 2026-12-15: «Дутуу» = улбар шар (шар = Захиалсан) */
     --m-dlv-w: 104px;                       /* утасны картын «Авах хэлбэр» шошгоны өргөн */
 
     /* ── ЗАХИАЛГЫН ЖАГСААЛТ (2026-12-10 шинэ загвар) ──
@@ -95,7 +96,7 @@
     --dlv-out: color-mix(in srgb, #1d4ed8 65%, black);    /* «Хүргэлттэй» хар хөх */
     /* Төлөвийн 7 гэр бүл (orderStatusFamily). Улаан/шар ЭНД БАЙХГҮЙ — тэд анхааруулгад. */
     --st-draft:   #475569;
-    --st-booked:  #1d4ed8;
+    --st-booked:  var(--warn);   /* 2026-12-15 (CEO): Захиалсан = ШАР */
     --st-started: #7c3aed;
     --st-picked:  color-mix(in srgb, #06b6d4 45%, #065f46);
     --st-cleaned: #15803d;
@@ -339,7 +340,7 @@
     --ord-primary: #7d87de;
     --dlv-out: #1d4ed8;
     --st-draft: #9b9a97;
-    --st-booked: #60a5fa;
+    --st-booked: var(--warn);
     --st-started: #a5b4fc;
     --st-picked: #06b6d4;
     --st-cleaned: #34d399;
@@ -5030,7 +5031,7 @@ body.role-daily #add-project { display: none !important; }
 .br-srcchip { flex-shrink: 0; font-size: var(--fs-xs); font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; cursor: help; background: color-mix(in srgb, var(--ok, #16a34a) 13%, var(--panel)); color: var(--ok, #15803d); }
 .br-qchip { flex-shrink: 0; font-size: var(--fs-xs); font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; cursor: help; background: color-mix(in srgb, var(--brand, #2563EB) 12%, var(--panel)); color: var(--brand, #2563EB); }
 .br-qchip.none { background: color-mix(in srgb, var(--warn) 14%, var(--panel)); color: var(--warn); }
-.br-depchip.dep-hold { background: color-mix(in srgb, var(--warn, #f59e0b) 15%, var(--panel)); color: var(--warn, #b45309); }
+.br-depchip.dep-hold { background: color-mix(in srgb, var(--muted) 14%, var(--panel)); color: var(--text-soft); }   /* 2026-12-15: саарал (шар = Захиалсан) */
 .br-depchip.dep-ret { background: color-mix(in srgb, var(--ok, #16a34a) 13%, var(--panel)); color: var(--ok, #16a34a); }
 .order-items { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 12.5px; }
 .order-items th { text-align: left; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--border); padding: 4px 6px; }
@@ -5275,7 +5276,7 @@ summary.order-items-toggle { cursor: pointer; }
 .br-status.st-draft     { --st-fg: var(--st-draft); color: var(--on-primary); background: var(--st-draft); }   /* 2026-12-14: ноорог = ДҮҮРЭН саарал — бусад зөөлөн өнгөөс тод ялгагдана */
 .olist-row.is-draft > summary { background: color-mix(in srgb, var(--st-draft) 6%, var(--panel)); box-shadow: inset 3px 0 0 var(--st-draft); }
 .olist-row.is-draft > summary .br-cust, .olist-row.is-draft > summary .br-amt { color: var(--text-soft); }
-.br-status.st-booked    { --st-fg: var(--st-booked); }
+.br-status.st-booked    { --st-fg: var(--st-booked); color: var(--warn-ink); }
 .br-status.st-started   { --st-fg: var(--st-started); }
 .br-status.st-picked    { --st-fg: var(--st-picked); }
 .br-status.st-cleaned   { --st-fg: var(--st-cleaned); }
@@ -5299,12 +5300,15 @@ summary.order-items-toggle { cursor: pointer; }
 /* ── Төлбөр — мөр бүрт ЯГ НЭГ элемент, бүгд ИЖИЛ өргөнтэй ── */
 .br-pay-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--pay-btn-w); min-height: var(--tap-sm); padding: 0 var(--space-2); border-radius: var(--r-md); border: 1px solid transparent; font-family: inherit; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; box-sizing: border-box; }
 button.br-pay-btn { cursor: pointer; }
-/* 2026-12-14 (CEO): Төлсөн = ДҮҮРЭН тод ногоон · Дутуу = шар · Огт төлөөгүй = ягаан-улаан */
+/* 2026-12-14 (CEO): Төлсөн = ДҮҮРЭН тод ногоон · Дутуу = улбар шар (12-15: шар нь Захиалсанд) · Огт төлөөгүй = ягаан-улаан */
 .br-pay-btn.pay-ok   { background: var(--ok-ink); border-color: var(--ok-ink); color: var(--on-primary); font-weight: 700; }
-.br-pay-btn.pay-part { background: color-mix(in srgb, var(--warn) 28%, var(--panel)); border-color: var(--warn); color: var(--warn-ink); }
+.br-pay-btn.pay-part { background: color-mix(in srgb, var(--pay-part) 22%, var(--panel)); border-color: var(--pay-part); color: color-mix(in srgb, var(--pay-part) 60%, black); }
 .br-pay-btn.pay-none { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 55%, transparent); color: color-mix(in srgb, var(--danger) 70%, black); }
 .br-pay-btn.pay-none:hover { background: color-mix(in srgb, var(--danger) 16%, var(--panel)); }
-button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--warn) 40%, var(--panel)); }
+button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part) 34%, var(--panel)); }
+/* Ажилтны дамжлагын алхам (төлбөрийн товчны байранд) */
+.br-pay-btn.br-step { background: var(--ord-primary); border-color: var(--ord-primary); color: var(--on-primary); font-weight: 700; }
+.br-pay-btn.br-step:hover { background: color-mix(in srgb, var(--ord-primary) 85%, black); }
 /* Барьцаа — нэрний доорх шошгоос Төлбөрийн нүд рүү (товчны доор жижиг) */
 .br-pay-dep { display: flex; }
 .br-pay-dep .br-depchip { font-size: var(--fs-xs); padding: 1px 6px; }
@@ -5417,6 +5421,7 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--warn) 40
   .olist-row > summary .br-status-cell { gap: var(--space-2); flex-wrap: wrap; }
   .olist-row > summary .br-status { font-size: var(--fs-md); font-weight: 700; padding: 5px 12px; }
   .olist-row > summary .br-status.st-booked, .olist-row > summary .br-status.st-started { color: var(--on-primary); background: var(--st-fg); }
+  .olist-row > summary .br-status.st-booked { color: color-mix(in srgb, var(--warn) 25%, black); }   /* шар дээр бараан бичвэр */
   .olist-row > summary .br-rhint { display: inline; }
   .olist-row > summary .br-sel { display: none; }
   .olist-row > summary .br-sel:not(:empty) ~ .br-mtag { grid-column: 3 / 5; }

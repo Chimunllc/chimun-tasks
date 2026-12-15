@@ -3218,7 +3218,7 @@ function finish() {
     ok(/\.orders-controls > \.operiod-m \{ display: none; \}/.test(cssC) && /\.operiod \{ display: none; \}/.test(m640) && /\.orders-controls > \.operiod-m \{ display: block; \}/.test(m640), 'утас: чип нуугдаж «12-р сар ▾» гарна; компьютерт эсрэгээрээ');
     // 2026-12-14 (CEO): төлбөрийн өнгө, ноорог, авах хэлбэрийн жижиг шошго
     ok(/\.br-pay-btn\.pay-ok\s*\{ background: var\(--ok-ink\);[^}]*color: var\(--on-primary\)/.test(cssC), 'төлбөр: Төлсөн = дүүрэн ногоон, цагаан бичвэр');
-    ok(/\.br-pay-btn\.pay-part \{[^}]*--warn/.test(cssC) && /\.br-pay-btn\.pay-none \{ background: var\(--danger-soft\)/.test(cssC), 'төлбөр: Дутуу = шар, Огт төлөөгүй = ягаан-улаан');
+    ok(/\.br-pay-btn\.pay-part \{[^}]*--pay-part/.test(cssC) && /\.br-pay-btn\.pay-none \{ background: var\(--danger-soft\)/.test(cssC), 'төлбөр: Дутуу = шар, Огт төлөөгүй = ягаан-улаан');
     ok(/\.br-status\.st-draft\s*\{[^}]*background: var\(--st-draft\)/.test(cssC) && /\.olist-row\.is-draft > summary \{/.test(cssC), 'ноорог: дүүрэн саарал шошго + мөр ялгагдана');
     ok(/\.br-dlv \{[^}]*font-size: var\(--fs-xs\)/.test(cssC) && /\.br-dlv-out \{ padding: 2px 7px;/.test(cssC), 'авах хэлбэр: шошго жижигрэв');
   }
@@ -3261,7 +3261,7 @@ function finish() {
   eq(HINT(mk(4, 'reserved', day(1), day(2)), today), '', 'тайлбар: зөвхөн rented төлөвт');
   eq(HINT(mk(5, 'rented', day(-1), ''), today).length, 0, 'тайлбар: буцах огноогүй бол хоосон');
   // ── Мөнгө хардаг ч orders.pay эрхгүй хүн: төлөөгүй мөрөнд статик «Төлөөгүй» (өмнө хоосон байв) ──
-  vm.runInContext('var __p3sav = { f: canSeeAllFinance, c: can }; canSeeAllFinance = () => true; can = (k) => k === "orders.pay" ? false : __p3sav.c(k);', sandbox);
+  vm.runInContext('var __p3sav = { f: canSeeAllFinance, c: can }; canSeeAllFinance = () => true; can = (k) => (k === "orders.pay" || /^orders\\.(clean|prepare|dispatch|deliver|setup|advance)$/.test(k)) ? false : __p3sav.c(k);', sandbox);
   st.isCEO = false; st.me = 'W1';
   const unpaid = mk(6, 'reserved', day(1), day(2));
   const hU = String(ROW({ o: unpaid }, 'reserved', today));
@@ -3271,7 +3271,7 @@ function finish() {
   vm.runInContext('canSeeAllFinance = __p3sav.f; can = __p3sav.c;', sandbox);
   // Ажилчин (мөнгө харахгүй) — өөрчлөлтгүй: төлбөрийн шошгогүй
   st.memberPerms = { W1: { orders: true, 'orders.pay': false } };
-  ok(!/pay-static|br-pay-btn/.test(String(ROW({ o: unpaid }, 'reserved', today))), 'ажилчин: төлбөрийн шошго хэвээр гарахгүй');
+  { const hW = String(ROW({ o: unpaid }, 'reserved', today)); const sW = hW.slice(0, hW.indexOf('</summary>')); ok(!/pay-static|data-bq-pay=/.test(sW), 'ажилчин: төлбөрийн шошго/товч гарахгүй (оронд нь дамжлагын алхам)'); }
   {
     const cssC = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8').replace(/\r\n/g, '\n');
     const i640 = cssC.indexOf('@media (max-width: 640px) {\n  .orders-head');
@@ -3283,6 +3283,30 @@ function finish() {
     ok(/\.olist-row > summary \.br-dlv-t \{ display: none; \}/.test(m640), 'утас: авах хэлбэр зөвхөн дүрс');
     ok(/\.olist-detail \.order-head-l > \.order-no, \.olist-detail \.order-head-l > \.order-st, \.olist-detail \.order-head-l > \.br-dlv \{ display: none; \}/.test(m640), 'утас: нээсэн картын давхар толгой нуугдсан');
     ok(!/st-started[^}]*--danger|\.br-status[^{]*urg-over/.test(cssC), 'Түрээсэнд төлөв улаан болох дүрэм алга');
+  }
+  // ── 2026-12-15 (CEO): төлбөр бүртгэх эрхгүй ажилтанд төлбөрийн оронд ДАМЖЛАГЫН алхам ──
+  {
+    vm.runInContext('var __p3b = { f: canSeeAllFinance, c: can }; canSeeAllFinance = () => false; can = (k) => k === "orders.pay" ? false : true;', sandbox);
+    st.isCEO = false; st.me = 'W2'; st.memberPerms = {};
+    const NX = vm.runInContext('orderNextStep', sandbox);
+    const ro = mk(11, 'reserved', day(1), day(2), { _app: true, paid_mnt: 500000 });
+    const nx = NX(ro);
+    const hS = String(ROW({ o: ro }, 'reserved', today));
+    const sum = hS.slice(0, hS.indexOf('</summary>'));
+    ok(!!nx && sum.includes('class="br-pay-btn br-step" data-bq-advance="p3_11" data-to="' + nx.to + '"') && sum.includes('>' + nx.label + '</button>'), 'ажилтан: төлбөрийн оронд дараагийн алхам «' + (nx && nx.label) + '» (картынхтай ижил data-bq-advance)');
+    ok(!/data-bq-pay=/.test(sum), 'ажилтан: төлбөр бүртгэх товч гарахгүй');
+    ok(!/br-step/.test(String(ROW({ o: mk(12, 'draft', day(1), day(2), { _app: true }) }, 'draft', today))), 'ажилтан: ноорогт алхмын товчгүй');
+    vm.runInContext('can = (k) => (k === "orders.pay" || k === "orders.clean" || k === "orders.prepare" || k === "orders.dispatch" || k === "orders.deliver" || k === "orders.advance" || k === "orders.setup") ? false : true;', sandbox);
+    ok(!/br-step/.test(String(ROW({ o: ro }, 'reserved', today))), 'ажилтан: алхмын эрхгүй бол товч гарахгүй');
+    vm.runInContext('canSeeAllFinance = __p3b.f; can = __p3b.c;', sandbox);
+    // Төлбөр бүртгэх эрхтэй (CEO) — өөрчлөлтгүй: төлбөрийн товч, алхмын товчгүй
+    st.isCEO = true; st.me = 'CEO1';
+    const hC = String(ROW({ o: ro }, 'reserved', today));
+    const sumC = hC.slice(0, hC.indexOf('</summary>'));
+    ok(/data-bq-pay="p3_11"/.test(sumC) && !/br-step/.test(sumC), 'төлбөрийн эрхтэй: төлбөрийн товч хэвээр, алхмын товчгүй');
+    const cssC = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8').replace(/\r\n/g, '\n');
+    ok(/--st-booked:\s+var\(--warn\);/.test(cssC) && /--pay-part: color-mix\(in srgb, var\(--warn\) \d+%, var\(--danger\)\)/.test(cssC), 'өнгө: Захиалсан = шар, Дутуу = улбар шар');
+    ok(/\.br-depchip\.dep-hold \{[^}]*--muted/.test(cssC), 'өнгө: Барьцаатай = саарал');
   }
   Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, rolePerms: saved.rp, ordersSelected: saved.sel, ordersRowOpen: saved.open });
 }
@@ -24010,9 +24034,9 @@ async function swFetchTests() {
     eq(stray.join(','), '', 'төлөв: BQ_STATUS-ийн бүх төлөв 7 гэр бүлийн нэгд буусан');
     eq(fam('draft') + fam('reserved') + fam('canceled'), 'draftbookedcancelled', 'төлөв: Ноорог · Захиалсан · Цуцалсан гэр бүл зөв');
     ok(/class="br-status st-booked"/.test(unpaid) && !/--sd:/.test(unpaid), 'төлөв: класс өнгөтэй, inline өнгөгүй');
-    // Улаан/шар төлөвт ХЭЗЭЭ Ч үгүй — зөвхөн анхааруулгад
+    // Улаан төлөвт ХЭЗЭЭ Ч үгүй — зөвхөн анхааруулгад. Шар = ЗӨВХӨН Захиалсан (CEO 2026-12-15)
     const stRules = (cssC.match(/\.br-status\.st-[a-z]+\s*\{[^}]*\}/g) || []).join(' ');
-    ok(stRules.length > 100 && !/--warn|--danger/.test(stRules), 'төлөв: CSS-ийн 7 гэр бүлд улаан/шар өнгө ашиглагдаагүй');
+    ok(stRules.length > 100 && !/--danger/.test(stRules) && !/--warn/.test(stRules.replace(/\.br-status\.st-booked\s*\{[^}]*\}/g, '')), 'төлөв: улаан өнгө аль ч төлөвт алга, шар зөвхөн Захиалсанд');
     ok(/\.br-pay-btn \{[^}]*width: var\(--pay-btn-w\)/.test(cssC), 'төлбөр: товчнууд ИЖИЛ өргөнтэй (нэг токен)');
     // ── Утасны карт (≤640px, PR D): ганц шошго баруун талд, аватаргүй ──
     const mtag = (h) => (h.match(/<span class="br-mtag">([^]*?)<\/span>\s*<span class="br-dlv-cell">/) || [])[1];

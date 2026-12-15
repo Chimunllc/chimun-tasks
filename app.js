@@ -11392,6 +11392,15 @@ function orderListRow(e, k, todayStr) {
     // 2026-12-15 (CEO): мөнгө хардаг ч бүртгэх эрхгүй хүнд төлөөгүй мөр ХООСОН байв → статик «Төлөөгүй».
     : !['canceled', 'deleted'].includes(String(o.status)) ? '<span class="br-pay-btn pay-none pay-static">Төлөөгүй</span>'
     : '';
+  // 2026-12-15 (CEO): төлбөр бүртгэх эрхгүй хүнд (нярав/цэвэрлэгч/жолооч…) төлбөрийн товчны ОРОНД
+  // дамжлагын дараагийн алхам. Нээсэн картын товчтой ЯГ ИЖИЛ (data-bq-advance → attachOrdersHandlers:
+  // эрх, зураг/үнэлгээ, баталгаажуулалт). Эрхгүй/алхамгүй бол өмнөх шиг (мөнгө хардагт статик шошго).
+  let stepBtn = '';
+  if (!can('orders.pay') && String(o.status) !== 'draft') {
+    const _nx = o._app ? orderNextStep(o) : BQ_NEXT[String(o.status || '')];
+    const _cap = _nx ? (_nx.cap || 'orders.advance') : null;
+    if (_nx && canStage(_cap)) stepBtn = `<button type="button" class="br-pay-btn br-step" data-bq-advance="${id}" data-to="${escapeHtml(String(_nx.to))}" data-cap="${escapeHtml(_cap)}">${_nx.label}</button>`;
+  }
   const _d1 = String(o.starts_at || '').slice(5, 10).replace('-', '/');
   const _d2 = String(o.stops_at || '').slice(5, 10).replace('-', '/');
   // «N хоног» — түрээсийн хоног КАЛЕНДАРИЙН ӨДРӨӨР, доод тал 1 (`rentalDays`-тай ижил дүрэм: 13→14 = 1).
@@ -11433,7 +11442,7 @@ function orderListRow(e, k, todayStr) {
       return ld == null ? '' : ` title="Захиалга ${escapeHtml(String(o.created_at || '').slice(0, 10))}-нд ирсэн — арга хэмжээнээс ${ld} хоногийн өмнө"`;
     })()}><span class="br-dr">${_d1 || '—'}<span class="br-arrow">→</span>${_d2 || '—'}</span>${_span ? `<span class="br-days">${_span} хоног</span>` : ''}</span>
     <span class="br-amt"${_money && _rev !== _tot ? ` title="Борлуулалт ${escapeHtml(fmtMoney(_rev))} · нийт авах ${escapeHtml(fmtMoney(_tot))} (барьцаа ${escapeHtml(fmtMoney(_depAmt))} багтсан)"` : ''}>${_money ? fmtMoney(_rev) : ''}</span>
-    <span class="br-pay-cell">${actBtn || payPill}${_money && depWarn ? `<span class="br-pay-dep">${depWarn}</span>` : ''}</span>
+    <span class="br-pay-cell">${actBtn || stepBtn || payPill}${_money && depWarn ? `<span class="br-pay-dep">${depWarn}</span>` : ''}</span>
   </summary><div class="olist-detail">${bqOrderCard(o)}</div></details>`;
 }
 // ── Хугацааны бүлэг — «Өнөөдөр / Маргааш» ЖАГСААЛТ дотроо гарчиг мөр болж харагдана ──

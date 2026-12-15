@@ -3412,6 +3412,11 @@ function finish() {
   Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, appOrders: saved.ao, bqOrders: saved.bo, orders: saved.o,
     ordersFilter: saved.f, ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt });
 }
+// 34з) Харанхуй горим: «Дутуу · бүртгэх» / «Дутуу» ДҮҮРЭН улбар шар, бараан бичвэр (2026-12-15, CEO)
+{
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8').replace(/\r\n/g, '\n');
+  ok(/:root\[data-theme="dark"\] \.br-pay-btn\.pay-part \{ background: var\(--pay-part\); border-color: var\(--pay-part\); color: color-mix\(in srgb, var\(--pay-part\) 18%, black\); \}/.test(css), 'харанхуй: «Дутуу» тод улбар шар');
+}
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон
 {
   const ON  = vm.runInContext('STAGE_AUTOTASK_ENABLED', sandbox);

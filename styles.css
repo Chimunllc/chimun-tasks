@@ -5339,6 +5339,9 @@ button.br-pay-btn { cursor: pointer; }
 .br-pay-btn.pay-none { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 55%, transparent); color: color-mix(in srgb, var(--danger) 70%, black); }
 .br-pay-btn.pay-none:hover { background: color-mix(in srgb, var(--danger) 16%, var(--panel)); }
 button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part) 34%, var(--panel)); }
+/* 2026-12-15 (CEO): харанхуй горимд «Дутуу» бүдэг байв (бараан бичвэр бараан дэвсгэр дээр) — ДҮҮРЭН улбар шар, бараан бичвэр */
+:root[data-theme="dark"] .br-pay-btn.pay-part { background: var(--pay-part); border-color: var(--pay-part); color: color-mix(in srgb, var(--pay-part) 18%, black); }
+:root[data-theme="dark"] button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part) 85%, white); }
 /* Ажилтны дамжлагын алхам (төлбөрийн товчны байранд) */
 /* 2026-12-15 (CEO, сонголт Б): дамжлагын алхам = ӨНГӨГҮЙ хүрээтэй товч — өнгө зөвхөн төлөвийн шошгонд */
 .br-pay-btn.br-step { background: transparent; border-color: color-mix(in srgb, var(--text) 35%, transparent); color: var(--text); font-weight: 700; }

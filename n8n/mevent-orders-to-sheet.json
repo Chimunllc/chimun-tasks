@@ -1,0 +1,509 @@
+{
+  "name": "MEVENT · ERP захиалга → Google Sheet (цаг тутам)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d36d238f-8057-4769-b557-28cf10ae51f0",
+      "name": "Цаг тутам"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "923d0403-4d0a-4134-af02-d8940c05a1c4",
+              "name": "mode",
+              "value": "recent",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "id": "04b8297a-4001-4927-a357-a297c334d94b",
+      "name": "Горим: сүүлийн өөрчлөлт"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        260
+      ],
+      "id": "52f35d39-c838-4958-9998-55a6465fff61",
+      "name": "Гараар: бүгдийг дахин ачаалах"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5d516820-aaea-4c6e-9555-1d17ac9517ea",
+              "name": "mode",
+              "value": "all",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        260
+      ],
+      "id": "e018c904-47af-4e09-b6b5-da9579e32abf",
+      "name": "Горим: бүгд"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH o AS (\n  SELECT * FROM app_orders\n  WHERE $1 = 'all' OR updated_at > now() - interval '3 hours'\n),\ncnt AS (\n  SELECT customer_id, count(*) AS n FROM app_orders\n  WHERE customer_id IS NOT NULL AND status NOT IN ('canceled','deleted','draft')\n  GROUP BY customer_id\n),\ncats AS (\n  SELECT o.id, string_agg(DISTINCT COALESCE(NULLIF(p.category,''),'Бусад'), ', ') AS cats\n  FROM o\n  CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(o.items)='array' THEN o.items ELSE '[]'::jsonb END) it\n  LEFT JOIN LATERAL (SELECT category FROM products WHERE sku = it->>'sku' LIMIT 1) p ON true\n  GROUP BY o.id\n)\nSELECT\n  COALESCE(o.number::text, o.id) AS number,\n  to_char(o.created_at AT TIME ZONE 'Asia/Ulaanbaatar', 'YYYY-MM-DD HH24:MI') AS created,\n  o.customer,\n  substring(COALESCE(o.note,'') from '⟦CI\\|([^⟧]*)⟧') AS ci,\n  COALESCE(c.company,'') AS company,\n  COALESCE(c.rd,'') AS rd,\n  COALESCE(cats.cats,'') AS cats,\n  COALESCE(o.total_mnt,0) AS total,\n  o.status,\n  COALESCE(cnt.n,0) AS cust_orders,\n  CASE WHEN o.starts_at IS NULL THEN '' ELSE to_char(o.starts_at,'YYYY-MM-DD') || COALESCE(' – ' || to_char(o.stops_at,'YYYY-MM-DD'),'') END AS event_dates,\n  to_char(o.updated_at AT TIME ZONE 'Asia/Ulaanbaatar', 'YYYY-MM-DD HH24:MI') AS updated\nFROM o\nLEFT JOIN customers c ON c.id = o.customer_id\nLEFT JOIN cnt ON cnt.customer_id = o.customer_id\nLEFT JOIN cats ON cats.id = o.id\nORDER BY o.number NULLS LAST;\n",
+        "options": {
+          "queryReplacement": "={{ $json.mode }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        -80
+      ],
+      "id": "56e63d8c-fc35-4f4c-be06-8d4059790995",
+      "name": "Захиалга татах",
+      "credentials": {
+        "postgres": {
+          "id": "SET_ME",
+          "name": "Postgres chimun (сонгоно уу)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Хувь хүн / байгууллага ялгах, давтан харилцагч тэмдэглэх.\n// Утас, имэйл, тэмдэглэл, ажилтны мэдээлэл энд ОРОХГҮЙ.\nconst ORG_RE = /(^|[\\s\"'«»().,\\-])(ХХК|ХК|ХХН|ТББ|ЗБН|банк|групп|group|хоршоо|концерн|LLC|LTD|INC|JSC|CO)($|[\\s\"'«»().,\\-])/i;\nconst STATUS = {draft:'Ноорог',reserved:'Захиалсан',prepared:'Цэвэрлэсэн',ready:'Баглаж/ачсан',delivering:'Агуулахаас гарсан',rented:'Түрээсэнд',installing:'Талбайд буулгасан',teardown:'Задалсан',returning:'Талбайгаас ачсан',returned:'Хүлээн авсан',stowed:'Дууссан',archived:'Архивласан',canceled:'Цуцалсан',deleted:'Больсон',preparation:'Бэлтгэл'};\nreturn $input.all().map(({json: r}) => {\n  let ctype = '';\n  let ci = null; if (r.ci) { try { ci = JSON.parse(r.ci); } catch (e) {} }\n  const reg = String((ci && ci.reg) || r.rd || '').replace(/\\s/g, '');\n  if (/^\\d{7}$/.test(reg) || ORG_RE.test(String((ci && ci.company) || r.company || '')) || ORG_RE.test(String(r.customer || ''))) ctype = 'org';\n  else if (ci && (ci.ctype === 'org' || ci.ctype === 'person')) ctype = ci.ctype;\n  if (!ctype) ctype = 'person';\n  return { json: {\n    'Дугаар': String(r.number),\n    'Огноо': r.created,\n    'Хувь хүн / Байгууллага': ctype === 'org' ? 'Байгууллага' : 'Хувь хүн',\n    'Харилцагч': r.customer || '',\n    'Барааны ангилал': r.cats || '',\n    'Дүн (₮)': Number(r.total) || 0,\n    'Төлөв': STATUS[r.status] || r.status || '',\n    'Давтан харилцагч': Number(r.cust_orders) > 1 ? 'Тийм' : 'Үгүй',\n    'Эвентийн огноо': r.event_dates || '',\n    'Сүүлд шинэчилсэн': r.updated,\n  }};\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        -80
+      ],
+      "id": "8e6693ab-3f41-4b25-b948-ba259cdce10c",
+      "name": "Захиалга цэгцлэх"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1PEnTfGNOLlsxFKrtJRp83VQxH3E2_rOvz3bna4zLqjg",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Захиалга",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Дугаар"
+          ],
+          "schema": [
+            {
+              "id": "Дугаар",
+              "displayName": "Дугаар",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Огноо",
+              "displayName": "Огноо",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Хувь хүн / Байгууллага",
+              "displayName": "Хувь хүн / Байгууллага",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Харилцагч",
+              "displayName": "Харилцагч",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Барааны ангилал",
+              "displayName": "Барааны ангилал",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Дүн (₮)",
+              "displayName": "Дүн (₮)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Төлөв",
+              "displayName": "Төлөв",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Давтан харилцагч",
+              "displayName": "Давтан харилцагч",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Эвентийн огноо",
+              "displayName": "Эвентийн огноо",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Сүүлд шинэчилсэн",
+              "displayName": "Сүүлд шинэчилсэн",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        920,
+        -80
+      ],
+      "id": "90d0796b-2a3d-4689-9b0e-61ae41fbfbe3",
+      "name": "Sheet: Захиалга",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "SET_ME",
+          "name": "Google Sheets (сонгоно уу)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH days AS (\n  SELECT DISTINCT (created_at AT TIME ZONE 'Asia/Ulaanbaatar')::date AS d FROM app_orders\n  WHERE $1 = 'all'\n     OR updated_at > now() - interval '3 hours'\n     OR (created_at AT TIME ZONE 'Asia/Ulaanbaatar')::date >= (now() AT TIME ZONE 'Asia/Ulaanbaatar')::date - 1\n),\no AS (\n  SELECT id, COALESCE(total_mnt,0) AS total, items, (created_at AT TIME ZONE 'Asia/Ulaanbaatar')::date AS d\n  FROM app_orders\n  WHERE status NOT IN ('canceled','deleted','draft')\n    AND (created_at AT TIME ZONE 'Asia/Ulaanbaatar')::date IN (SELECT d FROM days)\n),\nlines AS (\n  SELECT o.id, o.d, o.total,\n    CASE\n      WHEN p.category ILIKE ANY (ARRAY['%тайз%','%хөгжим%','%гэрэл%','%эффект%']) THEN 'stage'\n      WHEN p.category ILIKE ANY (ARRAY['%ширээ%','%сандал%','%засал%','%тавилга%']) THEN 'furn'\n      WHEN p.category ILIKE ANY (ARRAY['%асар%','%майхан%','%сүүдрэвч%']) THEN 'tent'\n      WHEN p.category ILIKE ANY (ARRAY['%ресторан%','%гал тогоо%','%хоол%']) THEN 'food'\n      WHEN p.category ILIKE ANY (ARRAY['%цахилгаан%','%багаж%','%халаалт%','%цэвэрлэгээ%','%тээвр%','%техник%']) THEN 'tech'\n      ELSE 'other'\n    END AS grp,\n    (CASE WHEN it->>'qty' ~ '^[0-9]+(\\.[0-9]+)?$' THEN (it->>'qty')::numeric ELSE 1 END) *\n    (CASE WHEN it->>'price' ~ '^[0-9]+(\\.[0-9]+)?$' THEN (it->>'price')::numeric ELSE 0 END) AS v\n  FROM o\n  CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(o.items)='array' THEN o.items ELSE '[]'::jsonb END) it\n  LEFT JOIN LATERAL (SELECT category FROM products WHERE sku = it->>'sku' LIMIT 1) p ON true\n),\nalloc AS (\n  SELECT id, d, grp, sum(v) AS gv, sum(sum(v)) OVER (PARTITION BY id) AS tv, max(total) AS t\n  FROM lines GROUP BY id, d, grp\n),\ncat AS (\n  SELECT d, grp, sum(CASE WHEN tv > 0 THEN gv / tv * t ELSE 0 END) AS amt FROM alloc GROUP BY d, grp\n),\ntot AS (\n  SELECT days.d, count(o.id) AS n, COALESCE(sum(o.total),0) AS rev\n  FROM days LEFT JOIN o ON o.d = days.d GROUP BY days.d\n)\nSELECT\n  to_char(tot.d,'YYYY-MM-DD') AS day, tot.n, round(tot.rev) AS rev,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='stage'),0)) AS stage,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='furn'),0))  AS furn,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='tent'),0))  AS tent,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='food'),0))  AS food,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='tech'),0))  AS tech\nFROM tot LEFT JOIN cat ON cat.d = tot.d\nGROUP BY tot.d, tot.n, tot.rev\nORDER BY tot.d;\n",
+        "options": {
+          "queryReplacement": "={{ $json.mode }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        160
+      ],
+      "id": "a499aa23-c251-4218-992b-5ff616628a86",
+      "name": "Өдрийн дүн бодох",
+      "credentials": {
+        "postgres": {
+          "id": "SET_ME",
+          "name": "Postgres chimun (сонгоно уу)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn $input.all().map(({json: r}) => {\n  const n = x => Number(x) || 0;\n  const rev = n(r.rev), parts = [n(r.stage), n(r.furn), n(r.tent), n(r.food), n(r.tech)];\n  return { json: {\n    'Өдөр': r.day,\n    'Захиалгын тоо': n(r.n),\n    'Орлого (₮)': rev,\n    'Тайз, хөгжим, гэрэл': parts[0],\n    'Ширээ, тавилга': parts[1],\n    'Асар, майхан': parts[2],\n    'Хоол, гал тогоо': parts[3],\n    'Техник, тоног төхөөрөмж': parts[4],\n    'Бусад / ангилалгүй': Math.max(0, rev - parts.reduce((a,b)=>a+b,0)),\n  }};\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        160
+      ],
+      "id": "b0458c4e-e0b8-4344-8f4d-8a52d7e286f8",
+      "name": "Өдрийн дүн цэгцлэх"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1PEnTfGNOLlsxFKrtJRp83VQxH3E2_rOvz3bna4zLqjg",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Өдрийн дүн",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Өдөр"
+          ],
+          "schema": [
+            {
+              "id": "Өдөр",
+              "displayName": "Өдөр",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Захиалгын тоо",
+              "displayName": "Захиалгын тоо",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Орлого (₮)",
+              "displayName": "Орлого (₮)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Тайз, хөгжим, гэрэл",
+              "displayName": "Тайз, хөгжим, гэрэл",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Ширээ, тавилга",
+              "displayName": "Ширээ, тавилга",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Асар, майхан",
+              "displayName": "Асар, майхан",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Хоол, гал тогоо",
+              "displayName": "Хоол, гал тогоо",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Техник, тоног төхөөрөмж",
+              "displayName": "Техник, тоног төхөөрөмж",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Бусад / ангилалгүй",
+              "displayName": "Бусад / ангилалгүй",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        920,
+        160
+      ],
+      "id": "9d353350-cefa-4ed9-b21d-62c7959cc4f4",
+      "name": "Sheet: Өдрийн дүн",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "SET_ME",
+          "name": "Google Sheets (сонгоно уу)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Цаг тутам": {
+      "main": [
+        [
+          {
+            "node": "Горим: сүүлийн өөрчлөлт",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Гараар: бүгдийг дахин ачаалах": {
+      "main": [
+        [
+          {
+            "node": "Горим: бүгд",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Горим: сүүлийн өөрчлөлт": {
+      "main": [
+        [
+          {
+            "node": "Захиалга татах",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Өдрийн дүн бодох",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Горим: бүгд": {
+      "main": [
+        [
+          {
+            "node": "Захиалга татах",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Өдрийн дүн бодох",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Захиалга татах": {
+      "main": [
+        [
+          {
+            "node": "Захиалга цэгцлэх",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Захиалга цэгцлэх": {
+      "main": [
+        [
+          {
+            "node": "Sheet: Захиалга",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Өдрийн дүн бодох": {
+      "main": [
+        [
+          {
+            "node": "Өдрийн дүн цэгцлэх",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Өдрийн дүн цэгцлэх": {
+      "main": [
+        [
+          {
+            "node": "Sheet: Өдрийн дүн",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ulaanbaatar"
+  },
+  "active": false,
+  "pinData": {}
+}

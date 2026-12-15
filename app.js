@@ -11309,6 +11309,19 @@ function orderBulkPlan(kind, orders) {
   });
   return { ok, skip };
 }
+// «Түрээсэнд» мөрийн тайлбар: «↩ 12/16 буцаж ирнэ» (нил ягаан) эсвэл «⚠ 3 хоног хоцорсон» (улаан).
+// Зөвхөн rented төлөвт; буцах огноогүй бол хоосон.
+function orderRentHint(o, todayStr) {
+  if (String((o && o.status) || '') !== 'rented') return '';
+  const d = String(o.stops_at || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return '';
+  const t = String(todayStr || '').slice(0, 10);
+  if (t && d < t) {
+    const n = Math.max(1, Math.round((Date.parse(t) - Date.parse(d)) / 86400000));
+    return `<span class="br-rhint br-rhint-late">⚠ ${n} хоног хоцорсон</span>`;
+  }
+  return `<span class="br-rhint">↩ ${d.slice(5).replace('-', '/')} буцаж ирнэ</span>`;
+}
 function orderListRow(e, k, todayStr) {
   const o = e.o;
   const rank = orderUrgRank(o, k, todayStr);
@@ -11316,9 +11329,10 @@ function orderListRow(e, k, todayStr) {
   // «Авах хэлбэр» — тусдаа багана (2026-12-10 шинэ загвар). Жижиг дүрс ойлгомжгүй байсан тул
   // дүрс + ҮГ, хэлбэрээр ч ялгаатай: хүргэлт = дүүрэн хар хөх, ирж авах = тасархай хүрээ.
   const _dlv = isDeliveryOrder(o);
+  // 2026-12-15 (CEO): утсанд зөвхөн ЖИЖИГ ДҮРС (өмнөх шиг) — бичвэр .br-dlv-t-д, утсанд нуугдана (title/aria-д үлдэнэ).
   const dlvBadge = _dlv
-    ? `<span class="br-dlv br-dlv-out">${rowIcon('truck')}Хүргэлттэй</span>`
-    : `<span class="br-dlv br-dlv-pick">${rowIcon('store')}Ирж авна</span>`;
+    ? `<span class="br-dlv br-dlv-out" title="Хүргэлттэй" aria-label="Хүргэлттэй">${rowIcon('truck')}<span class="br-dlv-t">Хүргэлттэй</span></span>`
+    : `<span class="br-dlv br-dlv-pick" title="Ирж авна" aria-label="Ирж авна">${rowIcon('store')}<span class="br-dlv-t">Ирж авна</span></span>`;
   // Барьцаа — жагсаалтад шууд текстээр (нээхгүйгээр): буцаасан бол ✓ Буцаасан, буцаагаагүй бол 🔒 Барьцаатай.
   // Held зөвхөн апп/M-Event (Booqable түүхийн барьцаа гадна эргэсэн); буцаасан badge бүх эх сурвалжид.
   const _depAmt = Number(o.deposit_mnt) || 0;
@@ -11375,6 +11389,8 @@ function orderListRow(e, k, todayStr) {
     : _tot <= 0 ? '<span class="br-pay-btn pay-na">—</span>'
     : _paid >= _tot ? '<span class="br-pay-btn pay-ok">✓ Төлсөн</span>'
     : _paid > 0 ? '<span class="br-pay-btn pay-part pay-static">Дутуу</span>'
+    // 2026-12-15 (CEO): мөнгө хардаг ч бүртгэх эрхгүй хүнд төлөөгүй мөр ХООСОН байв → статик «Төлөөгүй».
+    : !['canceled', 'deleted'].includes(String(o.status)) ? '<span class="br-pay-btn pay-none pay-static">Төлөөгүй</span>'
     : '';
   const _d1 = String(o.starts_at || '').slice(5, 10).replace('-', '/');
   const _d2 = String(o.stops_at || '').slice(5, 10).replace('-', '/');
@@ -11382,7 +11398,10 @@ function orderListRow(e, k, todayStr) {
   const _span = (o.starts_at && o.stops_at) ? Math.max(1, daysBetween(o.starts_at, o.stops_at)) : null;
   // Төлөв = өөрийн багана: НАРИЙН статусын нэр хэвээр, ӨНГӨ нь 7 гэр бүлийн нэг (`orderStatusFamily`).
   const _st = (typeof BQ_STATUS === 'object' && BQ_STATUS[o.status]) || {};
-  const statusCell = `<span class="br-status-cell"><span class="br-status st-${orderStatusFamily(o.status)}">${escapeHtml(_st.label || o.status || '')}</span></span>`;
+  // 2026-12-15 (CEO): «Түрээсэнд»-ийн хажууд буцах өдөр. Хоцорсон бол ЗӨВХӨН тайлбар улаан —
+  // төлөвийн товч нил ягаан хэвээр (Түрээсэнд ХЭЗЭЭ Ч улаан биш). «Захиалсан»-д «гарна» тайлбар БАЙХГҮЙ.
+  const _retHint = orderRentHint(o, todayStr);
+  const statusCell = `<span class="br-status-cell"><span class="br-status st-${orderStatusFamily(o.status)}">${escapeHtml(_st.label || o.status || '')}</span>${_retHint}</span>`;
   // Шошгууд харилцагчийн нүдэнд — нээхгүйгээр харагдана (цуцлах хүсэлт өмнө ЗӨВХӨН
   // самбарын мөрөнд гардаг байсан тул жагсаалтад үл үзэгдэж байв).
   // Цуцалсан/устгасан мөрөнд шалтгааныг ЖАГСААЛТААС харагдуулна (нээх шаардлагагүй)
@@ -11402,7 +11421,7 @@ function orderListRow(e, k, todayStr) {
   // «N мессеж» нь ердийн тохиолдол тул утсанд гаргахгүй. Өргөн дэлгэцэд нуугдана (CSS).
   const _mtag = (_money ? [badChip, cxChip, cxReasonChip] : [badChip, cxChip]).find(Boolean) || '';
   const _custNm = orderCustName(o);   // байгууллагын захиалгад = байгууллага (гэрээний тал)
-  return `<details class="olist-row${_money ? '' : ' compact'}${String(o.status) === 'draft' ? ' is-draft' : ''} ${urgCls}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
+  return `<details class="olist-row${_money ? '' : ' compact'}${String(o.status) === 'draft' ? ' is-draft' : ''} sf-${orderStatusFamily(o.status)} ${urgCls}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
     <span class="br-sel">${selBox}</span>
     <span class="br-id"><span class="br-num">#${o.number ?? ''}</span></span>
     <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust-txt"><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${chips}</span></span>
@@ -40243,7 +40262,7 @@ function bqOrderCard(o) {
   const _lastStage = orderLastStageHtml(o, slog, slogKeys);
   const _moreOpen = state.ordersMoreOpen instanceof Set && state.ordersMoreOpen.has(String(o.id));
   return `<div class="order-card bq-order" data-oid="${id}">
-    <div class="order-head"><div class="order-head-l"><span class="order-no">#${o.number ?? '—'}</span>${bqStatusBadge(st)}${delivBadge}${_noStage}${dispatchChipHtml(o)}${credBadge}</div>${_cardMoney ? `<div class="order-total" title="Нийт авах төлбөр${_depIn > 0 ? ` — барьцаа ${escapeHtml(fmtMoney(_depIn))} багтсан` : ''}">${fmtMoney(billed)}</div>` : ''}</div>
+    <div class="order-head"><div class="order-head-l"><span class="order-no">#${o.number ?? '—'}</span><span class="order-st">${bqStatusBadge(st)}</span>${delivBadge}${_noStage}${dispatchChipHtml(o)}${credBadge}</div>${_cardMoney ? `<div class="order-total" title="Нийт авах төлбөр${_depIn > 0 ? ` — барьцаа ${escapeHtml(fmtMoney(_depIn))} багтсан` : ''}">${fmtMoney(billed)}</div>` : ''}</div>
     <div class="order-cust"><b>${escapeHtml(orderCustName(o) || 'Нэргүй')}</b>${_custPerson ? ` · <span class="order-rep">👤 ${escapeHtml(_custPerson)}</span>` : ''}${o.phone ? ` · <a href="tel:${escapeHtml(o.phone)}">${escapeHtml(o.phone)}</a>` : ''}</div>
     ${_subLine.length ? `<div class="order-meta ocard-sub">${_subLine.map(escapeHtml).join(' · ')}</div>` : ''}
     <div class="order-period">${_ymd(start)}${_sh}${stop ? ' → ' + _ymd(stop) + _eh : ''}${_days ? ` · <b>${_days} хоног</b>` : ''}</div>

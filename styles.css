@@ -5311,6 +5311,10 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--warn) 40
 .br-pay-dep .br-depchip .ricon { width: 10px; height: 10px; }
 .br-pay-btn.pay-na { color: var(--muted); }
 .br-pay-btn.pay-static { cursor: default; }
+.br-pay-btn.pay-none.pay-static:hover { background: var(--danger-soft); }
+/* «Түрээсэнд»-ийн тайлбар — өргөн дэлгэцэд нуугдана, утсанд (≤640) харагдана */
+.br-rhint { display: none; font-size: var(--fs-sm); font-weight: 600; color: var(--st-started); white-space: nowrap; }
+.br-rhint-late { color: var(--danger); }
 
 /* Цуцлах хүсэлт — CEO шийдэх ёстой тул мөрөн дээр шууд харагдана (шошгоны мөрөнд шар) */
 .br-cxchip { flex-shrink: 0; white-space: nowrap; }
@@ -5409,6 +5413,24 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--warn) 40
   .olist-row > summary .br-dlv-cell { grid-column: 1 / -1; grid-row: 3; justify-self: start; }
   .olist-row > summary .br-dates { grid-column: 1 / -1; grid-row: 3; justify-self: start; margin-left: calc(var(--m-dlv-w) + var(--space-3)); }
   .olist-row > summary .br-dlv { min-width: var(--m-dlv-w); justify-content: center; }
+  /* ── 2026-12-15 (CEO): утасны карт — төлөв тод, зүүн зураас, сонгох нүдгүй, авах хэлбэр = жижиг дүрс ── */
+  .olist-row > summary .br-status-cell { gap: var(--space-2); flex-wrap: wrap; }
+  .olist-row > summary .br-status { font-size: var(--fs-md); font-weight: 700; padding: 5px 12px; }
+  .olist-row > summary .br-status.st-booked, .olist-row > summary .br-status.st-started { color: var(--on-primary); background: var(--st-fg); }
+  .olist-row > summary .br-rhint { display: inline; }
+  .olist-row > summary .br-sel { display: none; }
+  .olist-row > summary .br-sel:not(:empty) ~ .br-mtag { grid-column: 3 / 5; }
+  .olist-row.sf-booked > summary { box-shadow: inset 4px 0 0 var(--st-booked); }
+  .olist-row.sf-started > summary { box-shadow: inset 4px 0 0 var(--st-started); }
+  .olist-row.is-draft > summary { box-shadow: inset 4px 0 0 var(--st-draft); }
+  .olist-row > summary .br-dlv-t { display: none; }
+  .olist-row > summary .br-dlv { min-width: 0; padding: 3px; border: none; background: none; }
+  .olist-row > summary .br-dlv .ricon { width: 15px; height: 15px; }
+  .olist-row > summary .br-dlv-out { color: var(--dlv-out); }
+  .olist-row > summary .br-dlv-pick { color: var(--muted); }
+  .olist-row > summary .br-dates { margin-left: calc(21px + var(--space-2)); }
+  /* Нээсэн карт: #дугаар + төлөв + авах хэлбэр дээд мөрөнд аль хэдийн байна — давхар гаргахгүй */
+  .olist-detail .order-head-l > .order-no, .olist-detail .order-head-l > .order-st, .olist-detail .order-head-l > .br-dlv { display: none; }
 }
 .otab { font-family: inherit; font-size: 13px; font-weight: 500; color: var(--muted); background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 9px 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; transition: color .12s; }
 .otab:hover { color: var(--text); }

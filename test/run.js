@@ -3231,6 +3231,61 @@ function finish() {
 }
 
 
+// 34д) Утасны захиалгын карт (Алхам 3, 2026-12-15) — «Түрээсэнд»-ийн буцах тайлбар (хоцорсон бол
+//      ЗӨВХӨН тайлбар улаан), «Захиалсан»-д «гарна» тайлбаргүй; мөнгө хардаг ч бүртгэх эрхгүйд «Төлөөгүй»
+{
+  const st = vm.runInContext('state', sandbox);
+  const ROW = vm.runInContext('orderListRow', sandbox);
+  const HINT = vm.runInContext('orderRentHint', sandbox);
+  const saved = { ceo: st.isCEO, me: st.me, mp: st.memberPerms, rp: st.rolePerms, sel: st.ordersSelected, open: st.ordersRowOpen };
+  const pad = n => String(n).padStart(2, '0');
+  const fmt = (x) => `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
+  const day = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return fmt(x); };
+  const today = day(0);
+  const mk = (n, status, s, e, extra) => Object.assign({ id: 'p3_' + n, number: n, status, customer: 'Х' + n, total_mnt: 1000000, paid_mnt: 0,
+    starts_at: s + 'T10:00:00', stops_at: e + 'T18:00:00', created_at: s, items: [{ name: 'Майхан', qty: 1, price: 1000000 }] }, extra || {});
+  st.isCEO = true; st.me = 'CEO1'; st.memberPerms = {}; st.ordersSelected = new Set(); st.ordersRowOpen = new Set();
+  const rented = mk(1, 'rented', day(-1), day(2), { paid_mnt: 1000000 });
+  const late = mk(2, 'rented', day(-6), day(-3), { paid_mnt: 400000 });
+  const booked = mk(3, 'reserved', day(1), day(2), { paid_mnt: 500000 });
+  const hR = String(ROW({ o: rented }, 'rented', today));
+  const hL = String(ROW({ o: late }, 'rented', today));
+  const hB = String(ROW({ o: booked }, 'reserved', today));
+  const md = day(2).slice(5).replace('-', '/');
+  ok(hR.includes(`<span class="br-rhint">↩ ${md} буцаж ирнэ</span>`), 'утасны карт: Түрээсэнд → «↩ MM/DD буцаж ирнэ»');
+  ok(/<span class="br-rhint br-rhint-late">⚠ 3 хоног хоцорсон<\/span>/.test(hL), 'утасны карт: хоцорсон түрээс → «⚠ 3 хоног хоцорсон»');
+  ok(/class="br-status st-started">Түрээсэнд</.test(hL), 'утасны карт: хоцорсон ч төлөв нил ягаан (st-started) хэвээр — улаан биш');
+  ok(!/br-rhint|гарна/.test(hB), 'утасны карт: Захиалсан-д «гарна» тайлбар БАЙХГҮЙ');
+  ok(/class="olist-row[^"]*\bsf-started\b/.test(hR) && /class="olist-row[^"]*\bsf-booked\b/.test(hB), 'утасны карт: төлөвийн гэр бүл мөрийн классд (зүүн зураас)');
+  ok(/class="br-dlv br-dlv-pick" title="Ирж авна" aria-label="Ирж авна">[\s\S]*?<span class="br-dlv-t">Ирж авна<\/span>/.test(hB), 'утасны карт: авах хэлбэр — дүрс + нуугдах бичвэр, title/aria үлдэнэ');
+  eq(HINT(mk(4, 'reserved', day(1), day(2)), today), '', 'тайлбар: зөвхөн rented төлөвт');
+  eq(HINT(mk(5, 'rented', day(-1), ''), today).length, 0, 'тайлбар: буцах огноогүй бол хоосон');
+  // ── Мөнгө хардаг ч orders.pay эрхгүй хүн: төлөөгүй мөрөнд статик «Төлөөгүй» (өмнө хоосон байв) ──
+  vm.runInContext('var __p3sav = { f: canSeeAllFinance, c: can }; canSeeAllFinance = () => true; can = (k) => k === "orders.pay" ? false : __p3sav.c(k);', sandbox);
+  st.isCEO = false; st.me = 'W1';
+  const unpaid = mk(6, 'reserved', day(1), day(2));
+  const hU = String(ROW({ o: unpaid }, 'reserved', today));
+  ok(/<span class="br-pay-btn pay-none pay-static">Төлөөгүй<\/span>/.test(hU) && !/data-bq-pay=/.test(hU.slice(0, hU.indexOf('</summary>'))), 'бүртгэх эрхгүй: төлөөгүй → статик «Төлөөгүй» (товч биш)');
+  ok(/pay-part pay-static">Дутуу</.test(String(ROW({ o: booked }, 'reserved', today))), 'бүртгэх эрхгүй: дутуу → статик «Дутуу» хэвээр');
+  ok(!/Төлөөгүй/.test(String(ROW({ o: mk(7, 'canceled', day(1), day(2)) }, 'canceled', today))), 'бүртгэх эрхгүй: цуцалсанд «Төлөөгүй» гарахгүй');
+  vm.runInContext('canSeeAllFinance = __p3sav.f; can = __p3sav.c;', sandbox);
+  // Ажилчин (мөнгө харахгүй) — өөрчлөлтгүй: төлбөрийн шошгогүй
+  st.memberPerms = { W1: { orders: true, 'orders.pay': false } };
+  ok(!/pay-static|br-pay-btn/.test(String(ROW({ o: unpaid }, 'reserved', today))), 'ажилчин: төлбөрийн шошго хэвээр гарахгүй');
+  {
+    const cssC = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8').replace(/\r\n/g, '\n');
+    const i640 = cssC.indexOf('@media (max-width: 640px) {\n  .orders-head');
+    const m640 = cssC.slice(i640, cssC.indexOf('\n}\n', i640));
+    ok(/\.br-rhint \{ display: none;[^}]*color: var\(--st-started\)/.test(cssC) && /\.br-rhint-late \{ color: var\(--danger\); \}/.test(cssC), 'CSS: тайлбар нил ягаан, хоцорсон нь л улаан');
+    ok(/\.br-status\.st-booked, \.olist-row > summary \.br-status\.st-started \{ color: var\(--on-primary\); background: var\(--st-fg\); \}/.test(m640), 'утас: Захиалсан/Түрээсэнд дүүрэн өнгөтэй товч');
+    ok(/\.olist-row > summary \.br-sel \{ display: none; \}/.test(m640), 'утас: сонгох нүд нуугдсан');
+    ok(/\.olist-row\.sf-booked > summary \{ box-shadow: inset 4px 0 0 var\(--st-booked\); \}/.test(m640) && /\.olist-row\.sf-started > summary \{ box-shadow: inset 4px 0 0 var\(--st-started\); \}/.test(m640), 'утас: зүүн зураас төлөвийн өнгөөр');
+    ok(/\.olist-row > summary \.br-dlv-t \{ display: none; \}/.test(m640), 'утас: авах хэлбэр зөвхөн дүрс');
+    ok(/\.olist-detail \.order-head-l > \.order-no, \.olist-detail \.order-head-l > \.order-st, \.olist-detail \.order-head-l > \.br-dlv \{ display: none; \}/.test(m640), 'утас: нээсэн картын давхар толгой нуугдсан');
+    ok(!/st-started[^}]*--danger|\.br-status[^{]*urg-over/.test(cssC), 'Түрээсэнд төлөв улаан болох дүрэм алга');
+  }
+  Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, rolePerms: saved.rp, ordersSelected: saved.sel, ordersRowOpen: saved.open });
+}
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон
 {
   const ON  = vm.runInContext('STAGE_AUTOTASK_ENABLED', sandbox);

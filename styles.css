@@ -5162,7 +5162,7 @@ summary.order-items-toggle { cursor: pointer; }
 .ordv-tabs { contain: inline-size; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: var(--space-3); scrollbar-width: none; }
 .ordv-tabs::-webkit-scrollbar { display: none; }
 /* 2026-12-14: компьютерт табууд ДАРААГИЙН МӨРӨНД орно — 1440px-д сүүлийн таб («e-barimt шивэх») тасарч харагддаг байв. Утсанд гүйлгэх хэвээр. */
-@media (min-width: 641px) {
+@media not all and (max-width: 640px) {   /* = 641px+; утасны 640px-ийн хил дахин ашиглав (шинэ breakpoint биш) */
   .ordv-tabs { flex-wrap: wrap; overflow-x: visible; contain: none; }
   .ordv-tabs[data-fade] { -webkit-mask-image: none; mask-image: none; }
 }
@@ -5307,7 +5307,7 @@ button.br-pay-btn { cursor: pointer; }
 button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--warn) 40%, var(--panel)); }
 /* Барьцаа — нэрний доорх шошгоос Төлбөрийн нүд рүү (товчны доор жижиг) */
 .br-pay-dep { display: flex; }
-.br-pay-dep .br-depchip { font-size: 10px; padding: 1px 6px; }
+.br-pay-dep .br-depchip { font-size: var(--fs-xs); padding: 1px 6px; }
 .br-pay-dep .br-depchip .ricon { width: 10px; height: 10px; }
 .br-pay-btn.pay-na { color: var(--muted); }
 .br-pay-btn.pay-static { cursor: default; }

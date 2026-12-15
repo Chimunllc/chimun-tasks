@@ -3417,6 +3417,49 @@ function finish() {
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8').replace(/\r\n/g, '\n');
   ok(/:root\[data-theme="dark"\] \.br-pay-btn\.pay-part \{ background: var\(--pay-part\); border-color: var\(--pay-part\); color: color-mix\(in srgb, var\(--pay-part\) 18%, black\); \}/.test(css), 'харанхуй: «Дутуу» тод улбар шар');
 }
+// 34и) «✂ Барьцаанаас суутгах» (2026-12-15, CEO): эвдрэлийн ⟦DMG⟧ замыг ашиглана — орлого НЭГ удаа,
+//      буцаах барьцаа багасна, захиалгын дүн/төлсөн/НӨАТ хөндөгдөхгүй, хаасан сар, нярав, хэтрэлт, дахин засвар
+{
+  const G = n => vm.runInContext(n, sandbox);
+  const CHK = G('depositDeductCheck'), ENC = G('encodeDepositDeduction'), DD = G('orderDeductions'), INC = G('orderDeductionIncome');
+  const DUE = G('orderRefundDue'), BILL = G('orderBilled'), OWED = G('orderOwed'), REV = G('orderRevenue'), RFN = G('encodeRefundNote'), SIMPLE = G('depositDeductSimple');
+  const base = () => ({ id: 'dd1', number: 9001, status: 'returned', total_mnt: 1500000, paid_mnt: 1500000, deposit_mnt: 500000,
+    starts_at: '2026-12-01T10:00:00', stops_at: '2026-12-03T18:00:00', note: '', stage_meta: { received: { by: 'N1', at: '2026-12-03' } } });
+  const apply = (o, amt, why) => { const nx = ENC(o.note, o.stage_meta, amt, why, 'CEO1', '2026-12-15T10:00:00Z'); o.note = nx.note; o.stage_meta = nx.stage_meta; return o; };
+  // 1) 500,000 барьцаанаас 120,000 → буцаах 380,000, орлого +120,000 (гүйцэтгэл ба мөнгөн суурь хоёуланд)
+  const o = apply(base(), 120000, 'майхан урагдсан');
+  const r0 = REV(base(), 'accrual');
+  eq(DD(o).held + '|' + DUE(o).dep + '|' + INC(o, 'accrual') + '|' + INC(o, 'cash'), '120000|380000|120000|120000', 'суутгал: барьцаанаас −120,000, буцаах 380,000, орлого +120,000 нэг удаа');
+  // 6) Захиалгын дүн, төлсөн, түрээсийн орлого, авлага ХӨНДӨГДӨХГҮЙ
+  eq([o.total_mnt, o.paid_mnt, REV(o, 'accrual'), BILL(o), OWED(o)].join('|'), [1500000, 1500000, r0, 1500000, 0].join('|'), 'суутгал: нийт дүн, төлсөн, түрээсийн орлого, авлага өөрчлөгдөхгүй');
+  // 2) Үлдсэн 380,000-ийг буцаасны дараа орлого 120,000 хэвээр (давхардахгүй), өр үүсэхгүй
+  o.note = RFN(o.note, 380000, 'барьцааны үлдэгдэл', 'dep', 380000); o.paid_mnt = 1120000;
+  eq(DD(o).held + '|' + INC(o, 'accrual') + '|' + INC(o, 'cash') + '|' + OWED(o) + '|' + DUE(o).dep, '120000|120000|120000|0|0', 'суутгал: үлдсэнийг буцаасны дараа орлого 120,000 хэвээр, өр 0');
+  // 3) Хаасан сар — ажилтанд хориг, CEO-д зөвшөөрөл (асууна)
+  eq(CHK(base(), 50000, { canPay: true, locked: '2026-12' }).err, 'month', 'суутгал: хаасан сарт ажилтанд хориглоно');
+  ok(CHK(base(), 50000, { canPay: true, locked: '2026-12', isCEO: true }).ok, 'суутгал: хаасан сарт CEO баталгаажуулж хийнэ');
+  eq(CHK(base(), 50000, {}).err, 'perm', 'суутгал: төлбөрийн эрхгүй бол хориг');
+  const nr = base(); nr.status = 'returning'; nr.stage_meta = {};
+  eq(CHK(nr, 50000, { canPay: true }).err, 'recv', 'суутгал: нярав хүлээн аваагүй бол хориг');
+  // 4) Барьцаанаас их → асууна; зөвшөөрвөл илүү хэсэг Авлагад
+  const k4 = CHK(base(), 650000, { canPay: true });
+  eq(k4.err + '|' + k4.held + '|' + k4.extra, 'over|500000|150000', 'суутгал: барьцаанаас их бол «нэмж нэхэх үү?» асууна');
+  const o4 = apply(base(), 650000, 'бүтэн майхан алга');
+  eq(DD(o4).held + '|' + DD(o4).receivable + '|' + BILL(o4), '500000|150000|1650000', 'суутгал: илүү 150,000 нь Авлагад (нэмж нэхнэ)');
+  // 5) Дахин засахад нэг л бичлэг, 0 бол цуцлагдана
+  const o5 = apply(apply(base(), 120000, 'урагдсан'), 90000, 'урагдсан (засав)');
+  ok((o5.note.match(/⟦DMG\|/g) || []).length === 1 && DD(o5).held === 90000 && o5.stage_meta.claim.amount === 90000 && !!o5.stage_meta.received, 'суутгал: дахин засахад нэг л бичлэг (90,000), бусад stage_meta хэвээр');
+  const o0 = apply(apply(base(), 120000, 'урагдсан'), 0, '');
+  ok(!/⟦DMG\|/.test(o0.note) && !o0.stage_meta.claim && DD(o0).held === 0, 'суутгал: 0 болговол цуцлагдана');
+  // Мөрөөр задалсан / нэмэлт төлбөр горимтой бол эвдрэлийн цонх руу
+  ok(SIMPLE(o5) && !SIMPLE({ note: '⟦DMG|300|x|ext⟧' }), 'суутгал: нэмэлт төлбөр горимтойг энгийн цонхоор засахгүй');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  // Картын «Барьцаа» нүд = үлдэгдэл (380,000) + «−120,000 суутгасан» — буцаах хайрцагтай нийцнэ
+  { const st = G('state'), sv = [st.appOrders, st.isCEO]; st.appOrders = [Object.assign(apply(base(), 120000, 'урагдсан'), { _app: true })]; st.isCEO = true;
+    const hc = String(G('bqOrderCard')(st.appOrders[0]));
+    ok(/<small>Барьцаа<\/small><strong>380,000₮<\/strong><span class="ocm-ded"[^>]*>−120,000₮ суутгасан</.test(hc), 'карт: барьцааны нүдэнд үлдэгдэл ба суутгал'); st.appOrders = sv[0]; st.isCEO = sv[1]; }
+  ok(/id="rf-deduct"/.test(src) && /openDepositDeductModal\(oid, force\)/.test(src), 'буцаан олгох цонхонд «✂ Барьцаанаас суутгах» товч');
+}
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон
 {
   const ON  = vm.runInContext('STAGE_AUTOTASK_ENABLED', sandbox);

@@ -5496,6 +5496,45 @@ function orderExtraIncome(o, basis) {
   if (!(d.receivable > 0)) return 0;
   return basis === 'cash' ? d.collected : d.receivable;
 }
+/* ─── «✂ БАРЬЦААНААС СУУТГАХ» — буцаан олгох цонхны товч (2026-12-15, CEO) ─────────────────────
+   ШИНЭ мөнгөний зам ҮҮСГЭХГҮЙ: эвдрэлийн цонхны ⟦DMG|дүн|шалтгаан⟧ (mode='dep') + `stage_meta.claim`-ийг
+   ЯГ тэр хэлбэрээр бичнэ. Тиймээс:
+   · орлого = `orderDeductions().held` → `finMonthIncome.dedInc` — НЭГ л удаа (total_mnt/paid_mnt/НӨАТ хөндөгдөхгүй)
+   · буцаах барьцаа = үлдэгдэл − суутгал (`orderRefundDue`, буцаан олгох цонх) өөрөө багасна
+   · барьцаанаас ИЛҮҮ хэсэг = `receivable` (Авлага) — хэрэглэгчээс ЗААВАЛ асууж байж
+   · дахин хадгалахад ⟦DMG⟧ СОЛИГДОНО (encodeDamageNote) — давхардахгүй
+   ⛔ Мөрөөр задалсан (эвдрэлийн цонхоор бүртгэсэн) эсвэл нэхэмжлэх гарсан / нэмэлт төлбөр горимтой бол энэ
+     энгийн цонх мөрүүдийг устгах тул ЭВДРЭЛИЙН цонхыг нээнэ. */
+function depositDeductCheck(o, amount, ctx) {
+  ctx = ctx || {};
+  const amt = Math.max(0, Math.round(Number(amount) || 0));
+  const dep = Math.max(0, Math.round(Number(o && o.deposit_mnt) || 0));
+  const depLeft = Math.max(0, dep - orderRefundedDeposit(o));
+  const out = { ok: false, err: '', amt, depLeft, held: Math.min(amt, depLeft), extra: Math.max(0, amt - depLeft) };
+  if (!o || String(o.source || '').toLowerCase() === 'booqable') { out.err = 'src'; return out; }
+  if (!ctx.canPay) { out.err = 'perm'; return out; }
+  if (depositRefundLock(o)) { out.err = 'recv'; return out; }        // нярав хүлээн аваагүй
+  if (ctx.locked && !ctx.isCEO) { out.err = 'month'; return out; }   // хаасан сар — зөвхөн CEO
+  if (out.extra > 0 && !ctx.allowExtra) { out.err = 'over'; return out; }   // «нэмж нэхэх үү?» асууна
+  out.ok = true;
+  return out;
+}
+// Энгийн (нэг мөрт) суутгал уу — эс бөгөөс эвдрэлийн цонхоор засна
+function depositDeductSimple(o) {
+  const c = orderClaimOf(o);
+  return !c || (c.mode !== 'ext' && !c.invoices.length && c.items.length <= 1);
+}
+function encodeDepositDeduction(note, stageMeta, amount, reason, who, ts) {
+  const amt = Math.max(0, Math.round(Number(amount) || 0));
+  const why = String(reason || '').replace(/[⟦⟧|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const newNote = encodeDamageNote(note, amt > 0 ? { amount: amt, note: why, mode: 'dep' } : null);
+  const meta = (stageMeta && typeof stageMeta === 'object' && !Array.isArray(stageMeta)) ? { ...stageMeta } : {};
+  // ⛔ who/ts/lines — by/at/items БИШ (шатны бичлэг гэж уншигдана, scan-тест)
+  if (amt > 0) meta.claim = { ts: ts || new Date().toISOString(), who: who || '', mode: 'dep', amount: amt,
+    lines: claimItemsClean([{ sku: '', name: why || 'Барьцаанаас суутгал', qty: 1, price: amt }]), invoices: [] };
+  else delete meta.claim;
+  return { note: newNote, stage_meta: meta };
+}
 /* Суутгал + нэмэлт төлбөр = `finMonthIncome.dedInc` — түрээсийн (`orderRevenue`) ДЭЭР нэмэгдэх орлого. */
 function orderDeductionIncome(o, basis) {
   return orderHeldIncome(o, basis) + orderExtraIncome(o, basis);
@@ -38516,6 +38555,7 @@ function orderQueueBoxHtml(o) {
     out.push(`<div class="rfq-box">
       <div class="rfq-t">↩ Харилцагчид буцаах: <b>${fmtMoney(due.total)}</b></div>
       <div class="rfq-p">${parts.join(' · ')}</div>
+      ${(() => { const _dd = orderDeductions(o); return _dd.plan > 0 ? `<div class="rfq-p rfq-ded">✂ Барьцаанаас суутгасан <b>−${fmtMoney(_dd.plan)}</b>${_dd.reason ? ` (${escapeHtml(_dd.reason)})` : ''} · орлогод орсон</div>` : ''; })()}
       ${(() => { const ac = parsePaidRef(o.paid_ref).filter(r => refundAcctDigits(r.acct)); return ac.length ? `<div class="dep-acct-row">${ac.map(a => `<button type="button" class="dep-acct" data-copy-text="${escapeHtml(a.acct.trim())}" data-copy-label="Дансны дугаар хууллаа" title="Мөнгө ирсэн данс — ЭНЭ данс руу буцаана. Дарж хуулна">💳 Буцаах данс: <b>${escapeHtml(a.acct.trim())}</b>${a.sender ? ' · ' + escapeHtml(a.sender.trim()) : ''} ⧉</button>`).join('')}</div>` : ''; })()}
       ${due.canceled ? '<div class="rfq-h">Торгууль суутгах бол буцаах дүнгээ бууруулж бичээд, үлдсэнийг «Буцаахгүй» гэж шалтгаантай тэмдэглэнэ.</div>' : ''}
       ${work ? `<div class="rfq-a"><button class="btn ofb btn-primary" data-app-refund="${o.id}" title="Банкны баримт (PDF) хавсаргаж бүртгэнэ">↩ ${due.rest > 0 ? 'Мөнгө буцаах' : 'Барьцаа буцаах'}</button><button class="btn ofb" data-rfq-mark="${o.id}" title="Баримтгүйгээр (бэлнээр г.м.) аль хэдийн буцаасан бол — жагсаалтаас гаргана. Тооцоо өөрчлөгдөхгүй">✓ Буцаасан гэж тэмдэглэх</button><button class="btn ofb" data-rfq-skip="${o.id}">Буцаахгүй…</button></div>` : ''}
@@ -40306,13 +40346,15 @@ function bqOrderCard(o) {
   const _ymd = (d) => !d ? '—' : (d.slice(0, 4) === todayStr().slice(0, 4) ? d.slice(5).replace('-', '/') : d);
   const _subLine = [_ciCo, isApp && o.contract_no ? 'Гэрээ ' + o.contract_no : ''].filter(Boolean);
   const _rev = _cardMoney && total > 0 ? orderRevenue(o, 'accrual') : 0;
+  // 2026-12-15 (CEO): барьцаанаас суутгасан бол нүдэнд ҮЛДЭГДЭЛ (буцаах хайрцагтай ижил), доор нь «−N суутгасан»
+  const _depDed = _dep > 0 && isApp && !_depRet ? (orderDeductions(o).plan || 0) : 0;
   const _depState = _dep > 0
     ? (_depRet ? `<span class="dep-badge dep-returned ocm-st">✓ буцаасан</span>` : (isApp ? `<span class="dep-badge dep-held ocm-st" title="Авсан барьцаа — буцаах ёстой">🔒 буцаагаагүй</span>` : ''))
     : '';
   const moneyStrip = (_cardMoney && total > 0)
     ? `<div class="ocm" role="group" aria-label="Мөнгө">
         <div class="ocm-c"><small>Төлсөн</small><strong class="${st !== 'canceled' && bal <= 0 && paid > 0 ? 'ocm-ok' : ''}">${fmtMoney(paid)}${st !== 'canceled' && bal <= 0 && paid > 0 ? ' ✓' : ''}</strong>${st !== 'canceled' && bal > 0 ? `<span class="ocm-owe">Үлдэгдэл ${fmtMoney(bal)}</span>` : ''}</div>
-        <div class="ocm-c"><small>Барьцаа</small><strong>${_dep > 0 ? fmtMoney(_dep) : '—'}</strong>${_depState}</div>
+        <div class="ocm-c"><small>Барьцаа</small><strong>${_dep > 0 ? fmtMoney(_dep - _depDed) : '—'}</strong>${_depDed > 0 ? `<span class="ocm-ded" title="Барьцаа ${escapeHtml(fmtMoney(_dep))}-аас суутгаж орлогод оруулсан">−${fmtMoney(_depDed)} суутгасан</span>` : ''}${_depState}</div>
         <div class="ocm-c"><small>Борлуулалт</small><strong title="Захиалгын нийт − барьцаа (буцаадаг)">${fmtMoney(_rev)}</strong></div>
       </div>${overHtml}`
     : '';
@@ -41727,6 +41769,87 @@ function rfAmtMismatch(typed, pdfAmt) {
   const a = Math.round(Number(typed) || 0), b = Math.round(Number(pdfAmt) || 0);
   return b > 0 && a > 0 && a !== b;
 }
+// «✂ Барьцаанаас суутгах» цонх — дүн + шалтгаан. Хадгалмагц буцаан олгох цонх шинэ дүнтэйгээ дахин нээгдэнэ.
+function openDepositDeductModal(oid, force) {
+  const o = (state.appOrders || []).find(x => String(x.id) === String(oid)); if (!o) return;
+  if (!depositDeductSimple(o)) { showToast('Энэ захиалгын нөхөн төлбөр мөрөөр бүртгэгдсэн — эвдрэлийн цонхоор засна', 'info', 3500); openOrderDamageModal(oid); return; }
+  const c = orderClaimOf(o);
+  const chk0 = depositDeductCheck(o, 0, { canPay: true });
+  document.getElementById('dep-deduct-modal')?.remove();
+  const modal = document.createElement('div');
+  modal.className = 'modal-bg';
+  modal.id = 'dep-deduct-modal';
+  modal.innerHTML = `<div class="modal dmg-modal">
+    <h2>✂ Барьцаанаас суутгах — #${o.number ?? ''}</h2>
+    <p class="dmg-hint">Барьцаа <b>${fmtMoney(chk0.depLeft)}</b> үлдсэн. Суутгасан дүн <b>орлогод</b> орж, үйлчлүүлэгчид буцаах барьцаа төдийгөөр багасна. Захиалгын дүн, төлсөн мөнгө, НӨАТ өөрчлөгдөхгүй.</p>
+    <label class="dmg-amt-l" for="dd-amt">Суутгах дүн (₮)</label>
+    <input id="dd-amt" type="text" inputmode="numeric" class="ui-raw money-input" value="${c ? moneyFmtInput(c.amount) : ''}" placeholder="0">
+    <label class="dmg-amt-l" for="dd-why">Шалтгаан</label>
+    <input id="dd-why" type="text" class="ui-raw" maxlength="80" value="${escapeHtml(c ? c.reason : '')}" placeholder="ж: майхан урагдсан, 2 сандал бохир">
+    <div id="dd-ret" class="dmg-ret"></div>
+    <div class="modal-actions">
+      <button class="btn" id="dd-cancel">Болих</button>
+      <button class="btn btn-primary" id="dd-save">✓ Суутгах</button>
+    </div>
+  </div>`;
+  document.body.appendChild(modal);
+  const amtEl = modal.querySelector('#dd-amt'), retEl = modal.querySelector('#dd-ret');
+  const upd = () => {
+    const a = moneyVal(amtEl), k = depositDeductCheck(o, a, { canPay: true, allowExtra: true });
+    retEl.innerHTML = a <= 0 ? (c ? 'Хоосон хадгалбал суутгал цуцлагдана' : '')
+      : `Барьцаанаас: <b>−${fmtMoney(k.held)}</b> · үйлчлүүлэгчид буцаах: <b>${fmtMoney(k.depLeft - k.held)}</b>`
+        + (k.extra > 0 ? `<div class="dmg-late">⚠ Барьцаа хүрэхгүй — ${fmtMoney(k.extra)}-ийг харилцагчаас нэмж нэхнэ (Авлагад орно)</div>` : '');
+  };
+  amtEl.addEventListener('input', upd); upd();
+  const close = () => modal.remove();
+  modal.querySelector('#dd-cancel').onclick = () => { close(); openRefundModal(oid, force); };
+  modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+  modal.querySelector('#dd-save').onclick = async (e) => {
+    const btn = e.currentTarget;
+    const amount = moneyVal(amtEl), why = modal.querySelector('#dd-why').value.trim();
+    if (amount > 0 && !why) { showToast('Шалтгааныг бичнэ үү (ж: майхан урагдсан)', 'warn', 3500); modal.querySelector('#dd-why').focus(); return; }
+    try { await loadClosedMonths(true); } catch (_) { /* офлайн — кэшээр */ }
+    const ctx = { canPay: !!(can('orders.pay') || state.isCEO), isCEO: !!state.isCEO, locked: orderLockedMonth(o) };
+    let k = depositDeductCheck(o, amount, ctx);
+    if (k.err === 'over') {
+      if (!(await showConfirm(`Барьцаанд ${fmtMoney(k.depLeft)} л үлдсэн.\n\nҮлдсэн ${fmtMoney(k.extra)}-ийг харилцагчаас нэмж нэхэх үү? (Авлагад орно)`, { title: 'Барьцаа хүрэхгүй', okText: 'Тийм, нэмж нэхнэ', cancelText: 'Болих' }))) return;
+      k = depositDeductCheck(o, amount, { ...ctx, allowExtra: true });
+    }
+    if (!k.ok) {
+      const msg = { perm: 'Танд барьцаанаас суутгах эрх алга', recv: 'Нярав барааг хүлээн аваагүй байна', src: 'Зөвхөн аппын захиалгад',
+        month: `🔒 ${ctx.locked} сар хаагдсан — суутгал тэр сарын орлогыг хөдөлгөнө. CEO сарыг нээнэ.` }[k.err] || 'Хадгалах боломжгүй';
+      showToast(msg, 'error', 6000); return;
+    }
+    if (ctx.locked && !(await showConfirm(`${ctx.locked} сар хаагдсан байна. Суутгал тэр сарын орлогод нэмэгдэнэ.\n\nҮргэлжлүүлэх үү?`, { title: '🔒 Хаасан сар', okText: 'Тийм', cancelText: 'Болих', danger: true }))) return;
+    btn.disabled = true;
+    // Серверийн хамгийн сүүлийн note/stage_meta дээр бичнэ (⟦PAY⟧/⟦RF⟧ зэрэг бусад токен дарагдахгүй)
+    let baseNote = o.note, baseSm = o.stage_meta;
+    try {
+      const gr = await fetchWithTimeout(`${DB_URL}/rest/v1/app_orders?id=eq.${encodeURIComponent(oid)}&select=note,stage_meta`, { headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() } }, 8000);
+      if (gr.ok) { const rr = await gr.json(); if (rr && rr[0]) { if (rr[0].note != null) baseNote = String(rr[0].note); if (rr[0].stage_meta != null) baseSm = rr[0].stage_meta; } }
+    } catch (_) {}
+    const prevAmt = c ? c.amount : 0;
+    const nx = encodeDepositDeduction(baseNote, baseSm, amount, why, state.me || '');
+    if (amount !== prevAmt) nx.stage_meta.notes = appendOrderNote(orderNotesOf({ stage_meta: nx.stage_meta }),
+      amount > 0 ? `✂ Барьцаанаас суутгал ${fmtMoney(amount)} — ${why}${prevAmt ? ` (өмнө ${fmtMoney(prevAmt)})` : ''}` : `✂ Барьцааны суутгал цуцаллаа (өмнө ${fmtMoney(prevAmt)})`, state.me || '');
+    const prevNote = o.note, prevSm = o.stage_meta;
+    o.note = nx.note; o.stage_meta = nx.stage_meta;
+    try {
+      const r = await fetchWithTimeout(`${DB_URL}/rest/v1/app_orders?id=eq.${encodeURIComponent(oid)}`, {
+        method: 'PATCH',
+        headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer(), 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify({ note: nx.note, stage_meta: nx.stage_meta, updated_at: new Date().toISOString() }),
+      }, 15000);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+    } catch (err) { o.note = prevNote; o.stage_meta = prevSm; btn.disabled = false; showToast('⚠ Хадгалагдсангүй: ' + err.message, 'error', 5000); return; }
+    close();
+    showToast(amount > 0 ? `✂ Барьцаанаас ${fmtMoney(amount)} суутгалаа — орлогод орлоо` : 'Суутгал цуцаллаа', 'success', 3500);
+    try { render(); } catch (_) {}
+    try { openRefundModal(oid, force); } catch (_) {}
+  };
+  modal.classList.add('open');
+  setTimeout(() => { try { amtEl.focus(); } catch (_) {} }, 60);
+}
 function openRefundModal(oid, force) {
   const o = (state.appOrders || []).find(x => String(x.id) === String(oid));
   if (!o) { showToast('Зөвхөн шинэ (app) захиалгад буцаан олголт бүртгэнэ', 'warn', 3000); return; }
@@ -41782,6 +41905,7 @@ function openRefundModal(oid, force) {
     <input id="rf-amount" type="text" inputmode="numeric" class="ui-raw money-input" value="0">
     <div id="rf-diff" class="rf-diff" hidden></div>
     ${lockHtml}
+    ${depLeft > 0 || (dd.claim > 0 && dd.mode !== 'ext') ? `<div class="rf-ded-row"><button type="button" class="btn btn-sm rf-ded-btn" id="rf-deduct"${lock ? ` disabled title="Нярав барааг хүлээн авч шалгасны дараа суутгана (одоо: «${escapeHtml(lock.label)}»)"` : ''}>✂ ${dd.claim > 0 ? 'Суутгал засах' : 'Барьцаанаас суутгах'}</button><span class="rf-ded-s">${dd.claim > 0 && dd.mode !== 'ext' ? `одоо −${fmtMoney(dd.claim)} · орлогод орно` : 'эвдрэл, бохирдол — орлогод орно'}</span></div>` : ''}
     ${depLeft > 0 && !depLocked ? `<div class="rf-split">
       ${dd.plan > 0 ? `<div class="rf-hold">⚠ Суутгал <b>−${fmtMoney(dd.plan)}</b>${dd.reason ? ` (${escapeHtml(dd.reason)})` : ''} барьцаанаас хасагдсан — үйлчлүүлэгчид буцаах барьцаа <b>${fmtMoney(depRefundable)}</b></div>` : ''}
       <div class="rf-split-t">Энэ дүнгийн <b>үүнээс хэд нь барьцаа вэ?</b> — барьцаа нь өр биш, зөрүү төлбөр нь өрөөс хасагдана</div>
@@ -41801,6 +41925,7 @@ function openRefundModal(oid, force) {
     </div>
   </div>`;
   document.body.appendChild(modal);
+  modal.querySelector('#rf-deduct')?.addEventListener('click', () => { modal.remove(); openDepositDeductModal(oid, force); });
   const amtEl = modal.querySelector('#rf-amount');
   const saveBtn = modal.querySelector('#rf-save');
   const statusEl = modal.querySelector('#rf-pdf-status');

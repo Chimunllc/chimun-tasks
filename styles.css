@@ -11462,6 +11462,8 @@ select.no-asar-len {
 /* 🔒 Нярав хүлээн аваагүй үед барьцаа буцаахгүй (2026-11-06) — цонхны тайлбар ба картын хүлээх мөр */
 .rf-lock { margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); border-radius: var(--r-md);
   background: var(--panel-hover); border-left: 3px solid var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
+.rf-ded-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
+.rf-ded-s { font-size: var(--fs-sm); color: var(--muted); }
 .rf-lock-w { border-left-color: var(--danger); background: var(--danger-soft); }
 .dep-wait { color: var(--warn); font-weight: 600; }
 /* 🔧 / 🧼 Хүлээн авахад мөр бүрийн бохир, эвдэрсэн тэмдэглэгээ (2026-11-05)
@@ -11916,6 +11918,7 @@ select.no-asar-len {
 .ocm-c small { font-size: var(--fs-xs); color: var(--muted); }
 .ocm-c strong { font-size: var(--fs-md); font-weight: 700; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ocm-c strong.ocm-ok { color: var(--ok); }
+.ocm-ded { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .ocm-owe { font-size: var(--fs-xs); font-weight: 600; color: var(--warn-ink); background: var(--warn-soft); border-radius: var(--r-sm); padding: 1px 6px; align-self: flex-start; white-space: nowrap; }
 .ocm-c .ocm-st { align-self: flex-start; font-size: var(--fs-xs); }
 .ocard-stage { display: flex; align-items: center; gap: var(--space-2); background: var(--panel-hover); border-radius: 8px; padding: 6px var(--space-2); font-size: var(--fs-sm); color: var(--muted); margin: var(--space-2) 0; }

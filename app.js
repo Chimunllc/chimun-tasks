@@ -11450,14 +11450,14 @@ function orderListRow(e, k, todayStr) {
 //  сэлгэлгүй, нэг гүйлгэлтээр харах ёстой.)
 const ORDER_TIME_GROUPS = [
   // Эможигүй (2026-12-10) — өнгө нь гарчгийн CSS цэг (.og-dot) дээр, класс нь бүлгээр.
+  // 2026-12-15 (CEO, утас): Өнөөдөр ХАМГИЙН ДЭЭР → Маргааш → огноо бүр (ойр нь эхэнд) → хэтэрсэн/анхаарах.
+  // «3 хоногт / Энэ 7 хоногт / Дараа» гарчгийг хасав — оронд нь огноо («12/18, Пүрэв»), өдөр бүр нэг бүлэг.
+  ['today',    'Өнөөдөр',          'og-today'],
+  ['tomorrow', 'Маргааш',          'og-soon'],
+  ['date',     '',                 ''],   // түлхүүр нь 'd:YYYY-MM-DD' (orderGroupInfo)
   ['over',     'Хугацаа хэтэрсэн', 'og-over'],
   // 2026-12-15 (CEO): буцах өдрөөс 7+ хоног хэтэрсэн түрээс — «Хугацаа хэтэрсэн»-ээс тусдаа (ж: №1650)
   ['att',      '⚠ Анхаарах · буцаж ирээгүй', 'og-att'],
-  ['today',    'Өнөөдөр',          'og-today'],
-  ['tomorrow', 'Маргааш',          'og-soon'],
-  ['d3',       '3 хоногт',         ''],
-  ['week',     'Энэ 7 хоногт',     ''],
-  ['later',    'Дараа',            ''],
   ['none',     'Огноогүй',         ''],
   ['closed',   'Дууссан · архив',  'og-closed'],
 ];
@@ -11476,7 +11476,22 @@ function orderIsAttention(o, todayStr) {
 function orderTimeGroup(o, todayStr) {
   if (_OTG_CLOSED.has(bucketOf(o.status))) return 'closed';
   if (orderIsAttention(o, todayStr)) return 'att';
-  return timeGroupKey(o, todayStr);
+  const k = timeGroupKey(o, todayStr);
+  return (k === 'd3' || k === 'week' || k === 'later') ? 'd:' + orderKeyDate(o) : k;
+}
+// Бүлгийн мэдээлэл: { i: дараалал, label, cls }. Огнооны бүлэг ('d:2026-12-18') → «12/18, Пүрэв».
+function orderDateLabel(d) {
+  const wd = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay();
+  return `${d.slice(5, 7)}/${d.slice(8, 10)}, ${_OG_WD[wd]}`;
+}
+function orderGroupInfo(g) {
+  if (String(g).startsWith('d:')) return { i: _OTG.date.i, label: orderDateLabel(String(g).slice(2)), cls: '' };
+  return _OTG[g] || _OTG.none;
+}
+// Бүлэг ДОТОРХ эрэмбэ: гол огноо + ЦАГ (өнөөдөр 09:00 нь 14:00-ээс өмнө)
+function orderKeyAt(o) {
+  const dt = ['rented', 'returning', 'started'].includes(String((o && o.status) || '')) ? o.stops_at : o.starts_at;
+  return String(dt || '');
 }
 // Захиалгын мөрүүд + (smart эрэмбэд) хугацааны бүлгийн гарчиг. shown нь ӨМНӨӨС эрэмбэлэгдсэн
 // байна — бүлэг солигдох бүрд шинэ .otable нээгддэг тул гарчиг наалдацтай (sticky) байж чадна.
@@ -11498,7 +11513,7 @@ function orderDayGroupMeta(d, todayStr) {
   const wd = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay();
   if (diff === 0) return { label: 'Өнөөдөр', cls: 'og-today', wd };
   if (diff === 1) return { label: 'Маргааш', cls: 'og-soon', wd };
-  return { label: _OG_WD[wd], cls: '', wd };
+  return { label: orderDateLabel(d), cls: '', wd, dated: true };   // 2026-12-15: гараг биш огноо
 }
 // grouped: false | true (хугацааны бүлэг) | 'day' (эхлэх өдөр бүрээр — «7 хоног» таб)
 function orderListHtml(shown, todayStr, cap, grouped, headHtml, from) {
@@ -11514,8 +11529,8 @@ function orderListHtml(shown, todayStr, cap, grouped, headHtml, from) {
       const g = gOf(e.o);
       if (g !== cur) {
         cur = g;
-        const m = byDay ? orderDayGroupMeta(g, todayStr) : _OTG[g];
-        const sub = byDay ? `· ${g.slice(5, 7)}/${g.slice(8, 10)}, ${_OG_WD[m.wd]} · ${nOf[g]} захиалга` : orderGroupSub(g, todayStr, nOf[g]);
+        const m = byDay ? orderDayGroupMeta(g, todayStr) : orderGroupInfo(g);
+        const sub = byDay ? (m.dated ? `· ${nOf[g]} захиалга` : `· ${orderDateLabel(g)} · ${nOf[g]} захиалга`) : orderGroupSub(g, todayStr, nOf[g]);
         out += (open ? '</div>' : '') + `<div class="ogroup ${m.cls}"><span class="og-dot"></span><span class="og-l">${m.label}</span><span class="og-sub">${escapeHtml(sub)}</span></div><div class="otable">${headHtml || ''}`;
         open = true;
       }
@@ -12030,7 +12045,7 @@ function renderOrders() {
   const _filtPop = sortSelect + (_staffOnly ? '' : paySelect + depSelect + custSelect) + (state.isCEO ? `<button type="button" class="btn ofilt-tool" id="orders-acct-fix" title="Барьцаатай захиалгуудын хадгалсан PDF-ийг дахин уншиж, дутуу дансыг нөхнө">${rowIcon('refresh')}Баримтаас данс нөхөх</button>` : '');
   const controls = `<div class="orders-controls">
     <div class="orders-search">🔍<input type="search" id="orders-search" placeholder="Нэр, утас, захиалгын дугаар" value="${escapeHtml(state.ordersSearch || '')}" /></div>
-    ${ymSelect}
+    ${ymSelect}⟦OCNT⟧
     ${_filtPop ? `<div class="ofilt-wrap"><button type="button" class="ofilt-toggle${_fOpen ? ' on' : ''}" id="orders-filt-toggle" aria-expanded="${_fOpen}">Шүүлтүүр<span class="ofilt-n${_activeF ? ' on' : ''}">${_activeF}</span></button><div class="ofilt-body${_fOpen ? ' on' : ''}">${_filtPop}</div></div>` : ''}
     ${archMenu}
   </div>`;
@@ -12040,11 +12055,12 @@ function renderOrders() {
     // нь orderListHtml-ийн гарчиг мөрүүдтэй ЯГ ижил тул эрэмбэ = бүлэглэлт.
     smart: (a, b) => {
       const ga = orderTimeGroup(a.o, todayStr), gb = orderTimeGroup(b.o, todayStr);
-      if (ga !== gb) return _OTG[ga].i - _OTG[gb].i;
-      const da = orderKeyDate(a.o), db = orderKeyDate(b.o);
-      // Хэтэрсэн / дууссан / огноогүй — сүүлийн үе эхэнд. Ирээдүй — ойрын өдөр эхэнд.
+      const ia = orderGroupInfo(ga).i, ib = orderGroupInfo(gb).i;
+      if (ia !== ib) return ia - ib;
+      // Хэтэрсэн / дууссан / огноогүй — сүүлийн үе эхэнд. Ирээдүй — ойрын өдөр, тэр өдөртөө эрт ЦАГ эхэнд.
       const desc = ga === 'over' || ga === 'att' || ga === 'closed' || ga === 'none';
-      return (desc ? db.localeCompare(da) : da.localeCompare(db)) || (Number(b.o.number) || 0) - (Number(a.o.number) || 0);
+      if (desc) return orderKeyDate(b.o).localeCompare(orderKeyDate(a.o)) || (Number(b.o.number) || 0) - (Number(a.o.number) || 0);
+      return orderKeyAt(a.o).localeCompare(orderKeyAt(b.o)) || (Number(b.o.number) || 0) - (Number(a.o.number) || 0);
     },
     number: (a, b) => (Number(b.o.number) || 0) - (Number(a.o.number) || 0),
     number_asc: (a, b) => (Number(a.o.number) || 0) - (Number(b.o.number) || 0),
@@ -12060,7 +12076,7 @@ function renderOrders() {
   };
   // «7 хоног» табад хугацааны эрэмбэ = эхлэх өдрөөр (өдөр бүр гарчигтай)
   const _wkDay = state.ordersFilter === 'week' && state.ordersSort === 'smart';
-  if (_wkDay) _sortFns.smart = (a, b) => orderStartDay(a.o).localeCompare(orderStartDay(b.o)) || (Number(b.o.number) || 0) - (Number(a.o.number) || 0);
+  if (_wkDay) _sortFns.smart = (a, b) => String(a.o.starts_at || '').localeCompare(String(b.o.starts_at || '')) || (Number(b.o.number) || 0) - (Number(a.o.number) || 0);   // өдөр, тэр дотроо цаг
   shown.sort(_sortFns[state.ordersSort] || _sortFns.smart);
 
   // ── ТОЙМ = 5 КАРТ (2026-12-10). Өмнө нь нэг урт өгүүлбэр 2 мөрт урсдаг байв. ──
@@ -12089,7 +12105,7 @@ function renderOrders() {
   }
   const _ls = leadStats(_sumE.map(e => e.o));
   const _kpi = (cls, label, big, small, title) => `<div class="okpi${cls ? ' ' + cls : ''}"${title ? ` title="${escapeHtml(title)}"` : ''}><span class="okpi-l">${label}</span><b class="okpi-v">${big}</b><span class="okpi-s">${small}</span></div>`;
-  const kpis = `<div class="okpis" aria-label="Тойм">${_kpi('', `Захиалга · ${escapeHtml(_pr.tag)}`, saleN.toLocaleString('mn-MN') + _cmpN,
+  const kpis = `<div class="okpis" aria-label="Тойм">${_kpi('okpi-n', `Захиалга · ${escapeHtml(_pr.tag)}`, saleN.toLocaleString('mn-MN') + _cmpN,
       _ls.median == null ? 'баталгаажсан' : `дунджаар ${_ls.median} хоногийн өмнө`,
       _ls.median == null ? '' : `Захиалга ирсэн өдрөөс арга хэмжээ хүртэлх хоног (медиан). ${_ls.sameDay} нь тэр өдрөө, ${_ls.within2} нь 2 хоногийн дотор, ${_ls.over14} нь 2 долоо хоногоос эрт ирсэн.`)}${
     _seeMoney ? _kpi('okpi-rev', `Борлуулалт · ${escapeHtml(_pr.tag)}`, `<span class="osum-rev">${fmtMoney(sumTotal)}</span>${_cmpS}`, 'ноорог, цуцалсан ороогүй', 'Барьцаа хасагдсан (буцаадаг тул орлого биш).') : ''}${
@@ -12159,7 +12175,7 @@ function renderOrders() {
   if (state.ordersCal) {
     return head + `<div class="ordv"><div class="ordv-main">${ordersCalendarHtml(state.appOrders || [])}</div></div>`;
   }
-  return head + `<div class="ordv">${periodHtml}${kpis}${tabsHtml}<div class="ordv-main">${controls}${archBar}${body}</div></div>`;
+  return head + `<div class="ordv">${periodHtml}${kpis}${tabsHtml}<div class="ordv-main">${controls.replace('⟦OCNT⟧', `<span class="ocnt-m" title="${escapeHtml(_pr.tag)} — баталгаажсан захиалга">${saleN.toLocaleString('mn-MN')} захиалга</span>`)}${archBar}${body}</div></div>`;
 }
 
 function attachOrdersHandlers() {
@@ -40182,7 +40198,7 @@ function bqOrderCard(o) {
   const advCap = next ? (next.cap || 'orders.advance') : null;
   const advOk = next ? canStage(advCap) : false;
   const advBtn = (next && st !== 'draft')
-    ? `<button class="btn ofb${!advOk ? ' btn-disabled' : (appBal > 0 ? '' : ' btn-primary')}" ${advOk ? `data-bq-advance="${id}" data-to="${next.to}" data-cap="${advCap}"` : 'disabled title="Танд энэ шатны эрх олгогдоогүй"'}>${next.label}</button>`
+    ? `<button class="btn ofb ofb-step${!advOk ? ' btn-disabled' : ''}" ${advOk ? `data-bq-advance="${id}" data-to="${next.to}" data-cap="${advCap}"` : 'disabled title="Танд энэ шатны эрх олгогдоогүй"'}>${next.label}</button>`
     : '';
   const foot = isApp
     ? (() => {
@@ -40232,7 +40248,7 @@ function bqOrderCard(o) {
       })()
     : ((canPay || next || canCancel || canScan) ? `<div class="order-foot">
     ${canPay ? `<button class="btn ofb btn-primary" data-bq-pay="${id}">💵 Төлбөр</button>` : ''}
-    ${next ? `<button class="btn ofb${canPay ? '' : ' btn-primary'}" data-bq-advance="${id}" data-to="${next.to}">${next.label}</button>` : ''}
+    ${next ? `<button class="btn ofb ofb-step" data-bq-advance="${id}" data-to="${next.to}">${next.label}</button>` : ''}
     ${canScan ? `<button class="btn ofb" data-bq-scan="${id}">📷 Скан</button>` : ''}
     ${canCancel ? `<button class="btn ofb" data-bq-cancel="${id}">${orderCloseLabel(o)}</button>` : ''}
   </div>` : '');

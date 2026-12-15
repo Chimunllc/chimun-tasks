@@ -100,6 +100,9 @@
     --st-draft:   #475569;
     --st-booked:  var(--warn);   /* 2026-12-15 (CEO): Захиалсан = ШАР */
     --st-started: #7c3aed;
+    /* 2026-12-15 (CEO): утасны ДҮҮРЭН төлөв — харанхуй горимд ч ижил тод (дарж солихгүй, цайвар нил товчтой андуурагдав) */
+    --st-started-solid: #7c3aed;
+    --st-draft-solid:   #475569;
     --st-picked:  color-mix(in srgb, #06b6d4 45%, #065f46);
     --st-cleaned: #15803d;
     --st-done:    #166534;
@@ -5337,8 +5340,12 @@ button.br-pay-btn { cursor: pointer; }
 .br-pay-btn.pay-none:hover { background: color-mix(in srgb, var(--danger) 16%, var(--panel)); }
 button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part) 34%, var(--panel)); }
 /* Ажилтны дамжлагын алхам (төлбөрийн товчны байранд) */
-.br-pay-btn.br-step { background: var(--ord-primary); border-color: var(--ord-primary); color: var(--on-primary); font-weight: 700; }
-.br-pay-btn.br-step:hover { background: color-mix(in srgb, var(--ord-primary) 85%, black); }
+/* 2026-12-15 (CEO, сонголт Б): дамжлагын алхам = ӨНГӨГҮЙ хүрээтэй товч — өнгө зөвхөн төлөвийн шошгонд */
+.br-pay-btn.br-step { background: transparent; border-color: color-mix(in srgb, var(--text) 35%, transparent); color: var(--text); font-weight: 700; }
+.br-pay-btn.br-step:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.order-foot .btn.ofb-step { background: transparent; border: 1px solid color-mix(in srgb, var(--text) 35%, transparent); color: var(--text); }
+.order-foot .btn.ofb-step:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.ocnt-m { display: none; }
 /* Барьцаа — нэрний доорх шошгоос Төлбөрийн нүд рүү (товчны доор жижиг) */
 .br-pay-dep { display: flex; }
 .br-pay-dep .br-depchip { font-size: var(--fs-xs); padding: 1px 6px; }
@@ -5451,12 +5458,17 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
   .olist-row > summary .br-status-cell { gap: var(--space-2); flex-wrap: wrap; }
   .olist-row > summary .br-status { font-size: var(--fs-md); font-weight: 700; padding: 5px 12px; }
   .olist-row > summary .br-status.st-booked, .olist-row > summary .br-status.st-started { color: var(--on-primary); background: var(--st-fg); }
+  .olist-row > summary .br-status.st-started { background: var(--st-started-solid); }
+  .olist-row > summary .br-status.st-draft { background: var(--st-draft-solid); }
+  /* Том «Захиалга · 2026-12» картын оронд сарын сонголтын хажууд жижиг «52 захиалга» */
+  .okpis .okpi-n { display: none; }
+  .orders-controls > .ocnt-m { display: inline-flex; align-items: center; flex: 0 0 auto; font-size: var(--fs-sm); font-weight: 600; color: var(--text-soft); white-space: nowrap; }
   .olist-row > summary .br-status.st-booked { color: color-mix(in srgb, var(--warn) 25%, black); }   /* шар дээр бараан бичвэр */
   .olist-row > summary .br-rhint { display: inline; }
   .olist-row > summary .br-sel { display: none; }
   .olist-row > summary .br-sel:not(:empty) ~ .br-mtag { grid-column: 3 / 5; }
   .olist-row.sf-booked > summary { box-shadow: inset 4px 0 0 var(--st-booked); }
-  .olist-row.sf-started > summary { box-shadow: inset 4px 0 0 var(--st-started); }
+  .olist-row.sf-started > summary { box-shadow: inset 4px 0 0 var(--st-started-solid); }
   .olist-row.is-draft > summary { box-shadow: inset 4px 0 0 var(--st-draft); }
   .olist-row > summary .br-dlv-t { display: none; }
   .olist-row > summary .br-dlv { min-width: 0; padding: 3px; border: none; background: none; }

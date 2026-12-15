@@ -1326,10 +1326,9 @@ need(['parseVat', 'encodeVat', 'custInfoOf', 'setCustInfo', 'parsePaidRef', 'par
   // Гарчгийн дараалал: хэтэрсэн → өнөөдөр → маргааш → … → дууссан (хамгийн сүүл)
   const G = n => vm.runInContext(n, sandbox);
   const keys = G('ORDER_TIME_GROUPS').map(x => x[0]);
-  eq(keys[0], 'over', 'бүлэг: хэтэрсэн нь тэргүүнд');
-  eq(keys[1], 'att', 'бүлэг: «⚠ Анхаарах · буцаж ирээгүй» хэтэрсний дараа (2026-12-15)');
-  eq(keys[2], 'today', 'бүлэг: өнөөдөр гуравт');
-  eq(keys[3], 'tomorrow', 'бүлэг: маргааш дөрөвт');
+  // 2026-12-15 (CEO, утас): Өнөөдөр ХАМГИЙН ДЭЭР → Маргааш → огноо бүр → хэтэрсэн → анхаарах
+  eq(keys.slice(0, 5).join(','), 'today,tomorrow,date,over,att', 'бүлэг: өнөөдөр → маргааш → огноо → хэтэрсэн → анхаарах');
+  eq(F.orderTimeGroup({ status: 'reserved', starts_at: '2026-09-08' }, T), 'd:2026-09-08', 'бүлэг: «3 хоногт/7 хоногт/Дараа» биш — огноогоор');
   eq(keys[keys.length - 1], 'closed', 'бүлэг: дууссан нь хамгийн сүүлд');
   eq(G('ORDER_SORT_OPTS')[0][0], 'smart', 'бүлэг: эрэмбийн default = хугацаагаар');
 }
@@ -3019,7 +3018,7 @@ function finish() {
     eq(heads[0], 'Өнөөдөр', '7 хоног: эхний гарчиг Өнөөдөр');
     ok(/class="ogroup og-today"/.test(lst) && /· 2 захиалга/.test(lst), '7 хоног: гарчгийн дэд мөрөнд огноо, гараг, тоо');
     const pad2 = n => String(n).padStart(2, '0'); const d6 = iso(6);
-    ok(lst.includes(`· ${d6.slice(5, 7)}/${d6.slice(8, 10)}, `), '7 хоног: +6 хоногийн гарчигт сар/өдөр');
+    ok(String(heads[2]).startsWith(`${d6.slice(5, 7)}/${d6.slice(8, 10)}, `), '7 хоног: +6 хоногийн гарчиг = сар/өдөр, гараг (2026-12-15)');
     // Өөр эрэмбэ сонгосон бол өдрийн гарчиг гарахгүй (бусад табтай адил)
     st.ordersSort = 'number'; const hN = String(RO());
     ok(!/class="ogroup/.test(hN.slice(hN.indexOf('class="olist"'))), '7 хоног: «Дугаараар» эрэмбэд гарчиггүй');
@@ -3280,7 +3279,7 @@ function finish() {
     ok(/\.br-rhint \{ display: none;[^}]*color: var\(--st-started\)/.test(cssC) && /\.br-rhint-late \{ color: var\(--danger\); \}/.test(cssC), 'CSS: тайлбар нил ягаан, хоцорсон нь л улаан');
     ok(/\.br-status\.st-booked, \.olist-row > summary \.br-status\.st-started \{ color: var\(--on-primary\); background: var\(--st-fg\); \}/.test(m640), 'утас: Захиалсан/Түрээсэнд дүүрэн өнгөтэй товч');
     ok(/\.olist-row > summary \.br-sel \{ display: none; \}/.test(m640), 'утас: сонгох нүд нуугдсан');
-    ok(/\.olist-row\.sf-booked > summary \{ box-shadow: inset 4px 0 0 var\(--st-booked\); \}/.test(m640) && /\.olist-row\.sf-started > summary \{ box-shadow: inset 4px 0 0 var\(--st-started\); \}/.test(m640), 'утас: зүүн зураас төлөвийн өнгөөр');
+    ok(/\.olist-row\.sf-booked > summary \{ box-shadow: inset 4px 0 0 var\(--st-booked\); \}/.test(m640) && /\.olist-row\.sf-started > summary \{ box-shadow: inset 4px 0 0 var\(--st-started-solid\); \}/.test(m640), 'утас: зүүн зураас төлөвийн өнгөөр');
     ok(/\.olist-row > summary \.br-dlv-t \{ display: none; \}/.test(m640), 'утас: авах хэлбэр зөвхөн дүрс');
     ok(/\.olist-detail \.order-head-l > \.order-no, \.olist-detail \.order-head-l > \.order-st, \.olist-detail \.order-head-l > \.br-dlv \{ display: none; \}/.test(m640), 'утас: нээсэн картын давхар толгой нуугдсан');
     ok(!/st-started[^}]*--danger|\.br-status[^{]*urg-over/.test(cssC), 'Түрээсэнд төлөв улаан болох дүрэм алга');
@@ -3367,6 +3366,51 @@ function finish() {
   ok(/@media not all and \(max-width: 640px\) \{[^]*?\.ordv \{ display: grid; grid-template-columns: var\(--ord-side-w\)/.test(cssE), 'компьютер: зүүн цэс (шинэ breakpoint-гүй)');
   Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, rolePerms: saved.rp, appOrders: saved.ao, bqOrders: saved.bo, orders: saved.o,
     ordersFilter: saved.f, ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt, ordersFiltOpen: saved.fo });
+}
+// 34ж) Утас (2026-12-15, CEO): харанхуйд ч тод төлөв · дамжлагын товч өнгөгүй · «N захиалга» жижиг ·
+//      «3 хоногт/7 хоногт» → огноо · Өнөөдөр хамгийн дээр, ойр огноо эхэнд, өдөр дотроо эрт цаг эхэнд
+{
+  const st = vm.runInContext('state', sandbox);
+  const RO = vm.runInContext('renderOrders', sandbox);
+  const CARD = vm.runInContext('bqOrderCard', sandbox);
+  const saved = { ceo: st.isCEO, me: st.me, mp: st.memberPerms, ao: st.appOrders, bo: st.bqOrders, o: st.orders,
+    f: st.ordersFilter, q: st.ordersSearch, pg: st.ordersPage, cal: st.ordersCal, per: st.ordersPeriod, sel: st.ordersSelected, srt: st.ordersSort };
+  const pad = n => String(n).padStart(2, '0');
+  const day = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
+  const mk = (n, status, s, e, t) => ({ id: 'p5_' + n, number: n, status, _app: true, customer: 'Х' + n, total_mnt: 500000, paid_mnt: 500000,
+    starts_at: s + 'T' + (t || '10:00') + ':00', stops_at: e + 'T18:00:00', created_at: s, items: [{ name: 'Майхан', qty: 1, price: 500000 }] });
+  // 4, 5) Бүгд: өнөөдөр (09:00, 14:00) → маргааш → +3 → +5 → хэтэрсэн
+  st.appOrders = [mk(1, 'reserved', day(5), day(6)), mk(2, 'reserved', day(0), day(1), '14:00'), mk(3, 'rented', day(-5), day(-2)),
+    mk(4, 'reserved', day(1), day(2)), mk(5, 'reserved', day(3), day(4)), mk(6, 'reserved', day(0), day(1), '09:00')];
+  st.bqOrders = []; st.orders = []; st.isCEO = true; st.me = 'CEO1'; st.memberPerms = {}; st.ordersSearch = ''; st.ordersPage = 1; st.ordersCal = false;
+  st.ordersSort = 'smart'; st.ordersSelected = new Set(); st.ordersPeriod = 'all'; st.ordersFilter = 'all';
+  const ids = h => [...new Set((h.slice(h.indexOf('class="olist"')).match(/data-row-oid="p5_(\d+)"/g) || []).map(x => Number(x.match(/(\d+)"/)[1])))];
+  const heads = h => (h.slice(h.indexOf('class="olist"')).match(/<span class="og-l">([^<]*)<\/span>/g) || []).map(x => x.replace(/<[^>]+>/g, ''));
+  let h = String(RO());
+  eq(ids(h).join(','), '6,2,4,5,1,3', 'дараалал: өнөөдөр (09:00 → 14:00) → маргааш → +3 → +5 → хэтэрсэн');
+  const hd = heads(h), lab = d => `${d.slice(5, 7)}/${d.slice(8, 10)}, `;
+  ok(hd[0] === 'Өнөөдөр' && hd[1] === 'Маргааш' && hd[2].startsWith(lab(day(3))) && hd[3].startsWith(lab(day(5))) && hd[4] === 'Хугацаа хэтэрсэн', 'гарчиг: Өнөөдөр, Маргааш, огноо («12/18, Пүрэв»), дараа нь хэтэрсэн');
+  ok(!/3 хоногт|Энэ 7 хоногт|>Дараа</.test(h), 'гарчиг: «3 хоногт / Энэ 7 хоногт / Дараа» алга');
+  st.ordersFilter = 'week'; h = String(RO());
+  eq(ids(h).join(','), '6,2,4,5,1', '7 хоног: өнөөдөр эхэнд (эрт цаг эхэнд), дараа нь ойр өдөр');
+  st.ordersFilter = 'booked'; h = String(RO());
+  eq(ids(h).slice(0, 2).join(','), '6,2', 'Захиалсан чип: өнөөдрийнх эхэнд');
+  // 3) Утсанд жижиг «N захиалга», том карт нуугдана
+  st.ordersFilter = 'all'; h = String(RO());
+  ok(/class="okpi okpi-n"/.test(h) && /<span class="ocnt-m"[^>]*>\d+ захиалга<\/span>/.test(h) && !h.includes('⟦OCNT⟧'), 'утас: «N захиалга» сарын сонголтын хажууд');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8').replace(/\r\n/g, '\n');
+  const m640 = css.split('@media (max-width: 640px) {').slice(1).join('\n');
+  ok(/\.okpis \.okpi-n \{ display: none; \}/.test(m640) && /^\.ocnt-m \{ display: none; \}/m.test(css), 'утас: том «Захиалга» карт нуугдана, компьютерт жижиг тоо гарахгүй');
+  // 1) Харанхуй горим: ДҮҮРЭН төлөв нь тогтмол token (харанхуйд дарж солигдохгүй)
+  const dark = (css.match(/:root\[data-theme="dark"\] \{[^}]*\}/g) || []).join('\n');
+  ok(/--st-started-solid: #7c3aed;/.test(css) && !/--st-started-solid/.test(dark) && !/--st-draft-solid/.test(dark), 'харанхуй: Түрээсэнд нил ягаан, Ноорог бараан саарал хэвээр');
+  ok(/\.br-status\.st-started \{ background: var\(--st-started-solid\); \}/.test(m640) && /\.br-status\.st-draft \{ background: var\(--st-draft-solid\); \}/.test(m640), 'утас: төлөвийн шошго тогтмол тод өнгөөр');
+  // 2) Дамжлагын товч = өнгөгүй хүрээтэй (сонголт Б)
+  ok(/\.br-pay-btn\.br-step \{ background: transparent;/.test(css) && /\.order-foot \.btn\.ofb-step \{ background: transparent;/.test(css), 'дамжлагын товч: өнгөгүй хүрээтэй');
+  const hc = String(CARD(mk(7, 'reserved', day(1), day(2))));
+  ok(/class="btn ofb ofb-step"[^>]*data-bq-advance/.test(hc) && !/btn-primary"[^>]*data-bq-advance/.test(hc), 'карт: дамжлагын товч цэнхэр биш');
+  Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, appOrders: saved.ao, bqOrders: saved.bo, orders: saved.o,
+    ordersFilter: saved.f, ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt });
 }
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон
 {

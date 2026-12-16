@@ -15242,6 +15242,35 @@ function testRevGap() {
 }
 testRevGap();
 
+// ═══ n8n ЗАХИАЛГА → GOOGLE SHEET: АППЫН ТООЦООНЫ SQL ХУУЛБАР (2026-12-16) ═════
+// `n8n/mevent-orders-to-sheet.json`-ийн SQL нь аппын орлого (orderRevenue) ба бараа олох
+// (productOf) дүрмийг SQL-ээр давтдаг — n8n app.js-ийг ажиллуулж чадахгүй. Аль нэг функц
+// өөрчлөгдвөл Sheet-ийн тоо аппынхаас чимээгүй зөрнө. Тиймээс эх кодын хэш тулгана:
+// унавал SQL-ийг шалгаж засаад, доорх хэшийг шинэчил.
+function testOrdersSheetMirror() {
+  const crypto = require('crypto');
+  const take = (sig) => {
+    const i = src.indexOf(sig);
+    if (i < 0) return '∅ ' + sig;
+    const line = src.slice(i, src.indexOf('\n', i));
+    if (sig.startsWith('const ') || /\}\s*$/.test(line)) return line;
+    return src.slice(i, src.indexOf('\n}', i) + 2);
+  };
+  const sigs = ['function orderRevenue(', 'function orderCmpAmount(', 'function parseOrderCmp(', 'const _CMP_RE =',
+    'function _orderActive(', 'function productOf(', 'function productBySku(', 'function productById(',
+    'function productByName(', 'function _normProdName(', 'function resolveItemSku(', 'function normItemKey(',
+    'const _CONFUSABLE_LAT ='];
+  const h = crypto.createHash('sha256').update(sigs.map(take).join('\n')).digest('hex').slice(0, 12);
+  eq(h, '203eb49273ff', 'n8n захиалга→Sheet: аппын орлого/бараа олох функц өөрчлөгдсөн — n8n/mevent-orders-to-sheet.json-ийн SQL-ийг тааруулаад энэ хэшийг шинэчил');
+  const wf = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'n8n', 'mevent-orders-to-sheet.json'), 'utf8'));
+  const docs = wf.nodes.filter(n => n.parameters && n.parameters.documentId);
+  ok(docs.length === 2 && docs.every(n => n.parameters.documentId.value === 'SET_ME_SHEET_ID'),
+     'n8n захиалга→Sheet: жинхэнэ Sheet id репод бичигдээгүй (репо нийтийн — суулгахдаа орлуулна)');
+  ok(wf.nodes.every(n => !/\{\{/.test((n.parameters && n.parameters.query) || '')),
+     'n8n захиалга→Sheet: SQL-д утга шууд наагаагүй');
+}
+testOrdersSheetMirror();
+
 // ═══ БАГЦ ҮЙЛДЭЛД КЭШ ТОВЛОГДОЖ БИЧИГДЭНЭ (2026-09-12) ════════════════════════
 // 79 мөр устгахад 1,300+ бүртгэлийн JSON 79 УДАА localStorage-д бичигдэж, хуудас
 // «Page Unresponsive» болж байв (localStorage бичилт синхрон, ~2МБ).

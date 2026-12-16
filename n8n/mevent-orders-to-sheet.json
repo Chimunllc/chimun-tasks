@@ -15,76 +15,28 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
-        0,
-        0
+        220,
+        -80
       ],
       "id": "d36d238f-8057-4769-b557-28cf10ae51f0",
       "name": "Цаг тутам"
-    },
-    {
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "923d0403-4d0a-4134-af02-d8940c05a1c4",
-              "name": "mode",
-              "value": "recent",
-              "type": "string"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
-      "position": [
-        220,
-        0
-      ],
-      "id": "04b8297a-4001-4927-a357-a297c334d94b",
-      "name": "Горим: сүүлийн өөрчлөлт"
     },
     {
       "parameters": {},
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
-        0,
-        260
+        220,
+        160
       ],
       "id": "52f35d39-c838-4958-9998-55a6465fff61",
-      "name": "Гараар: бүгдийг дахин ачаалах"
-    },
-    {
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "5d516820-aaea-4c6e-9555-1d17ac9517ea",
-              "name": "mode",
-              "value": "all",
-              "type": "string"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
-      "position": [
-        220,
-        260
-      ],
-      "id": "e018c904-47af-4e09-b6b5-da9579e32abf",
-      "name": "Горим: бүгд"
+      "name": "Гараар: одоо шинэчлэх"
     },
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "WITH prod AS (\n  SELECT sku, id, category, lower(trim(regexp_replace(COALESCE(name,''), '\\s+', ' ', 'g'))) AS n1, regexp_replace(translate(lower(COALESCE(name,'')), 'ёacepxykmtbh', 'еасерхукмтвн'), '[^0-9a-zа-я]+', '', 'g') AS nk FROM products\n),\no AS (\n  SELECT * FROM app_orders\n  WHERE $1 = 'all' OR updated_at > now() - interval '3 hours'\n),\ncnt AS (\n  SELECT customer_id, count(*) AS n FROM app_orders\n  WHERE customer_id IS NOT NULL AND status NOT IN ('canceled','deleted','draft')\n  GROUP BY customer_id\n),\ncats AS (\n  SELECT o.id, string_agg(DISTINCT COALESCE(NULLIF(p.category,''),'Бусад'), ', ') AS cats\n  FROM o\n  CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(o.items)='array' THEN o.items ELSE '[]'::jsonb END) it\n  CROSS JOIN LATERAL (SELECT lower(trim(regexp_replace(COALESCE(it->>'name',''), '\\s+', ' ', 'g'))) AS n1, regexp_replace(translate(lower(COALESCE(it->>'name','')), 'ёacepxykmtbh', 'еасерхукмтвн'), '[^0-9a-zа-я]+', '', 'g') AS nk) k\n  LEFT JOIN LATERAL (\n    SELECT x.category FROM (\n      SELECT p.category, 1 AS pr FROM prod p WHERE p.sku = it->>'sku'\n      UNION ALL SELECT p.category, 2 FROM prod p WHERE p.id = it->>'sku'\n      UNION ALL SELECT p.category, 3 FROM prod p WHERE p.n1 <> '' AND p.n1 = k.n1\n      UNION ALL SELECT p.category, 4 FROM product_aliases a LEFT JOIN prod p ON p.sku = a.sku WHERE a.alias = 'sku:' || lower(trim(COALESCE(it->>'sku','')))\n      UNION ALL SELECT p.category, 5 FROM product_aliases a LEFT JOIN prod p ON p.sku = a.sku WHERE a.alias = 'name:' || k.nk\n      UNION ALL SELECT p.category, 6 FROM prod p WHERE p.nk <> '' AND p.nk = k.nk\n    ) x ORDER BY x.pr LIMIT 1\n  ) p ON true\n  GROUP BY o.id\n)\nSELECT\n  COALESCE(o.number::text, o.id) AS number,\n  to_char(o.created_at AT TIME ZONE 'Asia/Ulaanbaatar', 'YYYY-MM-DD HH24:MI') AS created,\n  o.customer,\n  substring(COALESCE(o.note,'') from '⟦CI\\|([^⟧]*)⟧') AS ci,\n  COALESCE(c.company,'') AS company,\n  COALESCE(c.rd,'') AS rd,\n  COALESCE(cats.cats,'') AS cats,\n  GREATEST(0, COALESCE(o.total_mnt,0) - CASE WHEN lower(COALESCE(o.source,'')) <> 'booqable' THEN COALESCE(o.deposit_mnt,0) ELSE 0 END - COALESCE(substring(COALESCE(o.note,'') from '⟦CMP\\|[^|⟧]*\\|([0-9]+)')::bigint,0)) AS total,\n  o.status,\n  COALESCE(cnt.n,0) AS cust_orders,\n  CASE WHEN o.starts_at IS NULL THEN '' ELSE to_char(o.starts_at,'YYYY-MM-DD') || COALESCE(' – ' || to_char(o.stops_at,'YYYY-MM-DD'),'') END AS event_dates,\n  to_char(o.updated_at AT TIME ZONE 'Asia/Ulaanbaatar', 'YYYY-MM-DD HH24:MI') AS updated\nFROM o\nLEFT JOIN customers c ON c.id = o.customer_id\nLEFT JOIN cnt ON cnt.customer_id = o.customer_id\nLEFT JOIN cats ON cats.id = o.id\nORDER BY o.number NULLS LAST;\n",
-        "options": {
-          "queryReplacement": "={{ $json.mode }}"
-        }
+        "query": "-- JIT энд 10 дахин удаашруулдаг тул зөвхөн энэ асуулгад унтраана\nSET LOCAL jit = off;\nWITH prod AS (\n  SELECT sku, id, category, lower(trim(regexp_replace(COALESCE(name,''), '\\s+', ' ', 'g'))) AS n1, regexp_replace(translate(lower(COALESCE(name,'')), 'ёacepxykmtbh', 'еасерхукмтвн'), '[^0-9a-zа-я]+', '', 'g') AS nk FROM products\n),\nkeymap AS (\n  SELECT 's:' || sku AS k, category, 1 AS pr FROM prod WHERE COALESCE(sku,'') <> ''\n  UNION ALL SELECT 'i:' || id, category, 2 FROM prod WHERE COALESCE(id,'') <> ''\n  UNION ALL SELECT 'n:' || n1, category, 3 FROM prod WHERE n1 <> ''\n  UNION ALL SELECT 'a:' || a.alias, p.category, CASE WHEN a.alias LIKE 'sku:%' THEN 4 ELSE 5 END\n    FROM product_aliases a LEFT JOIN prod p ON p.sku = a.sku\n  UNION ALL SELECT 'k:' || nk, category, 6 FROM prod WHERE nk <> ''\n),\nlines AS (\n  SELECT s.*, e.ord, e.it, lower(trim(regexp_replace(COALESCE(e.it->>'name',''), '\\s+', ' ', 'g'))) AS n1, regexp_replace(translate(lower(COALESCE(e.it->>'name','')), 'ёacepxykmtbh', 'еасерхукмтвн'), '[^0-9a-zа-я]+', '', 'g') AS nk\n  FROM app_orders s\n  CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.items)='array' THEN s.items ELSE '[]'::jsonb END) WITH ORDINALITY AS e(it, ord)\n),\nhit AS (\n  SELECT DISTINCT ON (l.id, l.ord) l.id, l.ord, m.category\n  FROM lines l\n  CROSS JOIN LATERAL (VALUES\n    ('s:' || COALESCE(l.it->>'sku','')), ('i:' || COALESCE(l.it->>'sku','')), ('n:' || l.n1),\n    ('a:sku:' || lower(trim(COALESCE(l.it->>'sku','')))), ('a:name:' || l.nk), ('k:' || l.nk)\n  ) x(k)\n  JOIN keymap m ON m.k = x.k\n  ORDER BY l.id, l.ord, m.pr\n),\ncats AS (\n  SELECT l.id, string_agg(DISTINCT COALESCE(NULLIF(h.category,''),'Бусад'), ', ') AS cats\n  FROM lines l LEFT JOIN hit h ON h.id = l.id AND h.ord = l.ord\n  GROUP BY l.id\n),\ncnt AS (\n  SELECT customer_id, count(*) AS n FROM app_orders\n  WHERE customer_id IS NOT NULL AND status NOT IN ('draft','deleted','canceled','cancelled')\n  GROUP BY customer_id\n)\nSELECT\n  COALESCE(o.number::text, o.id) AS number,\n  to_char(o.created_at AT TIME ZONE 'Asia/Ulaanbaatar', 'YYYY-MM-DD HH24:MI') AS created,\n  o.customer,\n  substring(COALESCE(o.note,'') from '⟦CI\\|([^⟧]*)⟧') AS ci,\n  COALESCE(c.company,'') AS company,\n  COALESCE(c.rd,'') AS rd,\n  COALESCE(cats.cats,'') AS cats,\n  GREATEST(0, COALESCE(o.total_mnt,0) - CASE WHEN lower(COALESCE(o.source,'')) <> 'booqable' THEN COALESCE(o.deposit_mnt,0) ELSE 0 END - COALESCE(substring(COALESCE(o.note,'') from '⟦CMP\\|[^|⟧]*\\|([0-9]+)')::bigint,0)) AS total,\n  o.status,\n  COALESCE(cnt.n,0) AS cust_orders,\n  CASE WHEN o.starts_at IS NULL THEN '' ELSE to_char(o.starts_at,'YYYY-MM-DD') || COALESCE(' – ' || to_char(o.stops_at,'YYYY-MM-DD'),'') END AS event_dates,\n  to_char(o.updated_at AT TIME ZONE 'Asia/Ulaanbaatar', 'YYYY-MM-DD HH24:MI') AS updated\nFROM app_orders o\nLEFT JOIN customers c ON c.id = o.customer_id\nLEFT JOIN cnt ON cnt.customer_id = o.customer_id\nLEFT JOIN cats ON cats.id = o.id\nORDER BY o.number NULLS LAST;\n",
+        "options": {}
       },
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
@@ -246,10 +198,8 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "WITH prod AS (\n  SELECT sku, id, category, lower(trim(regexp_replace(COALESCE(name,''), '\\s+', ' ', 'g'))) AS n1, regexp_replace(translate(lower(COALESCE(name,'')), 'ёacepxykmtbh', 'еасерхукмтвн'), '[^0-9a-zа-я]+', '', 'g') AS nk FROM products\n),\ndays AS (\n  SELECT DISTINCT (created_at AT TIME ZONE 'Asia/Ulaanbaatar')::date AS d FROM app_orders\n  WHERE $1 = 'all'\n     OR updated_at > now() - interval '3 hours'\n     OR (created_at AT TIME ZONE 'Asia/Ulaanbaatar')::date >= (now() AT TIME ZONE 'Asia/Ulaanbaatar')::date - 1\n),\no AS (\n  SELECT id, GREATEST(0, COALESCE(total_mnt,0) - CASE WHEN lower(COALESCE(source,'')) <> 'booqable' THEN COALESCE(deposit_mnt,0) ELSE 0 END - COALESCE(substring(COALESCE(note,'') from '⟦CMP\\|[^|⟧]*\\|([0-9]+)')::bigint,0)) AS total, items, (created_at AT TIME ZONE 'Asia/Ulaanbaatar')::date AS d\n  FROM app_orders\n  WHERE status NOT IN ('canceled','deleted','draft')\n    AND (created_at AT TIME ZONE 'Asia/Ulaanbaatar')::date IN (SELECT d FROM days)\n),\nlines AS (\n  SELECT o.id, o.d, o.total,\n    CASE\n      WHEN p.category ILIKE ANY (ARRAY['%тайз%','%хөгжим%','%гэрэл%','%эффект%']) THEN 'stage'\n      WHEN p.category ILIKE ANY (ARRAY['%ширээ%','%сандал%','%засал%','%тавилга%']) THEN 'furn'\n      WHEN p.category ILIKE ANY (ARRAY['%асар%','%майхан%','%сүүдрэвч%']) THEN 'tent'\n      WHEN p.category ILIKE ANY (ARRAY['%ресторан%','%гал тогоо%','%хоол%']) THEN 'food'\n      WHEN p.category ILIKE ANY (ARRAY['%цахилгаан%','%багаж%','%халаалт%','%цэвэрлэгээ%','%тээвр%','%техник%']) THEN 'tech'\n      ELSE 'other'\n    END AS grp,\n    (CASE WHEN it->>'qty' ~ '^[0-9]+(\\.[0-9]+)?$' THEN (it->>'qty')::numeric ELSE 1 END) *\n    (CASE WHEN it->>'price' ~ '^[0-9]+(\\.[0-9]+)?$' THEN (it->>'price')::numeric ELSE 0 END) AS v\n  FROM o\n  CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(o.items)='array' THEN o.items ELSE '[]'::jsonb END) it\n  CROSS JOIN LATERAL (SELECT lower(trim(regexp_replace(COALESCE(it->>'name',''), '\\s+', ' ', 'g'))) AS n1, regexp_replace(translate(lower(COALESCE(it->>'name','')), 'ёacepxykmtbh', 'еасерхукмтвн'), '[^0-9a-zа-я]+', '', 'g') AS nk) k\n  LEFT JOIN LATERAL (\n    SELECT x.category FROM (\n      SELECT p.category, 1 AS pr FROM prod p WHERE p.sku = it->>'sku'\n      UNION ALL SELECT p.category, 2 FROM prod p WHERE p.id = it->>'sku'\n      UNION ALL SELECT p.category, 3 FROM prod p WHERE p.n1 <> '' AND p.n1 = k.n1\n      UNION ALL SELECT p.category, 4 FROM product_aliases a LEFT JOIN prod p ON p.sku = a.sku WHERE a.alias = 'sku:' || lower(trim(COALESCE(it->>'sku','')))\n      UNION ALL SELECT p.category, 5 FROM product_aliases a LEFT JOIN prod p ON p.sku = a.sku WHERE a.alias = 'name:' || k.nk\n      UNION ALL SELECT p.category, 6 FROM prod p WHERE p.nk <> '' AND p.nk = k.nk\n    ) x ORDER BY x.pr LIMIT 1\n  ) p ON true\n),\nalloc AS (\n  SELECT id, d, grp, sum(v) AS gv, sum(sum(v)) OVER (PARTITION BY id) AS tv, max(total) AS t\n  FROM lines GROUP BY id, d, grp\n),\ncat AS (\n  SELECT d, grp, sum(CASE WHEN tv > 0 THEN gv / tv * t ELSE 0 END) AS amt FROM alloc GROUP BY d, grp\n),\ntot AS (\n  SELECT days.d, count(o.id) AS n, COALESCE(sum(o.total),0) AS rev\n  FROM days LEFT JOIN o ON o.d = days.d GROUP BY days.d\n)\nSELECT\n  to_char(tot.d,'YYYY-MM-DD') AS day, tot.n, round(tot.rev) AS rev,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='stage'),0)) AS stage,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='furn'),0))  AS furn,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='tent'),0))  AS tent,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='food'),0))  AS food,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='tech'),0))  AS tech\nFROM tot LEFT JOIN cat ON cat.d = tot.d\nGROUP BY tot.d, tot.n, tot.rev\nORDER BY tot.d;\n",
-        "options": {
-          "queryReplacement": "={{ $json.mode }}"
-        }
+        "query": "-- JIT энд 10 дахин удаашруулдаг тул зөвхөн энэ асуулгад унтраана\nSET LOCAL jit = off;\nWITH o AS (\n  SELECT id, GREATEST(0, COALESCE(total_mnt,0) - CASE WHEN lower(COALESCE(source,'')) <> 'booqable' THEN COALESCE(deposit_mnt,0) ELSE 0 END - COALESCE(substring(COALESCE(note,'') from '⟦CMP\\|[^|⟧]*\\|([0-9]+)')::bigint,0)) AS total, items, (created_at AT TIME ZONE 'Asia/Ulaanbaatar')::date AS d\n  FROM app_orders\n  WHERE status NOT IN ('draft','deleted','canceled','cancelled')\n),\nprod AS (\n  SELECT sku, id, category, lower(trim(regexp_replace(COALESCE(name,''), '\\s+', ' ', 'g'))) AS n1, regexp_replace(translate(lower(COALESCE(name,'')), 'ёacepxykmtbh', 'еасерхукмтвн'), '[^0-9a-zа-я]+', '', 'g') AS nk FROM products\n),\nkeymap AS (\n  SELECT 's:' || sku AS k, category, 1 AS pr FROM prod WHERE COALESCE(sku,'') <> ''\n  UNION ALL SELECT 'i:' || id, category, 2 FROM prod WHERE COALESCE(id,'') <> ''\n  UNION ALL SELECT 'n:' || n1, category, 3 FROM prod WHERE n1 <> ''\n  UNION ALL SELECT 'a:' || a.alias, p.category, CASE WHEN a.alias LIKE 'sku:%' THEN 4 ELSE 5 END\n    FROM product_aliases a LEFT JOIN prod p ON p.sku = a.sku\n  UNION ALL SELECT 'k:' || nk, category, 6 FROM prod WHERE nk <> ''\n),\nlines AS (\n  SELECT s.*, e.ord, e.it, lower(trim(regexp_replace(COALESCE(e.it->>'name',''), '\\s+', ' ', 'g'))) AS n1, regexp_replace(translate(lower(COALESCE(e.it->>'name','')), 'ёacepxykmtbh', 'еасерхукмтвн'), '[^0-9a-zа-я]+', '', 'g') AS nk\n  FROM o s\n  CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.items)='array' THEN s.items ELSE '[]'::jsonb END) WITH ORDINALITY AS e(it, ord)\n),\nhit AS (\n  SELECT DISTINCT ON (l.id, l.ord) l.id, l.ord, m.category\n  FROM lines l\n  CROSS JOIN LATERAL (VALUES\n    ('s:' || COALESCE(l.it->>'sku','')), ('i:' || COALESCE(l.it->>'sku','')), ('n:' || l.n1),\n    ('a:sku:' || lower(trim(COALESCE(l.it->>'sku','')))), ('a:name:' || l.nk), ('k:' || l.nk)\n  ) x(k)\n  JOIN keymap m ON m.k = x.k\n  ORDER BY l.id, l.ord, m.pr\n),\ndays AS (\n  SELECT DISTINCT (created_at AT TIME ZONE 'Asia/Ulaanbaatar')::date AS d FROM app_orders\n),\nlv AS (\n  SELECT l.id, l.d, l.total,\n    CASE\n      WHEN h.category ILIKE ANY (ARRAY['%тайз%','%хөгжим%','%гэрэл%','%эффект%']) THEN 'stage'\n      WHEN h.category ILIKE ANY (ARRAY['%ширээ%','%сандал%','%засал%','%тавилга%']) THEN 'furn'\n      WHEN h.category ILIKE ANY (ARRAY['%асар%','%майхан%','%сүүдрэвч%']) THEN 'tent'\n      WHEN h.category ILIKE ANY (ARRAY['%ресторан%','%гал тогоо%','%хоол%']) THEN 'food'\n      WHEN h.category ILIKE ANY (ARRAY['%цахилгаан%','%багаж%','%халаалт%','%цэвэрлэгээ%','%тээвр%','%техник%']) THEN 'tech'\n      ELSE 'other'\n    END AS grp,\n    (CASE WHEN l.it->>'qty' ~ '^[0-9]+(\\.[0-9]+)?$' THEN (l.it->>'qty')::numeric ELSE 1 END) *\n    (CASE WHEN l.it->>'price' ~ '^[0-9]+(\\.[0-9]+)?$' THEN (l.it->>'price')::numeric ELSE 0 END) AS v\n  FROM lines l LEFT JOIN hit h ON h.id = l.id AND h.ord = l.ord\n),\nalloc AS (\n  SELECT id, d, grp, sum(v) AS gv, sum(sum(v)) OVER (PARTITION BY id) AS tv, max(total) AS t\n  FROM lv GROUP BY id, d, grp\n),\ncat AS (\n  SELECT d, grp, sum(CASE WHEN tv > 0 THEN gv / tv * t ELSE 0 END) AS amt FROM alloc GROUP BY d, grp\n),\ntot AS (\n  SELECT days.d, count(o.id) AS n, COALESCE(sum(o.total),0) AS rev\n  FROM days LEFT JOIN o ON o.d = days.d GROUP BY days.d\n)\nSELECT\n  to_char(tot.d,'YYYY-MM-DD') AS day, tot.n, round(tot.rev) AS rev,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='stage'),0)) AS stage,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='furn'),0))  AS furn,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='tent'),0))  AS tent,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='food'),0))  AS food,\n  round(COALESCE(sum(amt) FILTER (WHERE grp='tech'),0))  AS tech\nFROM tot LEFT JOIN cat ON cat.d = tot.d\nGROUP BY tot.d, tot.n, tot.rev\nORDER BY tot.d;\n",
+        "options": {}
       },
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
@@ -405,28 +355,6 @@
       "main": [
         [
           {
-            "node": "Горим: сүүлийн өөрчлөлт",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Гараар: бүгдийг дахин ачаалах": {
-      "main": [
-        [
-          {
-            "node": "Горим: бүгд",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Горим: сүүлийн өөрчлөлт": {
-      "main": [
-        [
-          {
             "node": "Захиалга татах",
             "type": "main",
             "index": 0
@@ -439,7 +367,7 @@
         ]
       ]
     },
-    "Горим: бүгд": {
+    "Гараар: одоо шинэчлэх": {
       "main": [
         [
           {

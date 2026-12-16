@@ -4,16 +4,25 @@
 
 Зорилго: маркетинг, борлуулалтын бот зэрэг Claude төслүүд захиалгын мэдээллийг нэг Google Sheet-ээс бага токеноор уншина.
 
-- Зөвхөн SELECT: app_orders, customers (rd, company), products (category). Утга параметрээр ($1).
+- Зөвхөн SELECT: app_orders, customers (rd, company), products (category), product_aliases. Утга параметрээр ($1).
 - «Захиалга» хуудас: дугаар, огноо, хувь хүн/байгууллага, харилцагч, ангилал, дүн, төлөв, давтан харилцагч, эвентийн огноо. «Дугаар»-аар upsert.
 - «Өдрийн дүн» хуудас: өдөр, тоо, орлого, 5 ангилал + Бусад. «Өдөр»-өөр upsert.
 - Цаг тутам: сүүлийн 3 цагт `updated_at` өөрчлөгдсөн. Гараар: бүгдийг дахин ачаална.
 - Утас, имэйл, хаяг, тэмдэглэл, банк, ажилтны мэдээлэл ОРОХГҮЙ.
 
+## Тоо аппынхтай таарах дүрэм
+- **Дүн = аппын `orderRevenue`:** `total_mnt` − барьцаа (Booqable-аас бусад эх сурвалжид) − `⟦CMP⟧` буулгалт.
+  Түүхий `total_mnt`-д сайт/апп-ын захиалгын барьцаа орсон байдаг тул шууд хэрэглэхгүй.
+- **Бараа олох = аппын `productOf`:** sku → id → нэр → `product_aliases` (`sku:`, `name:`) → `normItemKey` нэр.
+  Зөвхөн sku-гээр хайвал Booqable-ийн мөр нэг ч олдохгүй (тэнд sku нь Booqable-ийн дугаар).
+- Аппын эдгээр функц өөрчлөгдвөл энэ SQL-ийг ч зас.
+
 ## Суулгах (VPS / n8n эрхтэй хүн)
-1. `n8n import:workflow --input=n8n/mevent-orders-to-sheet.json` (эсвэл UI → Import from file), дараа нь `update:workflow --active=true` + restart (CLAUDE.md).
+1. Файлд `SET_ME_SHEET_ID`-г жинхэнэ Sheet id-гаар, `SET_ME` credential-ыг сольж импортлоно
+   (`n8n import:workflow --input=…`), дараа нь `update:workflow --active=true` + restart (`docs/rules/vps-db.md`).
+   ⚠ Sheet id-г репод бичихгүй — репо нийтийн.
 2. Postgres зангилаанд `chimun` credential, Google Sheets зангилаанд Google Sheets OAuth2 credential сонгох.
-3. Тэр Google бүртгэлтэй Sheet-ийг Editor эрхээр хуваалцах (Алтансүх).
-4. «Гараар: бүгдийг дахин ачаалах» → Execute (эхний ачаалал).
+3. Тэр Google бүртгэлтэй Sheet-ийг Editor эрхээр хуваалцах. Sheet-ийг «линктэй хэн ч» болгож нээхгүй (харилцагчийн нэр бий).
+4. «Гараар: бүгдийг дахин ачаалах» → Execute (эхний ачаалал, ~10 сек).
 
 Анхаар: `updated_at`-г апп тавьдаг (DB trigger байхгүй) — апп-аас гадуурх засвар 3 цагийн цонхонд орохгүй байж болно; гараар бүгдийг дахин ачаалж засна.

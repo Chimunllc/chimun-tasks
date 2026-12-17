@@ -10697,8 +10697,8 @@ select.no-asar-len {
 .stk-why-old { margin-top: var(--space-1); color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 /* Шалтгаантай гацсан захиалга — нугалаатай (2026-12-10) */
 /* «✍ Шалтгаан бичих» + «🔍 Дэлгэрэнгүй» нэг мөрөнд (2026-12-17) */
-.stk-acts { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-1) var(--space-3); padding: 0 0 var(--space-2); }
-.stk-acts .stk-why { flex: 1 1 12rem; min-width: 0; }
+.stk-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: 0 0 var(--space-2); }
+.stk-acts .stk-why { flex: 1 1 6rem; min-width: 0; }
 
 /* Алдсан дуудлага — дугаарын дуудлагын түүх (2026-10-05) */
 .mc-tl { margin-top: var(--space-2); border-left: 2px solid var(--border); padding-left: var(--space-2); }

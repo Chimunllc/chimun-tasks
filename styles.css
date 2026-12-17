@@ -5367,7 +5367,8 @@ body:not(.view-task) #new-task-btn { display: none; }
 .br-pay-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--pay-btn-w); min-height: var(--tap-sm); padding: 0 var(--space-2); border-radius: var(--r-md); border: 1px solid transparent; font-family: inherit; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; box-sizing: border-box; }
 button.br-pay-btn { cursor: pointer; }
 /* 2026-12-14 (CEO): Төлсөн = ДҮҮРЭН тод ногоон · Дутуу = улбар шар (12-15: шар нь Захиалсанд) · Огт төлөөгүй = ягаан-улаан */
-.br-pay-btn.pay-ok   { background: var(--ok-ink); border-color: var(--ok-ink); color: var(--on-primary); font-weight: 700; }
+/* 2026-12-17 (CEO): бүрэн төлсөн = товч БИШ, тод ногоон бичвэр (хийх зүйлгүй тул анхаарал татахгүй) */
+.br-pay-btn.pay-ok   { background: none; border-color: transparent; color: var(--ok-ink); font-weight: 700; }
 .br-pay-btn.pay-part { background: color-mix(in srgb, var(--pay-part) 22%, var(--panel)); border-color: var(--pay-part); color: color-mix(in srgb, var(--pay-part) 60%, black); }
 .br-pay-btn.pay-none { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 55%, transparent); color: color-mix(in srgb, var(--danger) 70%, black); }
 .br-pay-btn.pay-none:hover { background: color-mix(in srgb, var(--danger) 16%, var(--panel)); }

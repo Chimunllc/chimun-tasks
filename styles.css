@@ -82,11 +82,11 @@
        Сүүлийн багана ТОГТМОЛ: «auto» байхад «💵 Төлбөр авах» товчтой мөр
        өргөн, товчгүй мөр 0 болж, 1fr өөр тооцогдон бүх багана мөр бүрт
        өөр байрлалд шилждэг байв (2026-09-04 алдаа). */
-    --otable-cols: 20px 56px minmax(160px, 1fr) 140px 120px 96px 100px 132px;
+    --otable-cols: 20px 56px minmax(160px, 1fr) 140px 96px 100px 132px;
     /* Төлбөрийн товч — «✓ Төлсөн / Дутуу · бүртгэх / + Төлбөр бүртгэх» бүгд ИЖИЛ өргөн */
     --pay-btn-w: 128px;
     --pay-part: color-mix(in srgb, var(--warn) 62%, var(--danger));   /* 2026-12-15: «Дутуу» = улбар шар (шар = Захиалсан) */
-    --otable-cols-side: 20px 56px minmax(96px, 1fr) 124px 112px 92px 100px 128px;   /* зүүн цэстэй үеийн хүснэгт (>1320px) */
+    --otable-cols-side: 20px 56px minmax(96px, 1fr) 124px 92px 100px 128px;   /* зүүн цэстэй үеийн хүснэгт (>1320px) */
     --ord-side-w: 184px;                    /* 2026-12-15: компьютерийн зүүн цэсний өргөн */
     --m-dlv-w: 104px;                       /* утасны картын «Авах хэлбэр» шошгоны өргөн */
 
@@ -550,9 +550,11 @@
    8 дүрэм · 202 тунхаглал · 144 !important байв. grid-template-columns нь
    computed утга дээр ПИКСЭЛ болж бодогддог тул зөвхөн үүнийг эх кодоос авав
    (бусад нь хэмжилтээс). */
+/* ⛔ 6 БАГАНА = мөрийн 6 хүүхэд (чагт · ажил · хариуцагч · хугацаа · зэрэглэл · үйлдэл) ба `.table-head`-тэй ИЖИЛ.
+   2026-12-17 хүртэл 5 багана байсан тул «⋯ / ×» хоёр дахь мөрөнд унаж, цуцлах товч харагддаггүй байв. */
 .task-row {
   display: grid;
-  grid-template-columns: 24px 1fr auto auto auto;
+  grid-template-columns: 24px minmax(0, 1fr) 150px 150px 96px 96px;
   align-items: center;
   gap: 12px;
   padding: 10px 16px;
@@ -571,8 +573,9 @@
 }
 @media (max-width: 720px) {
   .task-row {
-    /* Утсанд: чагт · агуулга · chevron. Ажилтан/огноо/зэрэглэл нь мета мөрөнд ордог. */
-    grid-template-columns: 24px 1fr 16px;
+    /* Утсанд: чагт · агуулга · ⋯ · chevron. Ажилтан/огноо/зэрэглэл нь мета мөрөнд ордог.
+       (⋯ цэсэнд «Ажлыг цуцлах»; «✕ Цуцлах» товч утсанд нуугдана — мета мөрийг дарж байв.) */
+    grid-template-columns: 24px minmax(0, 1fr) auto 16px;
     gap: 0 12px;
     min-height: 44px;
   }
@@ -745,7 +748,8 @@
   /* TASKS */
   .table-head {
     display: grid;
-    grid-template-columns: 26px 1fr 160px 130px 110px 36px;
+    grid-template-columns: 24px minmax(0, 1fr) 150px 150px 96px 96px;   /* = .task-row */
+    gap: 12px;
     padding: 10px 8px;
     color: var(--muted);
     font-size: 11px;
@@ -876,6 +880,11 @@
     transition: all var(--duration) var(--ease);
   }
   .task-row:hover .delete-btn { opacity: 1; }
+  /* ✕ Цуцлах — үргэлж ил (hover-оор нуугдвал «товч байхгүй» мэт харагддаг байв) */
+  .delete-btn.task-cancel-btn {
+    opacity: 1; font-size: var(--fs-sm); white-space: nowrap;
+    padding: var(--space-1) var(--space-2); border: 1px solid var(--border); color: var(--muted);
+  }
   .delete-btn:hover { color: var(--danger); background: var(--danger-soft); }
   .delete-btn.locked { cursor: not-allowed; opacity: 0.5; }
   .delete-btn.locked:hover { color: var(--muted); background: transparent; }
@@ -1373,7 +1382,7 @@
     .task-row:hover { transform: none; }
     .task-row::after {
       content: '›';
-      grid-column: 3;
+      grid-column: 4;
       color: var(--muted-soft);
       font-size: 20px; line-height: 1;
       text-align: right;
@@ -1394,6 +1403,7 @@
     .col-due, .col-priority { display: none; }
     /* Устгах товч мобайлд үргэлж харагдана */
     .delete-btn { opacity: 1; padding: 4px; }
+    .delete-btn.task-cancel-btn { display: none; }
     /* Long meta-г overflow хийхэд "..." болгоно */
     .task-meta .delegated-from,
     .task-meta .meta-project {
@@ -5249,11 +5259,16 @@ body:not(.view-task) #new-task-btn { display: none; }
   .ordv-tabs > .ordv-grp > .oarch-side { display: block; margin: 0; }
   .ordv-tabs .oarch-side .oarch-btn { display: block; padding: 7px var(--space-2); }
   .orders-controls > .oarch { display: none; }
+  /* 0 тоотой бүлэг бүдэг, тоо нуугдана (дарж болно) */
+  .ordv-tabs .ordv-tab-zero { color: var(--muted); }
+  .ordv-tabs .ordv-tab-zero .ordv-tab-n { visibility: hidden; }
   .ofilt-body { left: auto; right: 0; }   /* Шүүлтүүр баруун захад — попап дэлгэцээс гарахгүй */
 }
 /* Хүснэгт (>1320px; доош нь карт) зүүн цэсэнд зай гаргана — 1320px-ийн хил дахин ашиглав */
 @media not all and (max-width: 1320px) {
   .ordv .otable-head, .ordv .olist-row > summary { grid-template-columns: var(--otable-cols-side); }
+  .olist-row > summary .br-dlv-cell { display: none; }
+  .br-cust-cell .br-dlv-i { display: inline-flex; }
 }
 
 /* ── Дүнгийн мөр ── (2026-12-10: 5 карт болсон — дээрх .okpis). Борлуулалтыг тодруулна. */
@@ -5290,9 +5305,9 @@ body:not(.view-task) #new-task-btn { display: none; }
 .br-cust-cell { grid-column: 3; display: flex; align-items: center; gap: 10px; min-width: 0; }
 .br-status-cell { grid-column: 4; display: flex; align-items: center; min-width: 0; }
 .br-dlv-cell { grid-column: 5; display: flex; align-items: center; }
-.br-dates { grid-column: 6; }
-.br-amt { grid-column: 7; }
-.br-pay-cell { grid-column: 8; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 3px; }
+.br-dates { grid-column: 5; }
+.br-amt { grid-column: 6; }
+.br-pay-cell { grid-column: 7; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 3px; }
 .br-num { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .br-av { width: 32px; height: 32px; border-radius: 50%; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; background: var(--av, var(--muted)); color: var(--on-primary); font-size: var(--fs-xs); font-weight: 700; }
 .br-cust-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -5331,6 +5346,13 @@ body:not(.view-task) #new-task-btn { display: none; }
 /* 2026-12-14 (CEO): «арай том» → өндөр, үсэг, дүрс, зай багасав (утсанд ч) */
 .br-dlv { display: inline-flex; align-items: center; gap: 4px; border-radius: var(--r-sm); font-size: var(--fs-xs); font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .br-dlv .ricon { width: 11px; height: 11px; }
+/* 2026-12-17 (CEO): «Авах хэлбэр» багана хасав — хүснэгтэд (>1320px) нэрний ард жижиг дүрс. Карт харагдацад (≤1320px) хуучин дүрс хэвээр. */
+.br-dlv-i { display: none; flex: 0 0 auto; color: var(--muted); }
+.br-dlv-i-out { color: var(--dlv-out); }
+.br-dlv-i .ricon { width: 15px; height: 15px; }
+.oarch-ls { display: none; }
+/* «арга хэмжээнээс дунджаар N хоногийн өмнө захиалдаг» — тасрахгүй, 2 мөрт орно */
+.okpis .okpi-n .okpi-s { white-space: normal; }
 .br-dlv-out { padding: 2px 7px; background: var(--dlv-out); color: var(--on-primary); border: 1px solid var(--dlv-out); }
 .br-dlv-pick { padding: 2px 7px; background: var(--panel); color: var(--text-soft); border: 1px dashed var(--muted); }
 
@@ -5445,7 +5467,12 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
   .ordv { display: flex; flex-direction: column; }
   .ordv-main { display: contents; }
   .orders-controls { order: -1; }
-  .orders-controls > .ofilt-sel { flex: 1 1 140px; width: 0; min-width: 0; }   /* урт «Эрэмбэ:» нэр 320px утсанд хуудсыг өргөсгөхгүй */
+  .orders-controls > .ofilt-sel { flex: 1 1 140px; width: 0; min-width: 0; }
+  /* «Архив →» Шүүлтүүрийн хажууд нэг мөрөнд (2026-12-17) */
+  .orders-controls > .operiod-m.ofilt-sel { flex-basis: 88px; }
+  .orders-controls > .oarch .oarch-l { display: none; }
+  .orders-controls > .oarch .oarch-ls { display: inline; }
+  .orders-controls > .oarch .oarch-btn { padding: 7px var(--space-1); }   /* урт «Эрэмбэ:» нэр 320px утсанд хуудсыг өргөсгөхгүй */
   /* Хугацаа (Алхам 1): чипийн мөр нуугдаж, хуучин сарын сонголтын байранд «12-р сар ▾» */
   .operiod { display: none; }
   .orders-controls > .operiod-m { display: block; }
@@ -11945,3 +11972,16 @@ select.no-asar-len {
   .ocm-c { padding: 6px var(--space-2); }
   .ocm-c strong { font-size: var(--fs-sm); }
 }
+
+/* ═══ «Миний ажил» — онооны нимгэн мөр (2026-12-17). Дарвал бүтэн `.tp-card` нээгдэнэ. ═══ */
+#task-top:empty { display: none; }
+#task-top { padding: var(--space-2) 0 0; }
+.tp-fold { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel-hover); }
+.tp-fold > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3); cursor: pointer; list-style: none; font-size: var(--fs-md); }
+.tp-fold > summary::-webkit-details-marker { display: none; }
+.tp-fold-sub { color: var(--muted); font-size: var(--fs-sm); }
+.tp-fold-more { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
+.tp-fold-more::after { content: ' ›'; }
+.tp-fold[open] .tp-fold-more::after { content: ' ˅'; }
+.tp-fold[open] > .tp-card { margin: 0; border: 0; border-top: 1px solid var(--border); border-radius: 0 0 var(--r-md) var(--r-md); }

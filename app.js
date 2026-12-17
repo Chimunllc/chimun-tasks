@@ -212,7 +212,7 @@ const state = {
   branch: localStorage.getItem('branch') || 'm-event',
   branchLens: localStorage.getItem('branchLens') || '',  // '' = автомат (хэрэглэгчийн салбар) | all | m-event | camp
   view: 'mine',          // mine | delegated | finance | all | overdue | today | done | project:<id>
-  statusFilter: 'all',   // all | open | done
+  statusFilter: 'open',   // all | open | overdue | today | done — нээхэд «Идэвхтэй» (2026-12-17, ҮАХ захирал)
   financeSort: 'smart',  // smart | date | amount | requester (зөвхөн Санхүү view)
   companyDocs: null,     // Баримт бичиг — null=татаагүй, [] = хоосон (data баганагүй жагсаалт)
   docsCat: '',           // '' = бүх ангилал
@@ -4437,7 +4437,10 @@ function filteredTasks(opts) {
     const cutoff = Date.now() - 14 * 86400000;
     list = list.filter(t => {
       if (t.status !== 'done') return true;
-      const doneTs = new Date(t.updated || t.created || 0).getTime();
+      // Дуусгасан огноо = `taskCompletedDate` (ганц эх сурвалж, kpi_code-ийн ⟦CD⟧). `updated` нь хожим
+      // засагдахад шинэчлэгдэж 5-р сард дууссан ажил «Бүгд»-д гарч байсан (2026-12-17).
+      const cd = taskCompletedDate(t);
+      const doneTs = cd ? new Date(cd + 'T00:00:00+08:00').getTime() : new Date(t.updated || t.created || 0).getTime();
       return !doneTs || doneTs >= cutoff; // огноогүй бол үлдээнэ
     });
   }
@@ -4715,10 +4718,11 @@ function syncFilterPills() {
     p.classList.toggle('active', on);
     if (on) matched = true;
   });
-  // Идэвхтэй filter энэ бүлэгт байхгүй бол (view сольсон) → Бүгд болгоно
+  // Идэвхтэй filter энэ бүлэгт байхгүй бол (view сольсон) → ажилд «Идэвхтэй», санхүүд «Бүгд»
+  // («Энэ долоо хоног», «Энэ сар» pill 2026-12-17-нд хасагдсан — дууссан ажлыг холиж гаргадаг байв)
   if (!matched) {
-    state.statusFilter = 'all';
-    grp.querySelectorAll('.filter-pill').forEach(p => p.classList.toggle('active', p.dataset.status === 'all'));
+    state.statusFilter = isFin ? 'all' : 'open';
+    grp.querySelectorAll('.filter-pill').forEach(p => p.classList.toggle('active', p.dataset.status === state.statusFilter));
   }
   // Гар ба дэлгэц уншигчид: pill нь <div> тул товч гэдгийг хэлж өгнө
   grp.querySelectorAll('.filter-pill').forEach(p => {
@@ -5050,6 +5054,13 @@ function renderTaskList() {
   // Table head, toolbar-уудыг нуунa
   const tableHead = document.querySelector('.table-head');
   const toolbar = document.querySelector('.toolbar');
+  // Хүснэгтийн толгойн ДЭЭРХ хэсэг («Миний ажил»-ын онооны мөр) — бусад дэлгэцэд хоосон
+  let taskTop = document.getElementById('task-top');
+  if (!taskTop && tableHead && tableHead.parentNode) { taskTop = document.createElement('div'); taskTop.id = 'task-top'; tableHead.parentNode.insertBefore(taskTop, tableHead); }
+  if (taskTop) taskTop.innerHTML = '';
+  // «Миний ажил»-д хариуцагч үргэлж та — баганын нэр «Өгсөн» (renderRow-той хамт)
+  const _thWho = tableHead && tableHead.children[2];
+  if (_thWho) _thWho.textContent = state.view === 'mine' ? 'Өгсөн' : 'Хариуцагч';
   if (state.view === 'dashboard') {
     if (tableHead) tableHead.style.display = 'none';
     if (toolbar) toolbar.style.display = 'none';
@@ -5271,7 +5282,11 @@ function renderTaskList() {
   // Мэдэгдлээс ирсэн холбоос (#ack-/#task-) — ажил ачаалагдсаны дараа нээнэ
   if (state._pendingTaskLink && (state.tasks || []).length) { const _dl = state._pendingTaskLink; state._pendingTaskLink = null; setTimeout(() => taskDeepOpen(_dl), 0); }
   // 🎯 «Миний ажил» — сарын оноо, нэмэгдсэн/хасагдсан түүх (Цалин/Тойм-той ижил эх сурвалж)
-  if (state.view === 'mine') { wrap.insertAdjacentHTML('beforeend', safeViewHtml(taskPtsMineCardHtml, 'Даалгаврын оноо')); attachTaskPtsHandlers(wrap); }
+  if (state.view === 'mine') {
+    const _ptsHost = taskTop || wrap;
+    _ptsHost.insertAdjacentHTML('beforeend', safeViewHtml(taskPtsFoldHtml, 'Даалгаврын оноо'));
+    attachTaskPtsHandlers(_ptsHost);
+  }
   if (!tasks.length) {
     // Анхны ачаалал (cache хоосон + сервер хариу хүлээж буй) — "алга" биш skeleton.
     wrap.insertAdjacentHTML('beforeend', state._initialLoading ? listSkeletonHtml() : emptyStateHtml());
@@ -11474,7 +11489,7 @@ function orderListRow(e, k, todayStr) {
   return `<details class="olist-row${_money ? '' : ' compact'}${String(o.status) === 'draft' ? ' is-draft' : ''} sf-${orderStatusFamily(o.status)} ${urgCls}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
     <span class="br-sel">${selBox}</span>
     <span class="br-id"><span class="br-num">#${o.number ?? ''}</span></span>
-    <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust-txt"><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${chips}</span></span>
+    <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust-txt"><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${chips}</span><span class="br-dlv-i ${_dlv ? 'br-dlv-i-out' : 'br-dlv-i-pick'}" title="${_dlv ? 'Хүргэлттэй' : 'Ирж авна'}" aria-label="${_dlv ? 'Хүргэлттэй' : 'Ирж авна'}">${rowIcon(_dlv ? 'truck' : 'store')}</span></span>
     ${statusCell}
     <span class="br-mtag">${_mtag}</span>
     <span class="br-dlv-cell">${dlvBadge}</span>
@@ -11562,8 +11577,9 @@ function orderListHtml(shown, todayStr, cap, grouped, headHtml, from) {
   const byDay = grouped === 'day';
   const gOf = (o) => byDay ? orderStartDay(o) : orderTimeGroup(o, todayStr);
   if (grouped) shown.forEach(e => { const g = gOf(e.o); nOf[g] = (nOf[g] || 0) + 1; });
-  // Толгой мөр нь хүснэгт БҮРИЙН дотор (бүлэг бүр өөрийн толгойтой карт — шинэ загвар).
-  let out = '', cur = null, open = false;
+  // Толгой мөр ЗӨВХӨН эхний хүснэгтэд (2026-12-17, CEO: огноо бүрт давтагдаж байв).
+  let out = '', cur = null, open = false, headDone = false;
+  const _head = () => { if (headDone) return ''; headDone = true; return headHtml || ''; };
   const _f = Number(from) || 0;   // хуудасны эхлэл — бүлгийн тоо (nOf) БҮХ жагсаалтаас
   shown.slice(_f, _f + cap).forEach(e => {
     if (grouped) {
@@ -11572,10 +11588,10 @@ function orderListHtml(shown, todayStr, cap, grouped, headHtml, from) {
         cur = g;
         const m = byDay ? orderDayGroupMeta(g, todayStr) : orderGroupInfo(g);
         const sub = byDay ? (m.dated ? `· ${nOf[g]} захиалга` : `· ${orderDateLabel(g)} · ${nOf[g]} захиалга`) : orderGroupSub(g, todayStr, nOf[g]);
-        out += (open ? '</div>' : '') + `<div class="ogroup ${m.cls}"><span class="og-dot"></span><span class="og-l">${m.label}</span><span class="og-sub">${escapeHtml(sub)}</span></div><div class="otable">${headHtml || ''}`;
+        out += (open ? '</div>' : '') + `<div class="ogroup ${m.cls}"><span class="og-dot"></span><span class="og-l">${m.label}</span><span class="og-sub">${escapeHtml(sub)}</span></div><div class="otable">${_head()}`;
         open = true;
       }
-    } else if (!open) { out += '<div class="otable">' + (headHtml || ''); open = true; }
+    } else if (!open) { out += '<div class="otable">' + _head(); open = true; }
     out += orderListRow(e, e.o.status, todayStr);
   });
   return `<div class="olist">${out}${open ? '</div>' : ''}</div>`;
@@ -12056,7 +12072,7 @@ function renderOrders() {
     && (_tdSub === 'out' ? _tdOut(e) : _tdSub === 'back' ? _tdBack(e) : true));
 
   const _inArch = _ARCH.some(a => a.key === state.ordersFilter);
-  const _tabBtn = (t, on, n, back) => `<button type="button" role="tab" aria-selected="${on}" class="ordv-tab${t.cls ? ' ' + t.cls : ''}${on ? ' on' : ''}${t.hot ? ' ordv-tab-hot' : ''}${t.warn && n ? ' ordv-tab-warn' : ''}" data-ofilter="${back ? 'all' : t.key}"${back ? ' title="Идэвхтэй захиалга руу буцах"' : ''}>${escapeHtml(t.label)}<span class="ordv-tab-n">${n}</span>${back ? '<span class="ordv-tab-x" aria-hidden="true">✕</span>' : ''}</button>`;
+  const _tabBtn = (t, on, n, back) => `<button type="button" role="tab" aria-selected="${on}" class="ordv-tab${t.cls ? ' ' + t.cls : ''}${on ? ' on' : ''}${t.hot ? ' ordv-tab-hot' : ''}${t.warn && n ? ' ordv-tab-warn' : ''}${!n && !on ? ' ordv-tab-zero' : ''}" data-ofilter="${back ? 'all' : t.key}"${back ? ' title="Идэвхтэй захиалга руу буцах"' : ''}>${escapeHtml(t.label)}<span class="ordv-tab-n">${n}</span>${back ? '<span class="ordv-tab-x" aria-hidden="true">✕</span>' : ''}</button>`;
   const _GRPS = [['work', 'Ажил'], ['dlv', 'Хүргэлт'], ['money', 'Мөнгө, бичиг'], ['other', 'Бусад']];
   const _grpHtml = ([g, h]) => {
     const btns = _TABS.filter(t => t.grp === g).map(t => _tabBtn(t, state.ordersFilter === t.key, _nOf(t.key))).join('');
@@ -12071,7 +12087,7 @@ function renderOrders() {
   }
   // Компьютерт зүүн цэсний «Бусад» дотор (side), утсанд шүүлтийн мөрөнд — хоёулаа ижил бүлгүүд.
   function archMenuOf(side) { return `<details class="oarch${side ? ' oarch-side' : ''}">
-      <summary class="oarch-btn">Дууссан, архив →</summary>
+      <summary class="oarch-btn"><span class="oarch-l">Дууссан, архив</span><span class="oarch-ls">${_staffOnly ? 'Дууссан' : 'Архив'}</span> →</summary>
       <div class="oarch-pop">
         ${_ARCH.map(a => `<button type="button" class="oarch-i${state.ordersFilter === a.key ? ' on' : ''}" data-ofilter="${a.key}"><span>${escapeHtml(a.label)}</span><span class="oarch-n">${_nOf(a.key)}</span></button>`).join('')}
         ${canSeeOrderMoney() ? '<div class="oarch-sep"></div>' : ''}
@@ -12141,7 +12157,7 @@ function renderOrders() {
   const sumTotal = _saleE.reduce((s, e) => s + (typeof orderRevenue === 'function' ? orderRevenue(e.o, 'accrual') : e.total), 0);
   const saleN = _saleE.length;
   const _seeMoney = canSeeOrderMoney();   // ⚠ otableHead-д хэрэглэгддэг тул түүнээс ӨМНӨ
-  const otableHead = `<div class="otable-head"><span>${orderCanBulkSelect() ? '<input type="checkbox" class="olist-sel" data-sel-all aria-label="Энэ хуудсын бүх мөрийг сонгох">' : ''}</span><span>#</span><span>Харилцагч</span><span>Төлөв</span><span>Авах хэлбэр</span><span>Хугацаа</span>${_seeMoney ? '<span class="r" title="Дүн = борлуулалт = нийт − барьцаа (буцаадаг тул орлогод ороогүй)">Дүн</span><span class="r">Төлбөр</span>' : '<span></span><span></span>'}</div>`;
+  const otableHead = `<div class="otable-head"><span>${orderCanBulkSelect() ? '<input type="checkbox" class="olist-sel" data-sel-all aria-label="Энэ хуудсын бүх мөрийг сонгох">' : ''}</span><span>#</span><span>Харилцагч</span><span>Төлөв</span><span>Хугацаа</span>${_seeMoney ? '<span class="r" title="Дүн = борлуулалт = нийт − барьцаа (буцаадаг тул орлогод ороогүй)">Дүн</span><span class="r">Төлбөр</span>' : '<span></span><span></span>'}</div>`;
   // Өмнөх ОНЫ мөн сартай (Энэ жил → өмнөх онтой) харьцуулалт. Бүх хугацаанд харьцуулалтгүй.
   // Явж буй сар/жил бол өмнөх оны мөн өдөр хүртэлх хэсэгтэй (бүтэн хугацаатай бол эхэнд худал ▼ гарна).
   let _cmpN = '', _cmpS = '';
@@ -12153,7 +12169,7 @@ function renderOrders() {
   const _ls = leadStats(_sumE.map(e => e.o));
   const _kpi = (cls, label, big, small, title) => `<div class="okpi${cls ? ' ' + cls : ''}"${title ? ` title="${escapeHtml(title)}"` : ''}><span class="okpi-l">${label}</span><b class="okpi-v">${big}</b><span class="okpi-s">${small}</span></div>`;
   const kpis = `<div class="okpis" aria-label="Тойм">${_kpi('okpi-n', `Захиалга · ${escapeHtml(_kAll ? _pr.tag : _kLbl)}`, saleN.toLocaleString('mn-MN') + _cmpN,
-      _ls.median == null ? 'баталгаажсан' : `дунджаар ${_ls.median} хоногийн өмнө`,
+      _ls.median == null ? 'баталгаажсан' : `арга хэмжээнээс дунджаар ${_ls.median} хоногийн өмнө захиалдаг`,
       _ls.median == null ? '' : `Захиалга ирсэн өдрөөс арга хэмжээ хүртэлх хоног (медиан). ${_ls.sameDay} нь тэр өдрөө, ${_ls.within2} нь 2 хоногийн дотор, ${_ls.over14} нь 2 долоо хоногоос эрт ирсэн.`)}${
     _seeMoney ? _kpi('okpi-rev', `Борлуулалт · ${escapeHtml(_kAll ? _pr.tag : _kLbl)}`, `<span class="osum-rev">${fmtMoney(sumTotal)}</span>${_cmpS}`, 'ноорог, цуцалсан ороогүй', 'Барьцаа хасагдсан (буцаадаг тул орлого биш).') : ''}${
     _seeMoney ? _kpi('sum-pipeline', _kAll ? 'Ноорог' : 'Ноорог · ' + escapeHtml(_kLbl), String(_draftE.length), `боломжит ${fmtMoney(sumDraft)}`, 'Ноорог захиалгын нийт дүн — хэдэн төгрөгний үнийн санал явсныг харуулна. Борлуулалт БИШ, санхүүд ОРОХГҮЙ.') : ''}</div>`;
@@ -28671,6 +28687,20 @@ function taskPtsHistOpen() {
   if (state.tpHistOpen !== undefined) return !!state.tpHistOpen;
   return !(typeof matchMedia === 'function' && matchMedia('(max-width: 720px)').matches);
 }
+/* «Миний ажил»-ын ДЭЭД нимгэн мөр (2026-12-17, ҮАХ захирал: «цэвэрхэн, минимал»): «🎯 2026-12 · 0 оноо · +0 · −0».
+   Дарвал доор нь бүтэн карт (`taskPtsMineCardHtml`, өөрчлөгдөөгүй) нээгдэнэ. Тоо = `taskPtsByPerson` (ганц эх сурвалж).
+   Хүснэгтийн толгойн ДЭЭР байрлана (өмнө нь «Даалгавар / Хариуцагч» толгойн доор карт байсан). */
+function taskPtsFoldHtml() {
+  const card = taskPtsMineCardHtml();
+  if (!card) return '';
+  if (!taskPtsCfg().from) return card;   // идэвхжүүлэх санал (CEO) — нугалахгүй
+  const month = state.tpMonth || todayStr().slice(0, 7);
+  const r = taskPtsByPerson(month)[state.me] || { earn: 0, pen: 0, net: 0 };
+  const net = `${r.net > 0 ? '+' : r.net < 0 ? '−' : ''}${Math.abs(r.net)}`;
+  return `<details class="tp-fold" data-tp-fold${state.tpFoldOpen ? ' open' : ''}><summary class="tp-fold-sum">
+    <span>🎯 ${escapeHtml(month)} · <b class="${r.net < 0 ? 'tp-neg' : r.net > 0 ? 'tp-pos' : ''}">${net}</b> оноо</span>
+    <span class="tp-fold-sub">+${r.earn} · −${r.pen}</span><span class="tp-fold-more">Дэлгэрэнгүй</span></summary>${card}</details>`;
+}
 // «Миний ажил» дээрх карт — ажилтан өөрийн сарын оноо, нэмэгдсэн/хасагдсан түүхээ харна. Дүн = `taskPtsByPerson` (Цалин/Тойм-той ижил).
 function taskPtsMineCardHtml() {
   const cfg = taskPtsCfg();
@@ -28747,6 +28777,7 @@ function attachTaskPtsHandlers(root) {
   scope.querySelectorAll('[data-tp-activate]').forEach(b => { b.onclick = taskPtsActivate; });
   scope.querySelectorAll('[data-tp-cfg]').forEach(b => { b.onclick = openTaskPtsCfgModal; });
   scope.querySelectorAll('[data-tp-hist]').forEach(d => { d.ontoggle = () => { state.tpHistOpen = d.open; }; });
+  scope.querySelectorAll('[data-tp-fold]').forEach(d => { d.ontoggle = () => { state.tpFoldOpen = d.open; }; });
   scope.querySelectorAll('[data-tp-more]').forEach(b => { b.onclick = () => taskPtsLedgerModal(b.dataset.tpMore, memberName(b.dataset.tpMore), b.dataset.tpMonth); });
   scope.querySelectorAll('[data-tp-xls]').forEach(b => { b.onclick = () => taskPtsExportExcel(b.dataset.tpXls, b.dataset.tpXkey || ''); });
   scope.querySelectorAll('[data-tp-nav]').forEach(b => { b.onclick = () => { state.tpMonth = taskPtsShiftMonth(state.tpMonth || todayStr().slice(0, 7), Number(b.dataset.tpNav)); render(); }; });
@@ -52244,6 +52275,12 @@ function renderRow(t) {
       : '<span class="rate-pending">★ Үнэлгээ хүлээж буй</span>';
   }
 
+  // «Миний ажил»: хариуцагч үргэлж ТА — баганад «Өгсөн» хүнийг харуулна (2026-12-17, ҮАХ захирал «ойлгомжтой»)
+  const _mineCol = state.view === 'mine';
+  const _who = _mineCol ? (t.createdBy || t.assignee) : t.assignee;
+  const _whoName = _mineCol && (!t.createdBy || samePerson(t.createdBy, state.me)) ? 'Өөрөө' : memberName(_who);
+  // ⚠ Доорх IIFE дотор `const can = canDeleteTask(t)` нь глобал `can()`-ийг дарна — эрхийг ЭНД бодно.
+  const _canCancel = taskCancelable(t) && can('tasks.delete');
   // Status dot — shows current task state subtly
   const statusClass = t.status === 'done' ? 'done'
                     : t.status === 'in_progress' ? 'in_progress'
@@ -52258,11 +52295,11 @@ function renderRow(t) {
       <div class="task-title" data-act="open">${titleHtml}${extraHtml}</div>
       <div class="task-meta" data-act="open">
         <span class="status-dot ${statusClass}" title="${statusClass === 'in_progress' ? 'Хийгдэж байна' : statusClass === 'declined' ? 'Татгалзсан' : statusClass === 'done' ? 'Дууссан' : 'Шинэ'}"></span>
-        <span class="meta-mobile-only avatar-circle sm meta-avatar">${escapeHtml(memberInitials(t.assignee))}</span>
-        <span class="meta-mobile-only meta-name">${escapeHtml(memberName(t.assignee))}${taskCoKeys(t).length ? ' +' + taskCoKeys(t).length : ''}</span>
+        <span class="meta-mobile-only avatar-circle sm meta-avatar">${escapeHtml(memberInitials(_who))}</span>
+        <span class="meta-mobile-only meta-name">${_mineCol ? 'Өгсөн: ' + escapeHtml(_whoName) : escapeHtml(memberName(t.assignee)) + (taskCoKeys(t).length ? ' +' + taskCoKeys(t).length : '')}</span>
         ${t.due ? `<span class="meta-mobile-only meta-dot"></span><span class="meta-mobile-only meta-due ${dc || 'none'}">${fmtDate(t.due)}</span>` : ''}
         ${t.priority && t.priority !== 'none' ? `<span class="meta-mobile-only meta-prio ${t.priority}">●</span>` : ''}
-        ${t.createdBy && t.createdBy !== t.assignee
+        ${t.createdBy && t.createdBy !== t.assignee && !_mineCol
           ? `<span class="meta-desktop-only meta-dot"></span><span class="meta-desktop-only delegated-from">${escapeHtml(memberName(t.createdBy))}</span>`
           : ''}
         ${t._isFinance && t.purpose
@@ -52275,8 +52312,8 @@ function renderRow(t) {
     </div>
     <div class="col-assignee">
       <span class="assignee-chip" data-act="open" title="${escapeHtml(t.createdBy && t.createdBy !== t.assignee ? memberName(t.createdBy) + ' → ' + memberName(t.assignee) : 'Өөрөө оноосон')}">
-        <span class="avatar">${escapeHtml(memberInitials(t.assignee))}</span>
-        <span class="name">${escapeHtml(memberName(t.assignee))}</span>
+        <span class="avatar">${escapeHtml(memberInitials(_who))}</span>
+        <span class="name">${escapeHtml(_whoName)}</span>
       </span>
     </div>
     <div class="col-due">
@@ -52294,6 +52331,8 @@ function renderRow(t) {
       ${isFinance ? '' : '<button class="row-menu-btn" title="Шуурхай үйлдэл" data-act="menu">⋯</button>'}
       ${(() => {
         const can = canDeleteTask(t);
+        // ✕ Цуцлах — дуусаагүй энгийн ажилд ИЛ товч (2026-12-17, ҮАХ захирал: «ноорог үүссэн бараа» цуцлах товчгүй гацсан)
+        if (can.ok && _canCancel) return '<button class="delete-btn task-cancel-btn" title="Ажлыг цуцлах — архивт орно, оноо хасахгүй" data-act="cancel">✕ Цуцлах</button>';
         if (can.ok) return '<button class="delete-btn" title="Устгах" data-act="delete">×</button>';
         const who = can.creator ? can.creator.name : 'дээд тушаалтан';
         return `<button class="delete-btn locked" title="${escapeHtml(who)} үүсгэсэн — устгах эрхгүй" data-act="locked">🔒</button>`;
@@ -52309,6 +52348,7 @@ function renderRow(t) {
     if (act === 'rate') { e.stopPropagation(); saveTaskQuality(t.id, +actEl.dataset.rateVal); return; }   // мөрөн дээр шууд ★ чанарын үнэлгээ (модал нээхгүй)
     if (act === 'menu') { e.stopPropagation(); openRowMenu(t, actEl); return; }
     if (act === 'delete') { deleteTask(t.id); return; }
+    if (act === 'cancel') { e.stopPropagation(); cancelTask(t.id); return; }
     if (act === 'locked') {
       const can = canDeleteTask(t);
       const who = can.creator ? `${can.creator.name} (${can.creator.role})` : 'дээд албан тушаалтан';
@@ -52389,7 +52429,8 @@ function openRowMenu(t, anchorEl) {
   if (canEdit.all) items.push({ label: 'Хугацаа солих', icon: '📅', fn: () => changeDueQuick(t) });
   items.push({ label: 'Дэлгэрэнгүй', icon: '✎', fn: () => openTaskModal(t.id) });
   const del = canDeleteTask(t);
-  if (del.ok) items.push({ label: 'Устгах', icon: '🗑', danger: true, fn: () => deleteTask(t.id) });
+  if (del.ok && taskCancelable(t) && can('tasks.delete')) items.push({ label: 'Ажлыг цуцлах', icon: '✕', danger: true, fn: () => cancelTask(t.id) });
+  else if (del.ok) items.push({ label: 'Устгах', icon: '🗑', danger: true, fn: () => deleteTask(t.id) });
 
   const menu = document.createElement('div');
   menu.className = 'row-action-menu';
@@ -52667,6 +52708,38 @@ async function deleteTask(id) {
   saveTask(t, true, hardDelete);
   render();
   showToast(hardDelete ? 'Устгалаа' : 'Архивт орлоо (сэргээж болно)', 'success', 2200);
+}
+
+/* ═══ ✕ АЖЛЫГ ЦУЦЛАХ (2026-12-17, ҮАХ захирал) ═══════════════════════════════
+   «Ноорог үүссэн бараа» мэт хэрэггүй болсон ажлыг цуцлах товч ил харагддаггүй байсан (мөрийн × нь
+   хоёр дахь мөрөнд унаж, hover-оор л гардаг байв). Цуцлах = хэний ч буруу биш, ажил хэрэггүй болсон:
+   • ЗӨВХӨН soft — `status='deleted'` (Архивт орж сэргээж болно). ⛔ Хатуу устгал ХИЙХГҮЙ.
+   • Оноо хасахгүй (`taskPtsEligible` устгасныг тооцохгүй). Ажилтны буруу бол «⛔ Гүйцэтгээгүй гэж хаах» (−оноо) — тусдаа.
+   • Эрх = устгах эрхтэй ИЖИЛ (`can('tasks.delete')` + `canDeleteTask`). Захиалгын авто-ажил хамаарахгүй.
+   • Хариуцагч(ид)-д «✕ Ажил цуцлагдлаа» push (шалтгаантай бол хамт). Шалтгаан заавал биш → `activity`-д. */
+function taskCancelable(t) {
+  if (!t || t.kind === 'finance_request' || t._isFinance || parseStageTaskId(t.id)) return false;
+  return t.status !== 'done' && t.status !== 'deleted';
+}
+async function cancelTask(id) {
+  const t = state.tasks.find(x => x.id === id);
+  if (!t || !taskCancelable(t)) return;
+  if (!can('tasks.delete')) { showToast('Танд ажил цуцлах эрх олгогдоогүй', 'warn', 3000); return; }
+  const check = canDeleteTask(t);
+  if (!check.ok) { deleteTask(id); return; }   // эрхгүй шалтгааныг deleteTask-ийн ижил мессежээр хэлнэ
+  const subs = t.kind === 'act_parent' ? state.tasks.filter(x => x.parent_id === t.id) : [];
+  const txt = await showPrompt(`«${t.title}»${subs.length ? ` + ${subs.length} дэд ажил` : ''} цуцлагдаж архивт орно (сэргээж болно). Оноо хасахгүй. Шалтгаан (заавал биш):`,
+    { title: '✕ Ажлыг цуцлах', placeholder: 'Жиш. захиалга цуцлагдсан', okText: 'Цуцлах', cancelText: 'Болих' });
+  if (txt === null || txt === undefined) return;
+  const why = String(txt).replace(/\s+/g, ' ').trim().slice(0, 300);
+  const now = new Date().toISOString();
+  [t, ...subs].forEach(x => { x.status = 'deleted'; x.updated = now; logTaskActivity(x, 'cancelled', why ? { reason: why } : {}); });
+  saveTask(t, true, false);
+  subs.forEach(s => saveTask(s, true, false));
+  const notify = new Set([t.assignee, ...taskCoKeys(t)].filter(Boolean));
+  notify.forEach(k => taskPush(k, '✕ Ажил цуцлагдлаа', `${t.title}${why ? ': ' + why : ''}`, t.id));
+  render();
+  showToast('✕ Ажил цуцлагдлаа · Архивт орлоо (сэргээж болно)', 'success', 2500);
 }
 
 /* ─── Bulk action — олон task сонгож нэг дороос үйлдэл хийх ─── */
@@ -53247,6 +53320,10 @@ function renderTaskActionButtons(t) {
   if (_tpEl && (state.me === t.createdBy || taskIsMgmt(state.me)) && status !== 'done' && status !== 'declined') {
     btns.push(`<button class="btn btn-action" data-action="failclose">⛔ Гүйцэтгээгүй — хаах</button>`);
   }
+  // ✕ Ажлыг цуцлах — ажил хэрэггүй болсон (оноо хасахгүй, архивт). Устгах эрхтэй хүнд л (`cancelTask`).
+  if (taskCancelable(t) && canDeleteTask(t).ok && can('tasks.delete')) {
+    btns.push(`<button class="btn btn-action" data-action="cancel">✕ Ажлыг цуцлах</button>`);
+  }
   // Эхлүүлэх — open эсвэл declined
   if (canAct && (status === 'open' || status === 'declined')) {
     btns.push(`<button class="btn btn-action" data-action="start">Эхлүүлэх</button>`);
@@ -53306,6 +53383,7 @@ async function handleTaskAction(taskId, action) {
   if (action === 'ack') { await taskAck(taskId); renderTaskActionButtons(t); return; }
   if (action === 'extend') { taskRequestExtension(taskId); return; }
   if (action === 'failclose') { await taskFailClose(taskId); return; }
+  if (action === 'cancel') { closeTaskModal(); await cancelTask(taskId); return; }
   if (action === 'start') {
     await changeTaskStatus(taskId, 'in_progress');
     showToast('Ажил эхэлсэн', 'success');

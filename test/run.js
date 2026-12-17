@@ -3528,6 +3528,35 @@ function finish() {
     ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt, ordersFiltOpen: saved.fo,
     ordersPay: savedF.pay, ordersDep: savedF.dep, ordersCust: savedF.cust, ordersTodaySub: savedF.sub });
 }
+// 34н) Захиалгын хуудас цэвэрлэх (2026-12-17, CEO): толгой нэг удаа · авах хэлбэр нэрний ард дүрс · 0 бүлэг бүдэг · «Архив →» · тайлбар
+{
+  const st = vm.runInContext('state', sandbox);
+  const RO = vm.runInContext('renderOrders', sandbox);
+  const saved = { ceo: st.isCEO, me: st.me, mp: st.memberPerms, ao: st.appOrders, bo: st.bqOrders, o: st.orders, f: st.ordersFilter, q: st.ordersSearch,
+    pg: st.ordersPage, cal: st.ordersCal, per: st.ordersPeriod, sel: st.ordersSelected, srt: st.ordersSort, fo: st.ordersFiltOpen,
+    pay: st.ordersPay, dep: st.ordersDep, cust: st.ordersCust };
+  const pad = n => String(n).padStart(2, '0');
+  const day = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
+  const mk = (n, s, extra) => Object.assign({ id: 'c9_' + n, number: n, status: 'reserved', _app: true, customer: 'Ц' + n, total_mnt: 100000, paid_mnt: 100000,
+    starts_at: s + 'T10:00:00', stops_at: s + 'T18:00:00', created_at: day(-4), items: [{ name: 'Майхан', qty: 1, price: 100000 }] }, extra || {});
+  st.appOrders = [mk(1, day(0)), mk(2, day(2), { delivery_address: 'БЗД 3-р хороо' }), mk(3, day(5))];
+  Object.assign(st, { bqOrders: [], orders: [], isCEO: true, me: 'CEO1', memberPerms: {}, ordersSearch: '', ordersPage: 1, ordersCal: false, ordersSort: 'smart',
+    ordersSelected: new Set(), ordersPeriod: 'all', ordersFiltOpen: false, ordersFilter: 'all', ordersPay: '', ordersDep: '', ordersCust: '' });
+  const h = String(RO());
+  eq((h.match(/class="otable-head"/g) || []).length, 1, 'жагсаалт: хүснэгтийн толгой ганц удаа (огноо бүрт давтагдахгүй)');
+  ok((h.match(/class="ogroup /g) || []).length >= 3, 'жагсаалт: огнооны бүлгүүд хэвээр');
+  ok(!/<span>Авах хэлбэр<\/span>/.test(h), 'хүснэгт: «Авах хэлбэр» багана хасагдсан');
+  ok(/data-row-oid="c9_2"[\s\S]*?<span class="br-dlv-i br-dlv-i-out" title="Хүргэлттэй"/.test(h) && /<span class="br-dlv-i br-dlv-i-pick" title="Ирж авна"/.test(h), 'хүснэгт: нэрний ард авах хэлбэрийн дүрс');
+  ok(/class="ordv-tab ordv-tab-zero" data-ofilter="dlv"|class="ordv-tab[^"]*ordv-tab-zero[^"]*" data-ofilter="unpaid"/.test(h) && !/ordv-tab-zero" data-ofilter="all"/.test(h), 'зүүн цэс: 0 тоотой бүлэг бүдэг');
+  ok(/<span class="oarch-l">Дууссан, архив<\/span><span class="oarch-ls">Архив<\/span> →/.test(h), 'утас: «Архив →» богино нэр');
+  ok(/арга хэмжээнээс дунджаар \d+ хоногийн өмнө захиалдаг/.test(h), 'тойм: «арга хэмжээнээс дунджаар N хоногийн өмнө захиалдаг»');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  ok(/\.br-dates \{ grid-column: 5; \}/.test(css) && /\.br-pay-cell \{ grid-column: 7;/.test(css), 'хүснэгт: 7 багана');
+  ok(/\.ordv-tabs \.ordv-tab-zero \.ordv-tab-n \{ visibility: hidden; \}/.test(css), 'зүүн цэс: 0 тоо нуугдана');
+  Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, appOrders: saved.ao, bqOrders: saved.bo, orders: saved.o, ordersFilter: saved.f,
+    ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt, ordersFiltOpen: saved.fo,
+    ordersPay: saved.pay, ordersDep: saved.dep, ordersCust: saved.cust });
+}
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон
 {
   const ON  = vm.runInContext('STAGE_AUTOTASK_ENABLED', sandbox);
@@ -28191,6 +28220,62 @@ async function swFetchTests() {
     for (const n of Object.keys(keep.orig)) { if (keep.orig[n] === undefined) delete sandbox[n]; else sandbox[n] = keep.orig[n]; }
     st.tasks = keep.tasks; st.me = keep.me; st.isCEO = keep.ceo; st.appConfig = keep.cfg;
   }
+});
+
+// (17) ✕ АЖЛЫГ ЦУЦЛАХ (2026-12-17, ҮАХ захирал) — серверт ҮНЭХЭЭР дуудаж шалгана: soft (status='deleted'), оноо хасахгүй,
+//      хариуцагчид мэдэгдэнэ, «Болих» дарвал юу ч өөрчлөгдөхгүй, захиалгын авто-ажил/дууссан ажил цуцлагдахгүй.
+(globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {
+  const runIn = (code) => vm.runInContext(code, sandbox);
+  const st = runIn('state');
+  const keep = { tasks: st.tasks, me: st.me, ceo: st.isCEO, orig: {} };
+  const stub = (n, f) => { keep.orig[n] = sandbox[n]; sandbox[n] = f; };
+  const pushes = [], saves = [], toasts = [];
+  let answer = 'Захиалга цуцлагдсан';
+  stub('pushBroadcast', (to, p) => pushes.push([to, p]));
+  stub('saveTask', async (t, del, hard) => { saves.push({ id: t.id, status: t.status, del: !!del, hard: !!hard }); });
+  stub('showToast', (m) => toasts.push(String(m)));
+  stub('showPrompt', async () => answer);
+  stub('render', () => {});
+  stub('can', (k) => k === 'tasks.delete');
+  const T = (o) => Object.assign({ id: 'C1', title: 'Ноорог үүссэн бараа', assignee: '99112233', co_assignees: '99445566', createdBy: '88000001', status: 'open', due: '2026-11-30', priority: 'med', created: Date.now() - 5 * 864e5, kind: '', comments: [], activity: [] }, o || {});
+  try {
+    st.isCEO = false; st.me = '88000001';
+    let t = T(); st.tasks = [t];
+    eq(F.taskCancelable(t), true, 'цуцлах: дуусаагүй энгийн ажил цуцлагдана');
+    await F.cancelTask('C1');
+    eq([t.status, saves.length, saves[0] && saves[0].del, saves[0] && saves[0].hard], ['deleted', 1, true, false], '⛔ цуцлах: ЗӨВХӨН soft (status=deleted, hard_delete БИШ) — серверт ҮНЭХЭЭР илгээнэ');
+    ok(t.activity.some(a => a.action === 'cancelled' && a.details.reason === 'Захиалга цуцлагдсан'), 'цуцлах: шалтгаан activity-д бичигдэнэ');
+    eq(pushes.map(p => p[0]).sort(), ['99112233', '99445566'], 'цуцлах: хариуцагч ба хамтран гүйцэтгэгчид мэдэгдэнэ');
+    ok(/Ажил цуцлагдлаа/.test(pushes[0][1].title) && /Захиалга цуцлагдсан/.test(pushes[0][1].body), 'цуцлах: мэдэгдэлд шалтгаан орно');
+    eq(F.taskPtsEligible(t, { from: '2000-01-01' }), false, 'цуцлах: цуцалсан ажилд оноо (хасалт ч) тооцогдохгүй');
+    // «Болих» → юу ч өөрчлөгдөхгүй
+    answer = null; saves.length = 0; pushes.length = 0; t = T(); st.tasks = [t];
+    await F.cancelTask('C1');
+    eq([t.status, saves.length, pushes.length], ['open', 0, 0], 'цуцлах: «Болих» дарвал төлөв, хадгалалт, мэдэгдэл үгүй');
+    // Шалтгаангүй (хоосон) — цуцлагдана
+    answer = '  '; t = T(); st.tasks = [t];
+    await F.cancelTask('C1');
+    eq(t.status, 'deleted', 'цуцлах: шалтгаан заавал биш');
+    // Цуцлагдахгүй: дууссан, захиалгын авто-ажил, санхүүгийн хүсэлт
+    eq([F.taskCancelable(T({ status: 'done' })), F.taskCancelable(T({ id: 'ordstage__1832__clean' })), F.taskCancelable(T({ kind: 'finance_request' }))], [false, false, false], 'цуцлах: дууссан/захиалгын авто-ажил/санхүүгийн хүсэлт цуцлах товчгүй');
+    // Эрхгүй бол цуцлахгүй
+    stub('can', () => false); answer = 'x'; saves.length = 0; t = T(); st.tasks = [t];
+    await F.cancelTask('C1');
+    eq([t.status, saves.length], ['open', 0], '⛔ цуцлах: tasks.delete эрхгүй бол цуцлахгүй');
+  } finally {
+    for (const n of Object.keys(keep.orig)) { if (keep.orig[n] === undefined) delete sandbox[n]; else sandbox[n] = keep.orig[n]; }
+    st.tasks = keep.tasks; st.me = keep.me; st.isCEO = keep.ceo;
+  }
+  // scan: мөрийн багана = толгойн багана = 6 (2026-12-17: 5 байсан тул ⋯/✕ хоёр дахь мөрөнд унаж байв)
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const rowCols = (css.match(/\n\.task-row \{\s*display: grid;\s*grid-template-columns: ([^;]+);/) || [])[1] || '';
+  const headCols = (css.match(/\.table-head \{\s*display: grid;\s*grid-template-columns: ([^;]+);/) || [])[1] || '';
+  const nCols = (v) => v.replace(/minmax\([^)]*\)/g, 'x').trim().split(/\s+/).length;
+  const headDivs = ((html.match(/<div class="table-head">([^]*?)<div id="task-list">/) || [])[1] || '').match(/<div>/g) || [];
+  eq([nCols(rowCols), rowCols === headCols, headDivs.length], [6, true, 6], '⛔ scan: .task-row = .table-head = 6 багана (мөрийн 6 хүүхэд)');
+  ok(!/data-status="week"|data-status="month"/.test(html.slice(html.indexOf('id="task-filters"'), html.indexOf('id="fin-filters"'))), 'scan: ажлын шүүлтүүр = Бүгд · Идэвхтэй · Хоцорсон · Өнөөдөр · Дууссан (долоо хоног/сар хасагдсан)');
+  eq(runIn('state').statusFilter === 'open' || /statusFilter: 'open'/.test(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8')), true, 'шүүлтүүр: нээхэд «Идэвхтэй»');
 });
 
 // ═══ ЛОКАЛ САНАХ ОЙ ДҮҮРЭХЭД АПП ҮХЭХГҮЙ (2026-11-14, issue #953, fp 98a185fa06e4) ═══

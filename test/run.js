@@ -3545,13 +3545,13 @@ function finish() {
   const h = String(RO());
   eq((h.match(/class="otable-head"/g) || []).length, 1, 'жагсаалт: хүснэгтийн толгой ганц удаа (огноо бүрт давтагдахгүй)');
   ok((h.match(/class="ogroup /g) || []).length >= 3, 'жагсаалт: огнооны бүлгүүд хэвээр');
-  ok(!/<span>Авах хэлбэр<\/span>/.test(h), 'хүснэгт: «Авах хэлбэр» багана хасагдсан');
-  ok(/data-row-oid="c9_2"[\s\S]*?<span class="br-dlv-i br-dlv-i-out" title="Хүргэлттэй"/.test(h) && /<span class="br-dlv-i br-dlv-i-pick" title="Ирж авна"/.test(h), 'хүснэгт: нэрний ард авах хэлбэрийн дүрс');
+  ok(/<span>Төлөв<\/span><span>Авах хэлбэр<\/span><span>Хугацаа<\/span>/.test(h), 'хүснэгт: «Авах хэлбэр» багана буцаж ирсэн (2026-12-17, CEO: шошготой нь дээр)');
+  ok(/data-row-oid="c9_2"[\s\S]*?<span class="br-dlv br-dlv-out" title="Хүргэлттэй"/.test(h) && /<span class="br-dlv br-dlv-pick" title="Ирж авна"/.test(h) && !/br-dlv-i/.test(h), 'хүснэгт: авах хэлбэр шошготой баганад, нэрний ард дүрсгүй');
   ok(/class="ordv-tab ordv-tab-zero" data-ofilter="dlv"|class="ordv-tab[^"]*ordv-tab-zero[^"]*" data-ofilter="unpaid"/.test(h) && !/ordv-tab-zero" data-ofilter="all"/.test(h), 'зүүн цэс: 0 тоотой бүлэг бүдэг');
   ok(/<span class="oarch-l">Дууссан, архив<\/span><span class="oarch-ls">Архив<\/span> →/.test(h), 'утас: «Архив →» богино нэр');
   ok(/арга хэмжээнээс дунджаар \d+ хоногийн өмнө захиалдаг/.test(h), 'тойм: «арга хэмжээнээс дунджаар N хоногийн өмнө захиалдаг»');
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
-  ok(/\.br-dates \{ grid-column: 5; \}/.test(css) && /\.br-pay-cell \{ grid-column: 7;/.test(css), 'хүснэгт: 7 багана');
+  ok(/\.br-dates \{ grid-column: 6; \}/.test(css) && /\.br-pay-cell \{ grid-column: 8;/.test(css) && !/\.br-dlv-cell \{ display: none; \}/.test(css), 'хүснэгт: 8 багана (Авах хэлбэр буцсан)');
   ok(/\.ordv-tabs \.ordv-tab-zero \.ordv-tab-n \{ visibility: hidden; \}/.test(css), 'зүүн цэс: 0 тоо нуугдана');
   Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, appOrders: saved.ao, bqOrders: saved.bo, orders: saved.o, ordersFilter: saved.f,
     ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt, ordersFiltOpen: saved.fo,

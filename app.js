@@ -11474,7 +11474,7 @@ function orderListRow(e, k, todayStr) {
   return `<details class="olist-row${_money ? '' : ' compact'}${String(o.status) === 'draft' ? ' is-draft' : ''} sf-${orderStatusFamily(o.status)} ${urgCls}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
     <span class="br-sel">${selBox}</span>
     <span class="br-id"><span class="br-num">#${o.number ?? ''}</span></span>
-    <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust-txt"><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${chips}</span></span>
+    <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust-txt"><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${chips}</span><span class="br-dlv-i ${_dlv ? 'br-dlv-i-out' : 'br-dlv-i-pick'}" title="${_dlv ? 'Хүргэлттэй' : 'Ирж авна'}" aria-label="${_dlv ? 'Хүргэлттэй' : 'Ирж авна'}">${rowIcon(_dlv ? 'truck' : 'store')}</span></span>
     ${statusCell}
     <span class="br-mtag">${_mtag}</span>
     <span class="br-dlv-cell">${dlvBadge}</span>
@@ -11562,8 +11562,9 @@ function orderListHtml(shown, todayStr, cap, grouped, headHtml, from) {
   const byDay = grouped === 'day';
   const gOf = (o) => byDay ? orderStartDay(o) : orderTimeGroup(o, todayStr);
   if (grouped) shown.forEach(e => { const g = gOf(e.o); nOf[g] = (nOf[g] || 0) + 1; });
-  // Толгой мөр нь хүснэгт БҮРИЙН дотор (бүлэг бүр өөрийн толгойтой карт — шинэ загвар).
-  let out = '', cur = null, open = false;
+  // Толгой мөр ЗӨВХӨН эхний хүснэгтэд (2026-12-17, CEO: огноо бүрт давтагдаж байв).
+  let out = '', cur = null, open = false, headDone = false;
+  const _head = () => { if (headDone) return ''; headDone = true; return headHtml || ''; };
   const _f = Number(from) || 0;   // хуудасны эхлэл — бүлгийн тоо (nOf) БҮХ жагсаалтаас
   shown.slice(_f, _f + cap).forEach(e => {
     if (grouped) {
@@ -11572,10 +11573,10 @@ function orderListHtml(shown, todayStr, cap, grouped, headHtml, from) {
         cur = g;
         const m = byDay ? orderDayGroupMeta(g, todayStr) : orderGroupInfo(g);
         const sub = byDay ? (m.dated ? `· ${nOf[g]} захиалга` : `· ${orderDateLabel(g)} · ${nOf[g]} захиалга`) : orderGroupSub(g, todayStr, nOf[g]);
-        out += (open ? '</div>' : '') + `<div class="ogroup ${m.cls}"><span class="og-dot"></span><span class="og-l">${m.label}</span><span class="og-sub">${escapeHtml(sub)}</span></div><div class="otable">${headHtml || ''}`;
+        out += (open ? '</div>' : '') + `<div class="ogroup ${m.cls}"><span class="og-dot"></span><span class="og-l">${m.label}</span><span class="og-sub">${escapeHtml(sub)}</span></div><div class="otable">${_head()}`;
         open = true;
       }
-    } else if (!open) { out += '<div class="otable">' + (headHtml || ''); open = true; }
+    } else if (!open) { out += '<div class="otable">' + _head(); open = true; }
     out += orderListRow(e, e.o.status, todayStr);
   });
   return `<div class="olist">${out}${open ? '</div>' : ''}</div>`;
@@ -12056,7 +12057,7 @@ function renderOrders() {
     && (_tdSub === 'out' ? _tdOut(e) : _tdSub === 'back' ? _tdBack(e) : true));
 
   const _inArch = _ARCH.some(a => a.key === state.ordersFilter);
-  const _tabBtn = (t, on, n, back) => `<button type="button" role="tab" aria-selected="${on}" class="ordv-tab${t.cls ? ' ' + t.cls : ''}${on ? ' on' : ''}${t.hot ? ' ordv-tab-hot' : ''}${t.warn && n ? ' ordv-tab-warn' : ''}" data-ofilter="${back ? 'all' : t.key}"${back ? ' title="Идэвхтэй захиалга руу буцах"' : ''}>${escapeHtml(t.label)}<span class="ordv-tab-n">${n}</span>${back ? '<span class="ordv-tab-x" aria-hidden="true">✕</span>' : ''}</button>`;
+  const _tabBtn = (t, on, n, back) => `<button type="button" role="tab" aria-selected="${on}" class="ordv-tab${t.cls ? ' ' + t.cls : ''}${on ? ' on' : ''}${t.hot ? ' ordv-tab-hot' : ''}${t.warn && n ? ' ordv-tab-warn' : ''}${!n && !on ? ' ordv-tab-zero' : ''}" data-ofilter="${back ? 'all' : t.key}"${back ? ' title="Идэвхтэй захиалга руу буцах"' : ''}>${escapeHtml(t.label)}<span class="ordv-tab-n">${n}</span>${back ? '<span class="ordv-tab-x" aria-hidden="true">✕</span>' : ''}</button>`;
   const _GRPS = [['work', 'Ажил'], ['dlv', 'Хүргэлт'], ['money', 'Мөнгө, бичиг'], ['other', 'Бусад']];
   const _grpHtml = ([g, h]) => {
     const btns = _TABS.filter(t => t.grp === g).map(t => _tabBtn(t, state.ordersFilter === t.key, _nOf(t.key))).join('');
@@ -12071,7 +12072,7 @@ function renderOrders() {
   }
   // Компьютерт зүүн цэсний «Бусад» дотор (side), утсанд шүүлтийн мөрөнд — хоёулаа ижил бүлгүүд.
   function archMenuOf(side) { return `<details class="oarch${side ? ' oarch-side' : ''}">
-      <summary class="oarch-btn">Дууссан, архив →</summary>
+      <summary class="oarch-btn"><span class="oarch-l">Дууссан, архив</span><span class="oarch-ls">${_staffOnly ? 'Дууссан' : 'Архив'}</span> →</summary>
       <div class="oarch-pop">
         ${_ARCH.map(a => `<button type="button" class="oarch-i${state.ordersFilter === a.key ? ' on' : ''}" data-ofilter="${a.key}"><span>${escapeHtml(a.label)}</span><span class="oarch-n">${_nOf(a.key)}</span></button>`).join('')}
         ${canSeeOrderMoney() ? '<div class="oarch-sep"></div>' : ''}
@@ -12141,7 +12142,7 @@ function renderOrders() {
   const sumTotal = _saleE.reduce((s, e) => s + (typeof orderRevenue === 'function' ? orderRevenue(e.o, 'accrual') : e.total), 0);
   const saleN = _saleE.length;
   const _seeMoney = canSeeOrderMoney();   // ⚠ otableHead-д хэрэглэгддэг тул түүнээс ӨМНӨ
-  const otableHead = `<div class="otable-head"><span>${orderCanBulkSelect() ? '<input type="checkbox" class="olist-sel" data-sel-all aria-label="Энэ хуудсын бүх мөрийг сонгох">' : ''}</span><span>#</span><span>Харилцагч</span><span>Төлөв</span><span>Авах хэлбэр</span><span>Хугацаа</span>${_seeMoney ? '<span class="r" title="Дүн = борлуулалт = нийт − барьцаа (буцаадаг тул орлогод ороогүй)">Дүн</span><span class="r">Төлбөр</span>' : '<span></span><span></span>'}</div>`;
+  const otableHead = `<div class="otable-head"><span>${orderCanBulkSelect() ? '<input type="checkbox" class="olist-sel" data-sel-all aria-label="Энэ хуудсын бүх мөрийг сонгох">' : ''}</span><span>#</span><span>Харилцагч</span><span>Төлөв</span><span>Хугацаа</span>${_seeMoney ? '<span class="r" title="Дүн = борлуулалт = нийт − барьцаа (буцаадаг тул орлогод ороогүй)">Дүн</span><span class="r">Төлбөр</span>' : '<span></span><span></span>'}</div>`;
   // Өмнөх ОНЫ мөн сартай (Энэ жил → өмнөх онтой) харьцуулалт. Бүх хугацаанд харьцуулалтгүй.
   // Явж буй сар/жил бол өмнөх оны мөн өдөр хүртэлх хэсэгтэй (бүтэн хугацаатай бол эхэнд худал ▼ гарна).
   let _cmpN = '', _cmpS = '';
@@ -12153,7 +12154,7 @@ function renderOrders() {
   const _ls = leadStats(_sumE.map(e => e.o));
   const _kpi = (cls, label, big, small, title) => `<div class="okpi${cls ? ' ' + cls : ''}"${title ? ` title="${escapeHtml(title)}"` : ''}><span class="okpi-l">${label}</span><b class="okpi-v">${big}</b><span class="okpi-s">${small}</span></div>`;
   const kpis = `<div class="okpis" aria-label="Тойм">${_kpi('okpi-n', `Захиалга · ${escapeHtml(_kAll ? _pr.tag : _kLbl)}`, saleN.toLocaleString('mn-MN') + _cmpN,
-      _ls.median == null ? 'баталгаажсан' : `дунджаар ${_ls.median} хоногийн өмнө`,
+      _ls.median == null ? 'баталгаажсан' : `арга хэмжээнээс дунджаар ${_ls.median} хоногийн өмнө захиалдаг`,
       _ls.median == null ? '' : `Захиалга ирсэн өдрөөс арга хэмжээ хүртэлх хоног (медиан). ${_ls.sameDay} нь тэр өдрөө, ${_ls.within2} нь 2 хоногийн дотор, ${_ls.over14} нь 2 долоо хоногоос эрт ирсэн.`)}${
     _seeMoney ? _kpi('okpi-rev', `Борлуулалт · ${escapeHtml(_kAll ? _pr.tag : _kLbl)}`, `<span class="osum-rev">${fmtMoney(sumTotal)}</span>${_cmpS}`, 'ноорог, цуцалсан ороогүй', 'Барьцаа хасагдсан (буцаадаг тул орлого биш).') : ''}${
     _seeMoney ? _kpi('sum-pipeline', _kAll ? 'Ноорог' : 'Ноорог · ' + escapeHtml(_kLbl), String(_draftE.length), `боломжит ${fmtMoney(sumDraft)}`, 'Ноорог захиалгын нийт дүн — хэдэн төгрөгний үнийн санал явсныг харуулна. Борлуулалт БИШ, санхүүд ОРОХГҮЙ.') : ''}</div>`;

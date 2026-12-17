@@ -3528,6 +3528,35 @@ function finish() {
     ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt, ordersFiltOpen: saved.fo,
     ordersPay: savedF.pay, ordersDep: savedF.dep, ordersCust: savedF.cust, ordersTodaySub: savedF.sub });
 }
+// 34н) Захиалгын хуудас цэвэрлэх (2026-12-17, CEO): толгой нэг удаа · авах хэлбэр нэрний ард дүрс · 0 бүлэг бүдэг · «Архив →» · тайлбар
+{
+  const st = vm.runInContext('state', sandbox);
+  const RO = vm.runInContext('renderOrders', sandbox);
+  const saved = { ceo: st.isCEO, me: st.me, mp: st.memberPerms, ao: st.appOrders, bo: st.bqOrders, o: st.orders, f: st.ordersFilter, q: st.ordersSearch,
+    pg: st.ordersPage, cal: st.ordersCal, per: st.ordersPeriod, sel: st.ordersSelected, srt: st.ordersSort, fo: st.ordersFiltOpen,
+    pay: st.ordersPay, dep: st.ordersDep, cust: st.ordersCust };
+  const pad = n => String(n).padStart(2, '0');
+  const day = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
+  const mk = (n, s, extra) => Object.assign({ id: 'c9_' + n, number: n, status: 'reserved', _app: true, customer: 'Ц' + n, total_mnt: 100000, paid_mnt: 100000,
+    starts_at: s + 'T10:00:00', stops_at: s + 'T18:00:00', created_at: day(-4), items: [{ name: 'Майхан', qty: 1, price: 100000 }] }, extra || {});
+  st.appOrders = [mk(1, day(0)), mk(2, day(2), { delivery_address: 'БЗД 3-р хороо' }), mk(3, day(5))];
+  Object.assign(st, { bqOrders: [], orders: [], isCEO: true, me: 'CEO1', memberPerms: {}, ordersSearch: '', ordersPage: 1, ordersCal: false, ordersSort: 'smart',
+    ordersSelected: new Set(), ordersPeriod: 'all', ordersFiltOpen: false, ordersFilter: 'all', ordersPay: '', ordersDep: '', ordersCust: '' });
+  const h = String(RO());
+  eq((h.match(/class="otable-head"/g) || []).length, 1, 'жагсаалт: хүснэгтийн толгой ганц удаа (огноо бүрт давтагдахгүй)');
+  ok((h.match(/class="ogroup /g) || []).length >= 3, 'жагсаалт: огнооны бүлгүүд хэвээр');
+  ok(!/<span>Авах хэлбэр<\/span>/.test(h), 'хүснэгт: «Авах хэлбэр» багана хасагдсан');
+  ok(/data-row-oid="c9_2"[\s\S]*?<span class="br-dlv-i br-dlv-i-out" title="Хүргэлттэй"/.test(h) && /<span class="br-dlv-i br-dlv-i-pick" title="Ирж авна"/.test(h), 'хүснэгт: нэрний ард авах хэлбэрийн дүрс');
+  ok(/class="ordv-tab ordv-tab-zero" data-ofilter="dlv"|class="ordv-tab[^"]*ordv-tab-zero[^"]*" data-ofilter="unpaid"/.test(h) && !/ordv-tab-zero" data-ofilter="all"/.test(h), 'зүүн цэс: 0 тоотой бүлэг бүдэг');
+  ok(/<span class="oarch-l">Дууссан, архив<\/span><span class="oarch-ls">Архив<\/span> →/.test(h), 'утас: «Архив →» богино нэр');
+  ok(/арга хэмжээнээс дунджаар \d+ хоногийн өмнө захиалдаг/.test(h), 'тойм: «арга хэмжээнээс дунджаар N хоногийн өмнө захиалдаг»');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  ok(/\.br-dates \{ grid-column: 5; \}/.test(css) && /\.br-pay-cell \{ grid-column: 7;/.test(css), 'хүснэгт: 7 багана');
+  ok(/\.ordv-tabs \.ordv-tab-zero \.ordv-tab-n \{ visibility: hidden; \}/.test(css), 'зүүн цэс: 0 тоо нуугдана');
+  Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, appOrders: saved.ao, bqOrders: saved.bo, orders: saved.o, ordersFilter: saved.f,
+    ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt, ordersFiltOpen: saved.fo,
+    ordersPay: saved.pay, ordersDep: saved.dep, ordersCust: saved.cust });
+}
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон
 {
   const ON  = vm.runInContext('STAGE_AUTOTASK_ENABLED', sandbox);

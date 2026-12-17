@@ -82,11 +82,11 @@
        Сүүлийн багана ТОГТМОЛ: «auto» байхад «💵 Төлбөр авах» товчтой мөр
        өргөн, товчгүй мөр 0 болж, 1fr өөр тооцогдон бүх багана мөр бүрт
        өөр байрлалд шилждэг байв (2026-09-04 алдаа). */
-    --otable-cols: 20px 56px minmax(160px, 1fr) 140px 96px 100px 132px;
+    --otable-cols: 20px 56px minmax(160px, 1fr) 140px 120px 96px 100px 132px;
     /* Төлбөрийн товч — «✓ Төлсөн / Дутуу · бүртгэх / + Төлбөр бүртгэх» бүгд ИЖИЛ өргөн */
     --pay-btn-w: 128px;
     --pay-part: color-mix(in srgb, var(--warn) 62%, var(--danger));   /* 2026-12-15: «Дутуу» = улбар шар (шар = Захиалсан) */
-    --otable-cols-side: 20px 56px minmax(96px, 1fr) 124px 92px 100px 128px;   /* зүүн цэстэй үеийн хүснэгт (>1320px) */
+    --otable-cols-side: 20px 56px minmax(96px, 1fr) 124px 112px 92px 100px 128px;   /* зүүн цэстэй үеийн хүснэгт (>1320px) */
     --ord-side-w: 184px;                    /* 2026-12-15: компьютерийн зүүн цэсний өргөн */
     --m-dlv-w: 104px;                       /* утасны картын «Авах хэлбэр» шошгоны өргөн */
 
@@ -104,6 +104,14 @@
     --st-started-solid: #7c3aed;
     --st-draft-solid:   #475569;
     --st-picked:  color-mix(in srgb, #06b6d4 45%, #065f46);
+    /* 2026-12-17 (CEO): Түрээсэнд-ээс ялгагдах 3 төлөв (улаан/шар биш) */
+    --st-out:  #2563eb;   /* Агуулахаас гарсан — хөх */
+    --st-site: #ea580c;   /* Талбайд буулгасан — улбар */
+    --st-down: color-mix(in srgb, #ea580c 30%, #9333ea);   /* Задалсан — ягаан (шинэ hex нэмэхгүй) */
+    /* утасны ДҮҮРЭН шошго — харанхуйд ч ижил тод (Түрээсэнд-ийнх шиг) */
+    --st-out-solid: #2563eb;
+    --st-site-solid: #ea580c;
+    --st-down-solid: color-mix(in srgb, #ea580c 30%, #9333ea);
     --st-cleaned: #15803d;
     --st-done:    #166534;
 
@@ -348,6 +356,9 @@
     --st-booked: var(--warn);
     --st-started: #a5b4fc;
     --st-picked: #06b6d4;
+    --st-out: #60a5fa;
+    --st-site: color-mix(in srgb, #ea580c 70%, white);
+    --st-down: color-mix(in srgb, color-mix(in srgb, #ea580c 30%, #9333ea) 65%, white);
     --st-cleaned: #34d399;
     --st-done: #047857;
     --finance-bg: linear-gradient(135deg, rgba(16,185,129,0.12), rgba(16,185,129,0.04));
@@ -5267,8 +5278,6 @@ body:not(.view-task) #new-task-btn { display: none; }
 /* Хүснэгт (>1320px; доош нь карт) зүүн цэсэнд зай гаргана — 1320px-ийн хил дахин ашиглав */
 @media not all and (max-width: 1320px) {
   .ordv .otable-head, .ordv .olist-row > summary { grid-template-columns: var(--otable-cols-side); }
-  .olist-row > summary .br-dlv-cell { display: none; }
-  .br-cust-cell .br-dlv-i { display: inline-flex; }
 }
 
 /* ── Дүнгийн мөр ── (2026-12-10: 5 карт болсон — дээрх .okpis). Борлуулалтыг тодруулна. */
@@ -5305,9 +5314,9 @@ body:not(.view-task) #new-task-btn { display: none; }
 .br-cust-cell { grid-column: 3; display: flex; align-items: center; gap: 10px; min-width: 0; }
 .br-status-cell { grid-column: 4; display: flex; align-items: center; min-width: 0; }
 .br-dlv-cell { grid-column: 5; display: flex; align-items: center; }
-.br-dates { grid-column: 5; }
-.br-amt { grid-column: 6; }
-.br-pay-cell { grid-column: 7; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 3px; }
+.br-dates { grid-column: 6; }
+.br-amt { grid-column: 7; }
+.br-pay-cell { grid-column: 8; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 3px; }
 .br-num { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .br-av { width: 32px; height: 32px; border-radius: 50%; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; background: var(--av, var(--muted)); color: var(--on-primary); font-size: var(--fs-xs); font-weight: 700; }
 .br-cust-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -5341,15 +5350,14 @@ body:not(.view-task) #new-task-btn { display: none; }
 .br-status.st-cleaned   { --st-fg: var(--st-cleaned); }
 .br-status.st-done      { color: var(--on-primary); background: var(--st-done); }
 .br-status.st-cancelled { --st-fg: var(--muted); text-decoration: line-through; }
+.br-status.st-x-delivering { --st-fg: var(--st-out); }
+.br-status.st-x-installing { --st-fg: var(--st-site); }
+.br-status.st-x-teardown   { --st-fg: var(--st-down); }
 
 /* ── Авах хэлбэр — дүрс + үг, хэлбэрээр ч ялгаатай (дүүрэн / тасархай) ── */
 /* 2026-12-14 (CEO): «арай том» → өндөр, үсэг, дүрс, зай багасав (утсанд ч) */
 .br-dlv { display: inline-flex; align-items: center; gap: 4px; border-radius: var(--r-sm); font-size: var(--fs-xs); font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .br-dlv .ricon { width: 11px; height: 11px; }
-/* 2026-12-17 (CEO): «Авах хэлбэр» багана хасав — хүснэгтэд (>1320px) нэрний ард жижиг дүрс. Карт харагдацад (≤1320px) хуучин дүрс хэвээр. */
-.br-dlv-i { display: none; flex: 0 0 auto; color: var(--muted); }
-.br-dlv-i-out { color: var(--dlv-out); }
-.br-dlv-i .ricon { width: 15px; height: 15px; }
 .oarch-ls { display: none; }
 /* «арга хэмжээнээс дунджаар N хоногийн өмнө захиалдаг» — тасрахгүй, 2 мөрт орно */
 .okpis .okpi-n .okpi-s { white-space: normal; }
@@ -5511,6 +5519,12 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
   .olist-row > summary .br-sel:not(:empty) ~ .br-mtag { grid-column: 3 / 5; }
   .olist-row.sf-booked > summary { box-shadow: inset 4px 0 0 var(--st-booked); }
   .olist-row.sf-started > summary { box-shadow: inset 4px 0 0 var(--st-started-solid); }
+  .olist-row.sx-delivering > summary { box-shadow: inset 4px 0 0 var(--st-out); }
+  .olist-row.sx-installing > summary { box-shadow: inset 4px 0 0 var(--st-site); }
+  .olist-row.sx-teardown > summary { box-shadow: inset 4px 0 0 var(--st-down); }
+  .olist-row > summary .br-status.st-x-delivering { background: var(--st-out-solid); }
+  .olist-row > summary .br-status.st-x-installing { background: var(--st-site-solid); }
+  .olist-row > summary .br-status.st-x-teardown { background: var(--st-down-solid); }
   .olist-row.is-draft > summary { box-shadow: inset 4px 0 0 var(--st-draft); }
   .olist-row > summary .br-dlv-t { display: none; }
   .olist-row > summary .br-dlv { min-width: 0; padding: 3px; border: none; background: none; }

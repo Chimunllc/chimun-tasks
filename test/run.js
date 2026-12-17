@@ -3545,13 +3545,13 @@ function finish() {
   const h = String(RO());
   eq((h.match(/class="otable-head"/g) || []).length, 1, 'жагсаалт: хүснэгтийн толгой ганц удаа (огноо бүрт давтагдахгүй)');
   ok((h.match(/class="ogroup /g) || []).length >= 3, 'жагсаалт: огнооны бүлгүүд хэвээр');
-  ok(!/<span>Авах хэлбэр<\/span>/.test(h), 'хүснэгт: «Авах хэлбэр» багана хасагдсан');
-  ok(/data-row-oid="c9_2"[\s\S]*?<span class="br-dlv-i br-dlv-i-out" title="Хүргэлттэй"/.test(h) && /<span class="br-dlv-i br-dlv-i-pick" title="Ирж авна"/.test(h), 'хүснэгт: нэрний ард авах хэлбэрийн дүрс');
+  ok(/<span>Төлөв<\/span><span>Авах хэлбэр<\/span><span>Хугацаа<\/span>/.test(h), 'хүснэгт: «Авах хэлбэр» багана буцаж ирсэн (2026-12-17, CEO: шошготой нь дээр)');
+  ok(/data-row-oid="c9_2"[\s\S]*?<span class="br-dlv br-dlv-out" title="Хүргэлттэй"/.test(h) && /<span class="br-dlv br-dlv-pick" title="Ирж авна"/.test(h) && !/br-dlv-i/.test(h), 'хүснэгт: авах хэлбэр шошготой баганад, нэрний ард дүрсгүй');
   ok(/class="ordv-tab ordv-tab-zero" data-ofilter="dlv"|class="ordv-tab[^"]*ordv-tab-zero[^"]*" data-ofilter="unpaid"/.test(h) && !/ordv-tab-zero" data-ofilter="all"/.test(h), 'зүүн цэс: 0 тоотой бүлэг бүдэг');
   ok(/<span class="oarch-l">Дууссан, архив<\/span><span class="oarch-ls">Архив<\/span> →/.test(h), 'утас: «Архив →» богино нэр');
   ok(/арга хэмжээнээс дунджаар \d+ хоногийн өмнө захиалдаг/.test(h), 'тойм: «арга хэмжээнээс дунджаар N хоногийн өмнө захиалдаг»');
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
-  ok(/\.br-dates \{ grid-column: 5; \}/.test(css) && /\.br-pay-cell \{ grid-column: 7;/.test(css), 'хүснэгт: 7 багана');
+  ok(/\.br-dates \{ grid-column: 6; \}/.test(css) && /\.br-pay-cell \{ grid-column: 8;/.test(css) && !/\.br-dlv-cell \{ display: none; \}/.test(css), 'хүснэгт: 8 багана (Авах хэлбэр буцсан)');
   ok(/\.ordv-tabs \.ordv-tab-zero \.ordv-tab-n \{ visibility: hidden; \}/.test(css), 'зүүн цэс: 0 тоо нуугдана');
   Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, appOrders: saved.ao, bqOrders: saved.bo, orders: saved.o, ordersFilter: saved.f,
     ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt, ordersFiltOpen: saved.fo,
@@ -3570,6 +3570,23 @@ function finish() {
   ok(st.ordersFilter === 'all' && !/data-ofilter="today"/.test(h) && !/data-otoday=/.test(h), 'Өнөөдөр таб: хадгалсан түлхүүр «Бүгд» рүү, дэд товч гарахгүй');
   ok(/class="ogroup og-today"/.test(h) && /pay-ok">✓ Төлсөн</.test(h), 'Өнөөдөр бүлгийн гарчиг хэвээр, бүрэн төлсөн = «✓ Төлсөн» бичвэр');
   Object.assign(st, { appOrders: saved.ao, ordersFilter: saved.f, isCEO: saved.ceo, me: saved.me });
+}
+// 34п) Төлөв бүр ялгагдана (2026-12-17, CEO): Агуулахаас гарсан / Талбайд буулгасан / Задалсан ≠ Түрээсэнд
+{
+  const st = vm.runInContext('state', sandbox);
+  const ROW = vm.runInContext('orderListRow', sandbox);
+  const AOV = vm.runInContext('appOrderView', sandbox);
+  const saved = { ceo: st.isCEO, me: st.me };
+  st.isCEO = true; st.me = 'CEO1';
+  const mk = (status) => AOV({ id: 'hx_' + status, number: 7, status, _app: true, customer: 'Ө', total_mnt: 100000, paid_mnt: 100000,
+    starts_at: '2026-12-17T10:00:00', stops_at: '2026-12-18T18:00:00', created_at: '2026-12-10', items: [{ name: 'Майхан', qty: 1, price: 100000 }] });
+  const pill = (s) => (String(ROW({ o: mk(s), total: 100000, rev: 100000 }, s, '2026-12-17')).match(/class="(br-status [^"]*)"/) || [])[1];
+  eq([pill('delivering'), pill('installing'), pill('teardown'), pill('rented')].join(' | '),
+    'br-status st-started st-x-delivering | br-status st-started st-x-installing | br-status st-started st-x-teardown | br-status st-started', 'төлөв: 3 төлөв өөрийн өнгийн класстай, Түрээсэнд нил ягаан хэвээр');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  ok(/\.br-status\.st-x-delivering \{ --st-fg: var\(--st-out\); \}/.test(css) && /\.br-status\.st-x-installing \{ --st-fg: var\(--st-site\); \}/.test(css) && /\.br-status\.st-x-teardown   \{ --st-fg: var\(--st-down\); \}/.test(css), 'төлөв: хөх / улбар / ягаан өнгө');
+  ok(!/--st-(out|site|down)[^;]*--danger|--st-(out|site|down):\s*var\(--warn/.test(css), 'төлөв: шинэ өнгө улаан/шар биш');
+  Object.assign(st, { isCEO: saved.ceo, me: saved.me });
 }
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон
 {

@@ -40223,7 +40223,9 @@ function bqOrderCard(o) {
     // «Больсон» = буцаах боломжтой байх ЁСТОЙ. Өмнө нь зөвхөн жагсаалтын багц-сонголтоор
     // сэргээдэг байсан тул бүрэн ТӨЛӨГДСӨН захиалга (төлбөрийн товч гарахгүй) гацдаг байв.
     else if (st === 'deleted' || st === 'canceled') { cxHtml = can('orders.cancel') ? `<button class="btn ofb" data-app-restore="${id}">↩ Сэргээх</button>` : ''; }
-    else if (st !== 'canceled' && st !== 'deleted' && appActive) {
+    // 2026-12-17 (CEO): хүсэлт ИРСЭН бол архивласан/дууссан захиалгад ч «Батлах / Татгалзах» гарна (№1725) —
+    // эс бөгөөс «⏳ Цуцлах хүсэлт» дараалалд үүрд гацна. Хүсэлтгүй бол идэвхгүй төлөвт шинэ цуцлах товч ГАРАХГҮЙ.
+    else if (st !== 'canceled' && st !== 'deleted' && (appActive || req)) {
       if (req) {
         cxHtml = `<span class="order-cx-req">⏳ Цуцлах хүсэлт${req.by ? ' · ' + escapeHtml(memberName(req.by) || req.by) : ''}${req.reason ? ' — ' + escapeHtml(req.reason) : ''}</span>`;
         if (canApproveCancel()) cxHtml += `<button class="btn ofb ofb-danger-solid" data-cx-approve="${id}">✓ Цуцлахыг батлах</button><button class="btn ofb" data-cx-reject="${id}">✕ Татгалзах</button>`;
@@ -40281,7 +40283,8 @@ function bqOrderCard(o) {
         add('invoice', st !== 'draft' && st !== 'canceled' && st !== 'deleted' && (o.items && o.items.length) && (can('orders.pay') || state.isCEO) ? `<button class="btn ofb" data-app-invoice="${id}" title="Төлбөрийн нэхэмжлэх — PDF татна">🧾 Нэхэмжлэх</button>` : '');
         // ⛔ цуцлах/устгах ҮРГЭЛЖ «Бусад» дотор — санамсаргүй дарагдахгүй. «↩ Сэргээх» (цуцалсан/больсон) нь
         //   хор хөнөөлгүй, батлах цонхтой тул ил товч (2026-12-15 CEO: ганц захиалга сэргээх).
-        if (st === 'canceled' || st === 'deleted') { if (cxHtml) rows.pri.push(cxHtml); } else add('cancel', cxHtml);
+        //   Цуцлах ХҮСЭЛТ шийдвэр хүлээж байвал «Батлах / Татгалзах» мөн ил (2026-12-17, №1725 — «Бусад» дотор нуугдахгүй).
+        if (st === 'canceled' || st === 'deleted' || cancelReqOf(o.note)) { if (cxHtml) rows.pri.push(cxHtml); } else add('cancel', cxHtml);
         return `<div class="order-foot">${rows.pri.join('')}${rows.more.length
           ? `<details class="ord-more"><summary class="ord-more-s">⋯ Бусад (${rows.more.length})</summary><div class="ord-more-row">${rows.more.join('')}</div></details>`
           : ''}</div>`;

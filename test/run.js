@@ -3571,6 +3571,23 @@ function finish() {
   ok(/class="ogroup og-today"/.test(h) && /pay-ok">✓ Төлсөн</.test(h), 'Өнөөдөр бүлгийн гарчиг хэвээр, бүрэн төлсөн = «✓ Төлсөн» бичвэр');
   Object.assign(st, { appOrders: saved.ao, ordersFilter: saved.f, isCEO: saved.ceo, me: saved.me });
 }
+// 34п) Төлөв бүр ялгагдана (2026-12-17, CEO): Агуулахаас гарсан / Талбайд буулгасан / Задалсан ≠ Түрээсэнд
+{
+  const st = vm.runInContext('state', sandbox);
+  const ROW = vm.runInContext('orderListRow', sandbox);
+  const AOV = vm.runInContext('appOrderView', sandbox);
+  const saved = { ceo: st.isCEO, me: st.me };
+  st.isCEO = true; st.me = 'CEO1';
+  const mk = (status) => AOV({ id: 'hx_' + status, number: 7, status, _app: true, customer: 'Ө', total_mnt: 100000, paid_mnt: 100000,
+    starts_at: '2026-12-17T10:00:00', stops_at: '2026-12-18T18:00:00', created_at: '2026-12-10', items: [{ name: 'Майхан', qty: 1, price: 100000 }] });
+  const pill = (s) => (String(ROW({ o: mk(s), total: 100000, rev: 100000 }, s, '2026-12-17')).match(/class="(br-status [^"]*)"/) || [])[1];
+  eq([pill('delivering'), pill('installing'), pill('teardown'), pill('rented')].join(' | '),
+    'br-status st-started st-x-delivering | br-status st-started st-x-installing | br-status st-started st-x-teardown | br-status st-started', 'төлөв: 3 төлөв өөрийн өнгийн класстай, Түрээсэнд нил ягаан хэвээр');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  ok(/\.br-status\.st-x-delivering \{ --st-fg: var\(--st-out\); \}/.test(css) && /\.br-status\.st-x-installing \{ --st-fg: var\(--st-site\); \}/.test(css) && /\.br-status\.st-x-teardown   \{ --st-fg: var\(--st-down\); \}/.test(css), 'төлөв: хөх / улбар / ягаан өнгө');
+  ok(!/--st-(out|site|down)[^;]*--danger|--st-(out|site|down):\s*var\(--warn/.test(css), 'төлөв: шинэ өнгө улаан/шар биш');
+  Object.assign(st, { isCEO: saved.ceo, me: saved.me });
+}
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон
 {
   const ON  = vm.runInContext('STAGE_AUTOTASK_ENABLED', sandbox);

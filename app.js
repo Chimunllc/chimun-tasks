@@ -11269,6 +11269,10 @@ const ORDER_STATUS_FAMILY = {
   canceled: 'cancelled', deleted: 'cancelled',
 };
 function orderStatusFamily(status) { return ORDER_STATUS_FAMILY[String(status || '')] || 'booked'; }
+// 2026-12-17 (CEO): «Агуулахаас гарсан / Талбайд буулгасан / Задалсан» нь Түрээсэнд-тэй (нил ягаан) НЭГ өнгөтэй
+//   болж ялгагдахаа байсан (№1017-оос хойш). Гэр бүл (7) хэвээр, эдгээр 3 төлөв ӨӨРИЙН өнгөтэй (CSS .st-x-*, .sx-*).
+const ORDER_STATUS_OWN_HUE = new Set(['delivering', 'installing', 'teardown']);
+function orderStatusHueCls(status, pre) { const s = String(status || ''); return ORDER_STATUS_OWN_HUE.has(s) ? ` ${pre}${s}` : ''; }
 // Авлага үүсгэдэг төлөвүүд = ORDER_BUCKETS-ийн 'active' + 'done' + 'archived' (баталгаажсан
 // захиалга, мөнгө нь ирсэн эсвэл ирэх ёстой). Ноорог / цуцалсан / больсон = авлага БИШ.
 // ⚠ ORDER_BUCKETS-аас ГАРГАЖ авав — гараар бичсэн жагсаалт дамжлагын шинэ шат нэмэгдэхэд
@@ -11466,7 +11470,7 @@ function orderListRow(e, k, todayStr) {
   // 2026-12-15 (CEO): «Түрээсэнд»-ийн хажууд буцах өдөр. Хоцорсон бол ЗӨВХӨН тайлбар улаан —
   // төлөвийн товч нил ягаан хэвээр (Түрээсэнд ХЭЗЭЭ Ч улаан биш). «Захиалсан»-д «гарна» тайлбар БАЙХГҮЙ.
   const _retHint = orderRentHint(o, todayStr);
-  const statusCell = `<span class="br-status-cell"><span class="br-status st-${orderStatusFamily(o.status)}">${escapeHtml(_st.label || o.status || '')}</span>${_retHint}</span>`;
+  const statusCell = `<span class="br-status-cell"><span class="br-status st-${orderStatusFamily(o.status)}${orderStatusHueCls(o.status, 'st-x-')}">${escapeHtml(_st.label || o.status || '')}</span>${_retHint}</span>`;
   // Шошгууд харилцагчийн нүдэнд — нээхгүйгээр харагдана (цуцлах хүсэлт өмнө ЗӨВХӨН
   // самбарын мөрөнд гардаг байсан тул жагсаалтад үл үзэгдэж байв).
   // Цуцалсан/устгасан мөрөнд шалтгааныг ЖАГСААЛТААС харагдуулна (нээх шаардлагагүй)
@@ -11486,7 +11490,7 @@ function orderListRow(e, k, todayStr) {
   // «N мессеж» нь ердийн тохиолдол тул утсанд гаргахгүй. Өргөн дэлгэцэд нуугдана (CSS).
   const _mtag = (_money ? [badChip, cxChip, cxReasonChip] : [badChip, cxChip]).find(Boolean) || '';
   const _custNm = orderCustName(o);   // байгууллагын захиалгад = байгууллага (гэрээний тал)
-  return `<details class="olist-row${_money ? '' : ' compact'}${String(o.status) === 'draft' ? ' is-draft' : ''} sf-${orderStatusFamily(o.status)} ${urgCls}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
+  return `<details class="olist-row${_money ? '' : ' compact'}${String(o.status) === 'draft' ? ' is-draft' : ''} sf-${orderStatusFamily(o.status)} ${urgCls}${orderStatusHueCls(o.status, 'sx-')}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
     <span class="br-sel">${selBox}</span>
     <span class="br-id"><span class="br-num">#${o.number ?? ''}</span></span>
     <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust-txt"><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${chips}</span></span>

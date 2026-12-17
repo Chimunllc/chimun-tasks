@@ -550,9 +550,11 @@
    8 дүрэм · 202 тунхаглал · 144 !important байв. grid-template-columns нь
    computed утга дээр ПИКСЭЛ болж бодогддог тул зөвхөн үүнийг эх кодоос авав
    (бусад нь хэмжилтээс). */
+/* ⛔ 6 БАГАНА = мөрийн 6 хүүхэд (чагт · ажил · хариуцагч · хугацаа · зэрэглэл · үйлдэл) ба `.table-head`-тэй ИЖИЛ.
+   2026-12-17 хүртэл 5 багана байсан тул «⋯ / ×» хоёр дахь мөрөнд унаж, цуцлах товч харагддаггүй байв. */
 .task-row {
   display: grid;
-  grid-template-columns: 24px 1fr auto auto auto;
+  grid-template-columns: 24px minmax(0, 1fr) 150px 150px 96px 96px;
   align-items: center;
   gap: 12px;
   padding: 10px 16px;
@@ -571,8 +573,9 @@
 }
 @media (max-width: 720px) {
   .task-row {
-    /* Утсанд: чагт · агуулга · chevron. Ажилтан/огноо/зэрэглэл нь мета мөрөнд ордог. */
-    grid-template-columns: 24px 1fr 16px;
+    /* Утсанд: чагт · агуулга · ⋯ · chevron. Ажилтан/огноо/зэрэглэл нь мета мөрөнд ордог.
+       (⋯ цэсэнд «Ажлыг цуцлах»; «✕ Цуцлах» товч утсанд нуугдана — мета мөрийг дарж байв.) */
+    grid-template-columns: 24px minmax(0, 1fr) auto 16px;
     gap: 0 12px;
     min-height: 44px;
   }
@@ -745,7 +748,8 @@
   /* TASKS */
   .table-head {
     display: grid;
-    grid-template-columns: 26px 1fr 160px 130px 110px 36px;
+    grid-template-columns: 24px minmax(0, 1fr) 150px 150px 96px 96px;   /* = .task-row */
+    gap: 12px;
     padding: 10px 8px;
     color: var(--muted);
     font-size: 11px;
@@ -876,6 +880,11 @@
     transition: all var(--duration) var(--ease);
   }
   .task-row:hover .delete-btn { opacity: 1; }
+  /* ✕ Цуцлах — үргэлж ил (hover-оор нуугдвал «товч байхгүй» мэт харагддаг байв) */
+  .delete-btn.task-cancel-btn {
+    opacity: 1; font-size: var(--fs-sm); white-space: nowrap;
+    padding: var(--space-1) var(--space-2); border: 1px solid var(--border); color: var(--muted);
+  }
   .delete-btn:hover { color: var(--danger); background: var(--danger-soft); }
   .delete-btn.locked { cursor: not-allowed; opacity: 0.5; }
   .delete-btn.locked:hover { color: var(--muted); background: transparent; }
@@ -1373,7 +1382,7 @@
     .task-row:hover { transform: none; }
     .task-row::after {
       content: '›';
-      grid-column: 3;
+      grid-column: 4;
       color: var(--muted-soft);
       font-size: 20px; line-height: 1;
       text-align: right;
@@ -1394,6 +1403,7 @@
     .col-due, .col-priority { display: none; }
     /* Устгах товч мобайлд үргэлж харагдана */
     .delete-btn { opacity: 1; padding: 4px; }
+    .delete-btn.task-cancel-btn { display: none; }
     /* Long meta-г overflow хийхэд "..." болгоно */
     .task-meta .delegated-from,
     .task-meta .meta-project {
@@ -11959,3 +11969,16 @@ select.no-asar-len {
   .ocm-c { padding: 6px var(--space-2); }
   .ocm-c strong { font-size: var(--fs-sm); }
 }
+
+/* ═══ «Миний ажил» — онооны нимгэн мөр (2026-12-17). Дарвал бүтэн `.tp-card` нээгдэнэ. ═══ */
+#task-top:empty { display: none; }
+#task-top { padding: var(--space-2) 0 0; }
+.tp-fold { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel-hover); }
+.tp-fold > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3); cursor: pointer; list-style: none; font-size: var(--fs-md); }
+.tp-fold > summary::-webkit-details-marker { display: none; }
+.tp-fold-sub { color: var(--muted); font-size: var(--fs-sm); }
+.tp-fold-more { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
+.tp-fold-more::after { content: ' ›'; }
+.tp-fold[open] .tp-fold-more::after { content: ' ˅'; }
+.tp-fold[open] > .tp-card { margin: 0; border: 0; border-top: 1px solid var(--border); border-radius: 0 0 var(--r-md) var(--r-md); }

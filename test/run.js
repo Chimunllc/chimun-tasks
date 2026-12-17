@@ -3477,6 +3477,17 @@ function finish() {
   ok(/data-cx-approve="cx_1727"/.test(h3), 'буцаагдсан + хүсэлт: «Батлах» гарна');
   Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, appOrders: saved.ao });
 }
+// 34л) Цуцлах хүсэлт БАТЛАХАД: архивласан (идэвхгүй) → ҮРГЭЛЖ «Цуцалсан», идэвхтэй 0₮ → «Больсон» хэвээр (2026-12-17, CEO)
+{
+  const T = vm.runInContext('cancelApproveTarget', sandbox);
+  const o = (status, paid) => ({ status, total_mnt: 500000, paid_mnt: paid, note: '' });
+  eq(T(o('archived', 0)), 'canceled', 'цуцлах батлах: архивласан 0₮ → Цуцалсан');
+  eq(T(o('returned', 0)) + ',' + T(o('archived', 200000)), 'canceled,canceled', 'цуцлах батлах: буцаагдсан 0₮ / архивласан мөнгөтэй → Цуцалсан');
+  eq(T(o('reserved', 0)), 'deleted', 'цуцлах батлах: идэвхтэй 0₮ → Больсон (хуучин дүрэм)');
+  eq(T(o('reserved', 200000)), 'canceled', 'цуцлах батлах: идэвхтэй мөнгөтэй → Цуцалсан (хуучин дүрэм)');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  ok(/const to2 = cancelApproveTarget\(o\);\s*\n\s*bqUpdateStatus\(oid, to2/.test(src.replace(/\r\n/g, '\n')), 'цуцлах батлах: bqUpdateStatus-аар (хаасан сарын түгжээтэй)');
+}
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон
 {
   const ON  = vm.runInContext('STAGE_AUTOTASK_ENABLED', sandbox);

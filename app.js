@@ -38378,6 +38378,10 @@ function orderPaidAmount(o) {
 }
 // 'deleted' | 'canceled' — цэвэр функц (DOM-гүй) тул тестлэгдэнэ.
 function orderCloseAction(o) { return orderPaidAmount(o) > 0 ? 'canceled' : 'deleted'; }
+// Цуцлах хүсэлт БАТЛАХАД очих төлөв. Идэвхтэй захиалга: төлбөргүй → «Больсон», мөнгөтэй → «Цуцалсан» (orderCloseAction).
+// Архивласан/дууссан/буцаагдсан (идэвхгүй) захиалга: ҮРГЭЛЖ «Цуцалсан» — 0₮ ч гэсэн (2026-12-17, CEO, №1725).
+const ORDER_CX_ACTIVE_ST = ['draft', 'reserved', 'preparation', 'cleaning', 'ready', 'started', 'prepared', 'delivering', 'rented', 'returning'];
+function cancelApproveTarget(o) { return ORDER_CX_ACTIVE_ST.includes(String((o && o.status) || '')) ? orderCloseAction(o) : 'canceled'; }
 function orderCloseLabel(o) { return orderCloseAction(o) === 'deleted' ? '🚫 Больсон' : '✕ Цуцлах'; }
 function cancelReqOf(note) { const m = String(note || '').match(_CXRQ_RE); return m ? { by: m[1], date: m[2], reason: m[3].trim() } : null; }
 function setCancelReq(note, by, date, reason) {
@@ -38604,7 +38608,7 @@ async function approveOrderCancel(oid) {
   if (!o) return; const req = cancelReqOf(o.note);
   if (!(await showConfirm(`#${o.number ?? ''} цуцлахыг батлах уу?\n\nШалтгаан: ${req ? req.reason : '—'}`, { okText: 'Батлах', danger: true }))) return;
   o.note = clearCancelReq(o.note);   // хүсэлтийн token-г арилгаад
-  const to2 = orderCloseAction(o);
+  const to2 = cancelApproveTarget(o);
   bqUpdateStatus(oid, to2, { reason: (req && req.reason) || 'Баталсан', toast: to2 === 'deleted' ? 'Устгахыг баталлаа' : 'Цуцлахыг баталлаа' });
 }
 async function rejectOrderCancel(oid) {

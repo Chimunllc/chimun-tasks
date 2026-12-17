@@ -4641,6 +4641,8 @@ function render() {
   if (state._renderedView !== state.view) { state._renderedView = state.view; if (typeof refreshViewData === 'function') setTimeout(refreshViewData, 0); }
   // Захиалгын хуудас утсанд өөрийн баруун дээд «+»-тэй (≤640px) — доод нийтлэг «+» (FAB) давхардахгүй (CSS)
   if (document.body && document.body.classList) document.body.classList.toggle('view-orders', state.view === 'orders');
+  // Толгойн «+ Шинэ» (ДААЛГАВАР үүсгэх) зөвхөн ажлын хуудсанд — бусад хуудсанд давхардахгүй (2026-12-17, CEO)
+  if (document.body && document.body.classList) document.body.classList.toggle('view-task', ['mine', 'delegated'].includes(state.view));
   const blSel = document.getElementById('branch-lens');
   if (blSel) {
     const allowed = allowedLenses();
@@ -12030,7 +12032,7 @@ function renderOrders() {
   const _prThis = orderPeriodRange('this', todayStr), _prPrev = orderPeriodRange('prev', todayStr), _prYear = orderPeriodRange('year', todayStr);
   const _pmOpts = [['this', _prThis.chip], ['prev', _prPrev.chip], ['year', _prYear.chip], ['all', 'Бүх хугацаа']]
     .concat(yms.filter(m => m !== _prThis.month && m !== _prPrev.month).map(m => [m, m]));
-  const ymSelect = `<select id="orders-period-m" class="ofilt-sel operiod-m" aria-label="Хугацаа">${_pmOpts.map(([v, l]) => `<option value="${v}"${_pr.key === v ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`;
+  const ymSelect = `<select id="orders-period-m" class="ofilt-sel operiod-m${ORDER_PERIOD_FREE_TABS.has(state.ordersFilter) ? ' operiod-off' : ''}" aria-label="Хугацаа">${_pmOpts.map(([v, l]) => `<option value="${v}"${_pr.key === v ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`;
   const paySelect = _sel('orders-pay', payF, [['', 'Төлбөр: бүгд'], ['unpaid', 'Төлөгдөөгүй'], ['partial', 'Дутуу'], ['paid', 'Бүрэн']]);
   const depSelect = _sel('orders-dep', depF, [['', 'Барьцаа: бүгд'], ['held', 'Барьцаатай'], ['returned', 'Буцаасан'], ['none', 'Барьцаагүй']]);
   const custSelect = _sel('orders-cust', custF, [['', 'Харилцагч: бүгд'], ['person', 'Хувь хүн'], ['org', 'Байгууллага']]);
@@ -12120,11 +12122,17 @@ function renderOrders() {
 
   // ── ТОЙМ = 5 КАРТ (2026-12-10). Өмнө нь нэг урт өгүүлбэр 2 мөрт урсдаг байв. ──
   // ⛔ Тоо ӨМНӨХ тоймын мөртэй ЯГ ИЖИЛ: хуучин «Бүгд»-ийн багц (цуцалсан/больсноос бусад бүх захиалга,
-  // сар/хайлт/шүүлтүүрээр). Таб солиход тойм ӨӨРЧЛӨГДӨХГҮЙ — энэ сарын тойм хэвээр.
+  // сар/хайлт/шүүлтүүрээр).
+  // 2026-12-17 (CEO): тойм картууд СОНГОСОН ТАБЫГ ДАГАНА — «Өнөөдөр» дарвал өнөөдрийн, «7 хоног» дарвал
+  //   7 хоногийн тоо, борлуулалт (жагсаалтад харагдаж буй багцаас). Хугацаа ашигладаг таб → сонгосон
+  //   хугацаа; ашигладаггүй (Өнөөдөр, 7 хоног г.м.) → өөрийн цонх. Харьцуулалт (▲%) зөвхөн «Бүгд»-д.
+  //   «Ноорог» таб = «Бүгд»-тэй ижил тойм (ноорогийн тоо, дүн нь «Ноорог» картад аль хэдийн бий).
   // Борлуулалт = ноорог + цуцалсныг ТООЛОХГҮЙ (бодит захиалга л). Барьцаа = буцаадаг өр тул
   // орлогоос ХАСна (orderRevenue, Санхүү тайлантай нийцүүлэв — app/M-Event total_mnt-д барьцаа орсон).
   // ⛔ Тойм = ЗӨВХӨН сонгосон хугацаа (хэтэрсэн ажлын нэмэлтгүй) — «Захиалга · 2026-12» гэдэг нь тэр сарын тоо.
-  const _perE = baseAll.filter(e => orderInPeriod(e, _pr));
+  const _fk = state.ordersFilter, _kAll = _fk === 'all' || _fk === 'draft', _kFree = ORDER_PERIOD_FREE_TABS.has(_fk);
+  const _kLbl = (_TABS.find(t => t.key === _fk) || _ARCH.find(a => a.key === _fk) || {}).label || '';
+  const _perE = _kAll ? baseAll.filter(e => orderInPeriod(e, _pr)) : (_kFree ? shown : shown.filter(e => orderInPeriod(e, _pr)));
   const _sumE = _perE.filter(e => !['canceled', 'deleted'].includes(bucketOf(e.o.status)));
   const _saleE = _sumE.filter(e => !['draft', 'canceled', 'deleted'].includes(String(e.o.status)));
   // Боломжит борлуулалт — зөвхөн харуулах зорилготой, санхүүд хэзээ ч орохгүй.
@@ -12137,18 +12145,18 @@ function renderOrders() {
   // Өмнөх ОНЫ мөн сартай (Энэ жил → өмнөх онтой) харьцуулалт. Бүх хугацаанд харьцуулалтгүй.
   // Явж буй сар/жил бол өмнөх оны мөн өдөр хүртэлх хэсэгтэй (бүтэн хугацаатай бол эхэнд худал ▼ гарна).
   let _cmpN = '', _cmpS = '';
-  if (_pr.cmpFrom) {
+  if (_kAll && _pr.cmpFrom) {
     const _ps = orderSalesOf(baseAll.filter(e => e.ym >= _pr.cmpFrom && e.ym <= _pr.cmpTo && (!_pr.cmpUpTo || String(e.date || '').slice(0, 10) <= _pr.cmpUpTo)));
     _cmpN = orderCmpHtml(orderPctChange(saleN, _ps.n), !!_pr.cmpUpTo, _pr.cmpLabel);
     _cmpS = orderCmpHtml(orderPctChange(sumTotal, _ps.sum), !!_pr.cmpUpTo, _pr.cmpLabel);
   }
   const _ls = leadStats(_sumE.map(e => e.o));
   const _kpi = (cls, label, big, small, title) => `<div class="okpi${cls ? ' ' + cls : ''}"${title ? ` title="${escapeHtml(title)}"` : ''}><span class="okpi-l">${label}</span><b class="okpi-v">${big}</b><span class="okpi-s">${small}</span></div>`;
-  const kpis = `<div class="okpis" aria-label="Тойм">${_kpi('okpi-n', `Захиалга · ${escapeHtml(_pr.tag)}`, saleN.toLocaleString('mn-MN') + _cmpN,
+  const kpis = `<div class="okpis" aria-label="Тойм">${_kpi('okpi-n', `Захиалга · ${escapeHtml(_kAll ? _pr.tag : _kLbl)}`, saleN.toLocaleString('mn-MN') + _cmpN,
       _ls.median == null ? 'баталгаажсан' : `дунджаар ${_ls.median} хоногийн өмнө`,
       _ls.median == null ? '' : `Захиалга ирсэн өдрөөс арга хэмжээ хүртэлх хоног (медиан). ${_ls.sameDay} нь тэр өдрөө, ${_ls.within2} нь 2 хоногийн дотор, ${_ls.over14} нь 2 долоо хоногоос эрт ирсэн.`)}${
-    _seeMoney ? _kpi('okpi-rev', `Борлуулалт · ${escapeHtml(_pr.tag)}`, `<span class="osum-rev">${fmtMoney(sumTotal)}</span>${_cmpS}`, 'ноорог, цуцалсан ороогүй', 'Барьцаа хасагдсан (буцаадаг тул орлого биш).') : ''}${
-    _seeMoney ? _kpi('sum-pipeline', 'Ноорог', String(_draftE.length), `боломжит ${fmtMoney(sumDraft)}`, 'Ноорог захиалгын нийт дүн — хэдэн төгрөгний үнийн санал явсныг харуулна. Борлуулалт БИШ, санхүүд ОРОХГҮЙ.') : ''}</div>`;
+    _seeMoney ? _kpi('okpi-rev', `Борлуулалт · ${escapeHtml(_kAll ? _pr.tag : _kLbl)}`, `<span class="osum-rev">${fmtMoney(sumTotal)}</span>${_cmpS}`, 'ноорог, цуцалсан ороогүй', 'Барьцаа хасагдсан (буцаадаг тул орлого биш).') : ''}${
+    _seeMoney ? _kpi('sum-pipeline', _kAll ? 'Ноорог' : 'Ноорог · ' + escapeHtml(_kLbl), String(_draftE.length), `боломжит ${fmtMoney(sumDraft)}`, 'Ноорог захиалгын нийт дүн — хэдэн төгрөгний үнийн санал явсныг харуулна. Борлуулалт БИШ, санхүүд ОРОХГҮЙ.') : ''}</div>`;
   // 2026-12-14 (CEO): «Сайтаас» ба «Илгээгээгүй» картыг хасав — хэрэггүй гэж үзсэн.
   const cxSum = (() => {
     // Цуцалсан/устгасан харагдац — ЯАГААД алдсаныг шалтгаанаар тоолж харуулна.
@@ -12161,9 +12169,11 @@ function renderOrders() {
   // ── ХУУДАСЛАЛТ — 30 мөр, бүлгийн гарчиг хадгалагдана. (Өмнө нь эхний 200-г л харуулдаг байв.) ──
   // Шүүлт/хайлт/эрэмбэ өөрчлөгдвөл 1-р хуудас руу буцна.
   // ── ХУГАЦААНЫ ЧИП (Алхам 1) — тойм картын дээр. Утсанд нуугдана (оронд нь хайлтын мөрийн «12-р сар ▾»).
-  const _pChip = (k, label) => `<button type="button" class="operiod-c${_pr.key === k ? ' on' : ''}" data-operiod="${k}" aria-pressed="${_pr.key === k}">${label}</button>`;
+  // Хугацаа ашигладаггүй табад (Өнөөдөр, 7 хоног…) чип БҮДЭГ, дарагдсан харагдахгүй (2026-12-17, CEO)
+  const _pOff = !_kAll && _kFree;
+  const _pChip = (k, label) => `<button type="button" class="operiod-c${_pr.key === k && !_pOff ? ' on' : ''}" data-operiod="${k}" aria-pressed="${_pr.key === k && !_pOff}">${label}</button>`;
   const _pCustom = !ORDER_PERIOD_KEYS.includes(_pr.key);
-  const periodHtml = `<div class="operiod" role="group" aria-label="Хугацаа">${_pChip('this', 'Энэ сар')}${_pChip('prev', 'Өмнөх сар')}${_pChip('year', 'Энэ жил')}${_pChip('all', 'Бүх хугацаа')}<label class="operiod-c operiod-ym${_pCustom ? ' on' : ''}"><span aria-hidden="true">📅</span><select id="orders-period-ym" aria-label="Сар сонгох"><option value="">Сар сонгох</option>${yms.map(m => `<option value="${m}"${_pCustom && _pr.month === m ? ' selected' : ''}>${m}</option>`).join('')}</select></label></div>`;
+  const periodHtml = `<div class="operiod${_pOff ? ' operiod-off' : ''}" role="group" aria-label="Хугацаа"${_pOff ? ' title="Энэ таб хугацаанаас үл хамаарна"' : ''}>${_pChip('this', 'Энэ сар')}${_pChip('prev', 'Өмнөх сар')}${_pChip('year', 'Энэ жил')}${_pChip('all', 'Бүх хугацаа')}<label class="operiod-c operiod-ym${_pCustom && !_pOff ? ' on' : ''}"><span aria-hidden="true">📅</span><select id="orders-period-ym" aria-label="Сар сонгох"><option value="">Сар сонгох</option>${yms.map(m => `<option value="${m}"${_pCustom && _pr.month === m ? ' selected' : ''}>${m}</option>`).join('')}</select></label></div>`;
   const _sig = [state.ordersFilter, _tdSub, _pr.key, q, payF, depF, custF, state.ordersSort].join('|');
   if (state._ordersSig !== _sig) { state._ordersSig = _sig; state.ordersPage = 1; }
   const _pages = Math.max(1, Math.ceil(shown.length / ORDER_PAGE_SIZE));

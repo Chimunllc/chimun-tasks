@@ -3488,6 +3488,46 @@ function finish() {
   const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
   ok(/const to2 = cancelApproveTarget\(o\);\s*\n\s*bqUpdateStatus\(oid, to2/.test(src.replace(/\r\n/g, '\n')), 'цуцлах батлах: bqUpdateStatus-аар (хаасан сарын түгжээтэй)');
 }
+// 34м) Тойм таб дагана · «Захиалсан» компьютерт · хугацааны чип бүдэг · «+ Шинэ» зөвхөн ажлын хуудсанд (2026-12-17, CEO)
+{
+  const st = vm.runInContext('state', sandbox);
+  const RO = vm.runInContext('renderOrders', sandbox);
+  const saved = { ceo: st.isCEO, me: st.me, mp: st.memberPerms, ao: st.appOrders, bo: st.bqOrders, o: st.orders, f: st.ordersFilter, q: st.ordersSearch,
+    pg: st.ordersPage, cal: st.ordersCal, per: st.ordersPeriod, sel: st.ordersSelected, srt: st.ordersSort, fo: st.ordersFiltOpen };
+  const pad = n => String(n).padStart(2, '0');
+  const day = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
+  const mk = (n, status, s, amt) => ({ id: 'k8_' + n, number: n, status, _app: true, customer: 'К' + n, total_mnt: amt, paid_mnt: status === 'draft' ? 0 : amt,
+    starts_at: s + 'T10:00:00', stops_at: s + 'T18:00:00', created_at: day(-1), items: [{ name: 'Майхан', qty: 1, price: amt }] });
+  st.appOrders = [mk(1, 'reserved', day(0), 100000), mk(2, 'reserved', day(3), 200000), mk(3, 'draft', day(0), 400000), mk(4, 'rented', day(-1), 800000)];
+  st.bqOrders = []; st.orders = []; st.isCEO = true; st.me = 'CEO1'; st.memberPerms = {}; st.ordersSearch = ''; st.ordersPage = 1; st.ordersCal = false;
+  st.ordersSort = 'smart'; st.ordersSelected = new Set(); st.ordersPeriod = 'all'; st.ordersFiltOpen = false;
+  const savedF = { pay: st.ordersPay, dep: st.ordersDep, cust: st.ordersCust, sub: st.ordersTodaySub };
+  st.ordersPay = ''; st.ordersDep = ''; st.ordersCust = ''; st.ordersTodaySub = '';
+  const kpiN = (x) => Number(((x.match(/<span class="okpi-l">Захиалга · [^<]*<\/span><b class="okpi-v">(\d+)/) || [])[1]));
+  const lbl = (x) => (x.match(/<span class="okpi-l">(Захиалга · [^<]*)</) || [])[1];
+  const rev = (x) => (x.match(/class="osum-rev">([^<]*)</) || [])[1];
+  const FM = vm.runInContext('fmtMoney', sandbox), REV = vm.runInContext('orderRevenue', sandbox);
+  st.ordersFilter = 'all'; const hA = String(RO());
+  st.ordersFilter = 'today'; const hT = String(RO());
+  st.ordersFilter = 'booked'; const hB = String(RO());
+  eq(kpiN(hA), 3, 'тойм таб дагана: Бүгд = бүх баталгаажсан');
+  eq(kpiN(hT) + '|' + lbl(hT), '1|Захиалга · Өнөөдөр', 'тойм таб дагана: Өнөөдөр → өнөөдрийн тоо, шошго');
+  eq(rev(hT), FM(REV(st.appOrders[0], 'accrual')), 'тойм таб дагана: Өнөөдөр → өнөөдрийн борлуулалт (ноорог ороогүй)');
+  eq(kpiN(hB) + '|' + lbl(hB), '2|Захиалга · Захиалсан', 'тойм таб дагана: Захиалсан → гараагүй баталгаажсан');
+  ok(/Ноорог · Өнөөдөр<\/span><b class="okpi-v">1</.test(hT), 'тойм таб дагана: Ноорог карт ч табаар');
+  ok(!/okpi-cmp/.test(hT), 'тойм таб дагана: харьцуулалт зөвхөн Бүгд-д');
+  ok(/class="operiod operiod-off"/.test(hT) && !/class="operiod-c on"/.test(hT) && !/operiod-off/.test(hA), 'хугацааны чип: Өнөөдөр табад бүдэг, дарагдаагүй');
+  ok(/class="ordv-tab ordv-tab-m ordv-tab-booked[^"]*" data-ofilter="booked"/.test(hA), 'Захиалсан таб: Бүгд-ийн дараа');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  ok(/\.ordv-tabs \.ordv-tab-m:not\(\.ordv-tab-booked\) \{ display: none; \}/.test(css), 'Захиалсан таб: компьютерт нуугдахгүй');
+  ok(/body:not\(\.view-task\) #new-task-btn \{ display: none; \}/.test(css), '«+ Шинэ»: ажлын бус хуудсанд нуугдана');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  ok(/classList\.toggle\('view-task', \['mine', 'delegated'\]\.includes\(state\.view\)\)/.test(src), '«+ Шинэ»: Миний ажил, Хуваарилсан ажил хуудсанд л');
+  ok(/^\.okpis \.okpi-cmp \{ display: block;[^}]*white-space: normal; \}/m.test(css), 'Борлуулалт харьцуулалт: картаас халихгүй');
+  Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, appOrders: saved.ao, bqOrders: saved.bo, orders: saved.o, ordersFilter: saved.f,
+    ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt, ordersFiltOpen: saved.fo,
+    ordersPay: savedF.pay, ordersDep: savedF.dep, ordersCust: savedF.cust, ordersTodaySub: savedF.sub });
+}
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон
 {
   const ON  = vm.runInContext('STAGE_AUTOTASK_ENABLED', sandbox);

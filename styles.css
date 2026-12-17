@@ -5163,6 +5163,14 @@ summary.order-items-toggle { cursor: pointer; }
 .okpi-cmp.up { color: var(--ok-ink); }
 .okpi-cmp.down { color: var(--danger); }
 .okpi-cmp-l { font-weight: 500; color: var(--muted); font-size: var(--fs-xs); }
+/* 2026-12-17: харьцуулалт тооны ДООР мөрөнд, картаас халихгүй (1920px дээр хүрээнээс гарч байв) */
+.okpis .okpi-cmp { display: block; margin-left: 0; margin-top: 2px; white-space: normal; }
+/* Хугацаа ашигладаггүй табад чип бүдэг */
+.operiod-off .operiod-c, .operiod-m.operiod-off { opacity: .5; }
+/* Нээсэн карт: дээд мөрийг компьютерт ч давтахгүй (утсанд №1030) */
+.olist-detail .order-head-l > .order-no, .olist-detail .order-head-l > .order-st, .olist-detail .order-head-l > .br-dlv { display: none; }
+/* Толгойн «+ Шинэ» (даалгавар) зөвхөн Миний ажил / Хуваарилсан ажил хуудсанд */
+body:not(.view-task) #new-task-btn { display: none; }
 
 /* ── ТАБУУД — зүүн цэсийг орлов. contain: олон таб утсанд хуудсыг өргөсгөхгүй (зөвхөн мөр нь гүйнэ) ── */
 .ordv-tabs { contain: inline-size; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: var(--space-3); scrollbar-width: none; }
@@ -5234,7 +5242,10 @@ summary.order-items-toggle { cursor: pointer; }
   .ordv-grp-h { display: block; padding: var(--space-1) var(--space-2); font-size: var(--fs-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
   .ordv-tabs .ordv-tab { justify-content: space-between; width: 100%; min-height: 34px; margin: 0; padding: 6px var(--space-2); border-bottom: none; border-radius: var(--r-md); text-align: left; }
   .ordv-tabs .ordv-tab.on { background: color-mix(in srgb, var(--ord-primary) 10%, var(--panel)); }
-  .ordv-tabs .ordv-tab-m { display: none; }
+  .ordv-tabs .ordv-tab-m:not(.ordv-tab-booked) { display: none; }
+  /* «Захиалсан» компьютерт ч (2026-12-17, CEO) — зүүн цэсэнд бусад мөртэй ижил хэлбэр (утсанд шар чип хэвээр) */
+  .ordv-tabs .ordv-tab.ordv-tab-booked { border-color: transparent; }
+  .ordv-tabs .ordv-tab.ordv-tab-booked.on { background: color-mix(in srgb, var(--ord-primary) 10%, var(--panel)); border-color: transparent; color: var(--ord-primary); }
   .ordv-tabs > .ordv-grp > .oarch-side { display: block; margin: 0; }
   .ordv-tabs .oarch-side .oarch-btn { display: block; padding: 7px var(--space-2); }
   .orders-controls > .oarch { display: none; }

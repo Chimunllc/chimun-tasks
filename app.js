@@ -38378,6 +38378,10 @@ function orderPaidAmount(o) {
 }
 // 'deleted' | 'canceled' — цэвэр функц (DOM-гүй) тул тестлэгдэнэ.
 function orderCloseAction(o) { return orderPaidAmount(o) > 0 ? 'canceled' : 'deleted'; }
+// Цуцлах хүсэлт БАТЛАХАД очих төлөв. Идэвхтэй захиалга: төлбөргүй → «Больсон», мөнгөтэй → «Цуцалсан» (orderCloseAction).
+// Архивласан/дууссан/буцаагдсан (идэвхгүй) захиалга: ҮРГЭЛЖ «Цуцалсан» — 0₮ ч гэсэн (2026-12-17, CEO, №1725).
+const ORDER_CX_ACTIVE_ST = ['draft', 'reserved', 'preparation', 'cleaning', 'ready', 'started', 'prepared', 'delivering', 'rented', 'returning'];
+function cancelApproveTarget(o) { return ORDER_CX_ACTIVE_ST.includes(String((o && o.status) || '')) ? orderCloseAction(o) : 'canceled'; }
 function orderCloseLabel(o) { return orderCloseAction(o) === 'deleted' ? '🚫 Больсон' : '✕ Цуцлах'; }
 function cancelReqOf(note) { const m = String(note || '').match(_CXRQ_RE); return m ? { by: m[1], date: m[2], reason: m[3].trim() } : null; }
 function setCancelReq(note, by, date, reason) {
@@ -38604,7 +38608,7 @@ async function approveOrderCancel(oid) {
   if (!o) return; const req = cancelReqOf(o.note);
   if (!(await showConfirm(`#${o.number ?? ''} цуцлахыг батлах уу?\n\nШалтгаан: ${req ? req.reason : '—'}`, { okText: 'Батлах', danger: true }))) return;
   o.note = clearCancelReq(o.note);   // хүсэлтийн token-г арилгаад
-  const to2 = orderCloseAction(o);
+  const to2 = cancelApproveTarget(o);
   bqUpdateStatus(oid, to2, { reason: (req && req.reason) || 'Баталсан', toast: to2 === 'deleted' ? 'Устгахыг баталлаа' : 'Цуцлахыг баталлаа' });
 }
 async function rejectOrderCancel(oid) {
@@ -40223,7 +40227,9 @@ function bqOrderCard(o) {
     // «Больсон» = буцаах боломжтой байх ЁСТОЙ. Өмнө нь зөвхөн жагсаалтын багц-сонголтоор
     // сэргээдэг байсан тул бүрэн ТӨЛӨГДСӨН захиалга (төлбөрийн товч гарахгүй) гацдаг байв.
     else if (st === 'deleted' || st === 'canceled') { cxHtml = can('orders.cancel') ? `<button class="btn ofb" data-app-restore="${id}">↩ Сэргээх</button>` : ''; }
-    else if (st !== 'canceled' && st !== 'deleted' && appActive) {
+    // 2026-12-17 (CEO): хүсэлт ИРСЭН бол архивласан/дууссан захиалгад ч «Батлах / Татгалзах» гарна (№1725) —
+    // эс бөгөөс «⏳ Цуцлах хүсэлт» дараалалд үүрд гацна. Хүсэлтгүй бол идэвхгүй төлөвт шинэ цуцлах товч ГАРАХГҮЙ.
+    else if (st !== 'canceled' && st !== 'deleted' && (appActive || req)) {
       if (req) {
         cxHtml = `<span class="order-cx-req">⏳ Цуцлах хүсэлт${req.by ? ' · ' + escapeHtml(memberName(req.by) || req.by) : ''}${req.reason ? ' — ' + escapeHtml(req.reason) : ''}</span>`;
         if (canApproveCancel()) cxHtml += `<button class="btn ofb ofb-danger-solid" data-cx-approve="${id}">✓ Цуцлахыг батлах</button><button class="btn ofb" data-cx-reject="${id}">✕ Татгалзах</button>`;
@@ -40281,7 +40287,8 @@ function bqOrderCard(o) {
         add('invoice', st !== 'draft' && st !== 'canceled' && st !== 'deleted' && (o.items && o.items.length) && (can('orders.pay') || state.isCEO) ? `<button class="btn ofb" data-app-invoice="${id}" title="Төлбөрийн нэхэмжлэх — PDF татна">🧾 Нэхэмжлэх</button>` : '');
         // ⛔ цуцлах/устгах ҮРГЭЛЖ «Бусад» дотор — санамсаргүй дарагдахгүй. «↩ Сэргээх» (цуцалсан/больсон) нь
         //   хор хөнөөлгүй, батлах цонхтой тул ил товч (2026-12-15 CEO: ганц захиалга сэргээх).
-        if (st === 'canceled' || st === 'deleted') { if (cxHtml) rows.pri.push(cxHtml); } else add('cancel', cxHtml);
+        //   Цуцлах ХҮСЭЛТ шийдвэр хүлээж байвал «Батлах / Татгалзах» мөн ил (2026-12-17, №1725 — «Бусад» дотор нуугдахгүй).
+        if (st === 'canceled' || st === 'deleted' || cancelReqOf(o.note)) { if (cxHtml) rows.pri.push(cxHtml); } else add('cancel', cxHtml);
         return `<div class="order-foot">${rows.pri.join('')}${rows.more.length
           ? `<details class="ord-more"><summary class="ord-more-s">⋯ Бусад (${rows.more.length})</summary><div class="ord-more-row">${rows.more.join('')}</div></details>`
           : ''}</div>`;

@@ -3460,6 +3460,34 @@ function finish() {
     ok(/<small>Барьцаа<\/small><strong>380,000₮<\/strong><span class="ocm-ded"[^>]*>−120,000₮ суутгасан</.test(hc), 'карт: барьцааны нүдэнд үлдэгдэл ба суутгал'); st.appOrders = sv[0]; st.isCEO = sv[1]; }
   ok(/id="rf-deduct"/.test(src) && /openDepositDeductModal\(oid, force\)/.test(src), 'буцаан олгох цонхонд «✂ Барьцаанаас суутгах» товч');
 }
+// 34к) Архивласан захиалгын цуцлах хүсэлт (2026-12-17, CEO, #1725): батлагчид «✓ Цуцлахыг батлах / ✕ Татгалзах» ил гарна
+{
+  const st = vm.runInContext('state', sandbox);
+  const CARD = vm.runInContext('bqOrderCard', sandbox);
+  const saved = { ceo: st.isCEO, me: st.me, mp: st.memberPerms, ao: st.appOrders };
+  st.isCEO = true; st.me = 'CEO1'; st.memberPerms = {};
+  const mk = (n, status, note) => ({ id: 'cx_' + n, number: n, status, _app: true, customer: 'Х' + n, total_mnt: 0, paid_mnt: 0,
+    starts_at: '2026-12-01T10:00:00', stops_at: '2026-12-02T18:00:00', created_at: '2026-11-20', note, items: [{ name: 'Майхан', qty: 1, price: 100000 }] });
+  const req = '⟦CXRQ|M1|2026-12-10|захиалагч больсон⟧';
+  st.appOrders = [mk(1725, 'archived', req), mk(1726, 'archived', ''), mk(1727, 'returned', req)];
+  const h1 = String(CARD(st.appOrders[0])), h2 = String(CARD(st.appOrders[1])), h3 = String(CARD(st.appOrders[2]));
+  const foot = h => (h.match(/<div class="order-foot">([\s\S]*?)(<details class="ord-more">|<\/div>$)/) || [])[1] || '';
+  ok(/⏳ Цуцлах хүсэлт/.test(h1) && /data-cx-approve="cx_1725"/.test(foot(h1)) && /data-cx-reject="cx_1725"/.test(foot(h1)), 'архивласан + хүсэлт: «Батлах / Татгалзах» ил товч');
+  ok(!/data-cx-approve|data-cx-request|data-bq-cancel/.test(h2), 'архивласан, хүсэлтгүй: шинэ цуцлах товч гарахгүй');
+  ok(/data-cx-approve="cx_1727"/.test(h3), 'буцаагдсан + хүсэлт: «Батлах» гарна');
+  Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, appOrders: saved.ao });
+}
+// 34л) Цуцлах хүсэлт БАТЛАХАД: архивласан (идэвхгүй) → ҮРГЭЛЖ «Цуцалсан», идэвхтэй 0₮ → «Больсон» хэвээр (2026-12-17, CEO)
+{
+  const T = vm.runInContext('cancelApproveTarget', sandbox);
+  const o = (status, paid) => ({ status, total_mnt: 500000, paid_mnt: paid, note: '' });
+  eq(T(o('archived', 0)), 'canceled', 'цуцлах батлах: архивласан 0₮ → Цуцалсан');
+  eq(T(o('returned', 0)) + ',' + T(o('archived', 200000)), 'canceled,canceled', 'цуцлах батлах: буцаагдсан 0₮ / архивласан мөнгөтэй → Цуцалсан');
+  eq(T(o('reserved', 0)), 'deleted', 'цуцлах батлах: идэвхтэй 0₮ → Больсон (хуучин дүрэм)');
+  eq(T(o('reserved', 200000)), 'canceled', 'цуцлах батлах: идэвхтэй мөнгөтэй → Цуцалсан (хуучин дүрэм)');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  ok(/const to2 = cancelApproveTarget\(o\);\s*\n\s*bqUpdateStatus\(oid, to2/.test(src.replace(/\r\n/g, '\n')), 'цуцлах батлах: bqUpdateStatus-аар (хаасан сарын түгжээтэй)');
+}
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон
 {
   const ON  = vm.runInContext('STAGE_AUTOTASK_ENABLED', sandbox);

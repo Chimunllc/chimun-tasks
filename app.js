@@ -4702,6 +4702,32 @@ function revealActivePill(grp, sel) {
   if (ab.left < gb.left + PILL_EDGE) grp.scrollLeft -= (gb.left + PILL_EDGE) - ab.left;
   else if (ab.right > gb.right - PILL_EDGE) grp.scrollLeft += ab.right - (gb.right - PILL_EDGE);   // page-ийг биш, зөвхөн мөрийг
 }
+/* ── ЗҮҮН ЦЭС: Миний ажил / Хуваарилсан ажил (2026-12-17, ҮАЗ — «захиалгын хуудас шиг хажуу талд») ──
+   Компьютерт (641px+) pill мөрийн ОРОНД `.tasks`-ийн зүүн баганад; утсанд CSS нууж хуучин pill мөр үлдэнэ.
+   Тоо = `taskFilterCounts()` (pill-тэй ЯГ ИЖИЛ). Шүүлтийн утга (`state.statusFilter`) pill-тэй НЭГ — хоёр газар зөрөхгүй. */
+const TASK_SIDE_GROUPS = [
+  ['Хийх ажил', [['open', 'Идэвхтэй'], ['today', 'Өнөөдөр'], ['overdue', '⚠ Хоцорсон', 'warn']]],
+  ['Бусад', [['done', 'Дууссан'], ['all', 'Бүгд']]],
+];
+function taskSideHtml(cnt, cur) {
+  return TASK_SIDE_GROUPS.map(([h, items]) => `<div class="tside-grp"><div class="tside-h">${escapeHtml(h)}</div>${items.map(([k, label, warn]) => {
+    const n = k in cnt ? cnt[k] : null, on = cur === k;
+    return `<button type="button" class="tside-b ui-raw${on ? ' on' : ''}${warn && n ? ' tside-warn' : ''}${n === 0 ? ' tside-zero' : ''}" data-tside="${k}" aria-pressed="${on}">${escapeHtml(label)}${n == null ? '' : `<span class="tside-n">${n}</span>`}</button>`;
+  }).join('')}</div>`).join('');
+}
+function renderTaskSide(isFin) {
+  const host = document.querySelector('.tasks');
+  if (!host) return;
+  let nav = document.getElementById('task-side');
+  const show = !isFin && ['mine', 'delegated'].includes(state.view);
+  if (!show) { if (nav) nav.innerHTML = ''; return; }
+  if (!nav) {
+    nav = document.createElement('nav'); nav.id = 'task-side'; nav.className = 'task-side'; nav.setAttribute('aria-label', 'Ажлын шүүлт');
+    host.insertBefore(nav, host.firstChild);
+    nav.addEventListener('click', (e) => { const b = e.target.closest('[data-tside]'); if (!b) return; state.statusFilter = b.dataset.tside; render(); });
+  }
+  nav.innerHTML = taskSideHtml(taskFilterCounts(), state.statusFilter);
+}
 function syncFilterPills() {
   const isFin = state.view === 'finance';
   const taskG = document.getElementById('task-filters');
@@ -4742,6 +4768,7 @@ function syncFilterPills() {
       n.hidden = !(cnt[k] > 0);
     });
   }
+  renderTaskSide(isFin);
   // Toolbar-ийн display нь renderTaskList-д ДАРАА нь солигддог тул байрлал тогтсоны дараа
   requestAnimationFrame(() => {
     const key = state.view + '|' + state.statusFilter;
@@ -28204,9 +28231,9 @@ const _QNOTE_SEP = '⟦N⟧';
 // reload дараа `updated`(сүүлд зассан) руу уначихдаг тул «цагтаа/хоцорсон» буруу гардаг байв.
 const _CD_RE = /⟦CD\|(\d{4}-\d{2}-\d{2})⟧/;
 /* kpi_code-ийн ТОКЕН ГЭР БҮЛ (2026-11-09, даалгаврын оноо): CD дууссан огноо · DT эцсийн хугацааны цаг · AK хүлээн авсан ms ·
-   CA дууссан ms · RA үнэлсэн ms · XR сунгалтын хүсэлт · FL буруугаас хаасан ms. Шинэ багана нэмэхгүй (n8n upsert-ийн баганын жагсаалт тогтмол).
+   CA дууссан ms · RA үнэлсэн ms · XR сунгалтын хүсэлт · FL буруугаас хаасан ms · PT үүсгэгчийн бичсэн оноо. Шинэ багана нэмэхгүй (n8n upsert-ийн баганын жагсаалт тогтмол).
    ⛔ Токен БҮРИЙГ `_stripCD` хасна — эс бөгөөс `Number('4⟦AK|…⟧')` NaN болж үнэлгээ 0 болно. Бичихдээ `tkSet` (бусдыг хадгална). */
-const _TK_RE_ALL = /⟦(?:CD|DT|AK|CA|RA|XR|FL)\|[^⟧]*⟧/g;
+const _TK_RE_ALL = /⟦(?:CD|DT|AK|CA|RA|XR|FL|PT)\|[^⟧]*⟧/g;   // PT = үүсгэгчийн бичсэн оноо (2026-12-17)
 function _stripCD(s) { return String(s || '').replace(_TK_RE_ALL, ''); }
 function tkGet(kpi, name) { const m = new RegExp('⟦' + name + '\\|([^⟧]*)⟧').exec(String(kpi || '')); return m ? m[1] : ''; }
 function tkAll(kpi, name) { const out = [], re = new RegExp('⟦' + name + '\\|([^⟧]*)⟧', 'g'); let m; const s = String(kpi || ''); while ((m = re.exec(s))) out.push(m[1]); return out; }
@@ -28389,6 +28416,28 @@ function taskPtsEligible(t, cfg) {
 }
 function taskPtsPeople(t) { return taskParticipants(t).filter(p => p && p !== t.createdBy); }   // ⛔ өөртөө өгсөн ажлаар оноо авахгүй
 function taskPtsMult(t, cfg) { const m = cfg.mult[t && t.priority]; return m == null ? 1 : m; }
+/* ═══ ҮҮСГЭГЧИЙН БИЧСЭН ОНОО (2026-12-17, ҮАЗ) — `⟦PT|n⟧` ═══
+   Менежер ба түүнээс дээш (`taskPtsCanSet`) ажил өгөхдөө оноог ГАРААР бичнэ (1–TASK_PT_MAX). Бичсэн бол ★ хүснэгт × зэрэглэлийн
+   ОРОНД `TASK_PT_STAR_PCT`: 5★ +100% · 4★ +70% · 3★ +30% · 2★ −30% · 1★ −50%. Муу үнэлгээний хасалт (`badstar`) хоцорсон ажилд ч
+   үйлчилнэ; нэмэлт оноо зөвхөн цагтаа дууссан үед (хуучинтай ижил). Хоцролт/өдрийн хасалт, «эрт дууссан» +, гар засвар ӨӨРЧЛӨГДӨХГҮЙ.
+   ⛔ PT-гүй ажил (бүх хуучин ажил + ажилтны өгсөн ажил) = ХУУЧИН дүрэм — өмнөх сарын оноо/цалин хөдлөхгүй.
+   ⛔ Ledger ӨӨРӨӨ шалгана (UI-д найдахгүй): үүсгэгч одоо менежер+ биш бол PT тооцохгүй; үүсгэгчийн дээд хязгаараас
+     (`taskPtsMaxFor`: менежер 200, захирал/CEO 1000) их бол таслана.
+   ⚠ Оноо цалинд ордог (`stagePointRate` ₮/оноо) — их оноо = их мөнгө. */
+const TASK_PT_MAX = 1000;
+const TASK_PT_STAR_PCT = Object.freeze({ 5: 1, 4: 0.7, 3: 0.3, 2: -0.3, 1: -0.5 });
+// Хэн хамгийн ихдээ хэдэн оноо бичих вэ (ҮАЗ 2026-12-17): захирал (≥80) · CEO · ҮАЗ = 1000, менежер (55–79) = 200, бусад = 0.
+const TASK_PT_MAX_MGR = 200;
+function taskPtsMaxFor(key) {
+  if (!key || /^(SYSTEM|Claude)$/i.test(String(key))) return 0;
+  if (key === getCEOEmail() || taskIsMgmt(key)) return TASK_PT_MAX;
+  const lv = Number((findMember(key) || {}).level) || 0;
+  return lv >= 80 ? TASK_PT_MAX : lv >= 55 ? TASK_PT_MAX_MGR : 0;
+}
+function taskPtsCanSet(key) { return taskPtsMaxFor(key) > 0; }
+function taskPtsSetVal(t) { const n = Math.floor(Number(tkGet(t && t.kpi_code, 'PT'))); return n > 0 ? n : 0; }   // бичсэн утга (0 = бичээгүй)
+function taskPtsBase(t) { const n = taskPtsSetVal(t), mx = n ? taskPtsMaxFor(t && t.createdBy) : 0; return mx ? Math.min(n, mx) : 0; }
+function taskPtsStarPts(base, star) { return Math.round(base * (TASK_PT_STAR_PCT[star] || 0) * 10) / 10; }
 // ★ — гар үнэлгээ, эс бөгөөс дууссанаас `autoH` цагийн дараа авто `autoStar`. null = хараахан үнэлэгдээгүй.
 function taskPtsRating(t, doneTs, ctx) {
   const q = taskQualityRating(t);
@@ -28429,7 +28478,19 @@ function taskPtsEntries(t, p, ctx) {
     for (let i = 1; i <= n; i++) out.push(mk('d' + i, -cfg.lateDay, v.due + i * 86400000, i + '-р өдөр хэтэрсэн'));
   }
   if (v.failTs) out.push(mk('cancel', -cfg.cancel, v.failTs, 'Гүйцэтгээгүй (ажилтны буруугаас)'));
-  if (v.st === 'ontime') {
+  const P = taskPtsBase(t);
+  if (P && v.doneTs != null && !v.failTs) {
+    // Бичсэн оноотой ажил: ★-ийн хувиар. Муу ★ (хасах хувь) = хасалт, хоцорсон ч гэсэн.
+    const r = taskPtsRating(t, v.doneTs, ctx);
+    if (r) {
+      const pct = TASK_PT_STAR_PCT[r.star] || 0, pts = taskPtsStarPts(P, r.star), x = { star: r.star, auto: r.auto, base: P };
+      if (pts < 0) out.push(mk('badstar', pts, r.ts, r.star + '★' + (r.auto ? ' (автомат)' : '') + ' · ' + P + ' онооны ' + Math.round(pct * 100) + '%', x));
+      else if (v.st === 'ontime') {
+        out.push(mk('bonus', pts, r.ts, r.star + '★' + (r.auto ? ' (автомат)' : '') + ' · ' + P + ' онооны ' + Math.round(pct * 100) + '%', x));
+        if (cfg.earlyOn && r.star >= cfg.earlyMinStar && v.doneTs <= v.due - cfg.earlyH * 3600e3) out.push(mk('early', cfg.earlyPts, r.ts, 'Хугацаанаас ' + cfg.earlyH + 'ц+ өмнө'));
+      }
+    }
+  } else if (v.st === 'ontime') {
     const r = taskPtsRating(t, v.doneTs, ctx);
     if (r) {
       const mu = taskPtsMult(t, cfg);
@@ -28668,7 +28729,7 @@ function openTaskPtsCfgModal() {
     };
   });
 }
-const TASK_PTS_KIND = { late: '⏰ Хугацаа хэтэрсэн', cancel: '⛔ Гүйцэтгээгүй', bonus: '★ Цагтаа дууссан', early: '🚀 Эрт дууссан', adj: '✎ Гар засвар' };
+const TASK_PTS_KIND = { late: '⏰ Хугацаа хэтэрсэн', cancel: '⛔ Гүйцэтгээгүй', bonus: '★ Цагтаа дууссан', early: '🚀 Эрт дууссан', adj: '✎ Гар засвар', badstar: '👎 Муу үнэлгээ' };
 function taskPtsKindLabel(e) { return /^d\d+$/.test(e.kind) ? '📅 Хэтэрсэн өдөр' : (TASK_PTS_KIND[e.kind] || e.kind); }
 function taskPtsEntryRowHtml(e) {
   const pos = e.pts > 0;
@@ -28799,7 +28860,9 @@ function taskPtsInfoHtml(t) {
   const v = taskPtsView(t, people.includes(state.me) ? state.me : people[0], ctx);
   if (!v) return '';
   const ack = taskAckTs(t), exts = taskExtensions(t), pend = exts.filter(x => x.st === 'p');
-  let h = `<div class="tp-info"><div class="tp-info-h">🎯 Оноо ба хугацаа</div>
+  const _P = taskPtsBase(t);
+  let h = `<div class="tp-info"><div class="tp-info-h">🎯 Оноо ба хугацаа</div>${_P ? `
+    <div>🏷 Энэ ажил: <b>${_P} оноотой</b> <span class="tp-sub">(5★ +${taskPtsStarPts(_P, 5)} · 4★ +${taskPtsStarPts(_P, 4)} · 3★ +${taskPtsStarPts(_P, 3)} · 2★ ${taskPtsStarPts(_P, 2)} · 1★ ${taskPtsStarPts(_P, 1)})</span></div>` : ''}
     <div>⏰ Эцсийн хугацаа: <b>${escapeHtml(ubDay(v.due))} ${escapeHtml(ubHM(v.due))}</b>${v.due !== v.chain.dueTs ? ' <span class="tp-sub">(чөлөөт өдрөөр зогссон)</span>' : ''}</div>
     <div>${ack ? `👀 Хүлээн авсан: <b>${escapeHtml(ubDay(ack).slice(5))} ${escapeHtml(ubHM(ack))}</b>` : (t.status === 'done' ? '' : '⏳ Хүлээн аваагүй')}</div>`;
   exts.forEach(x => { h += `<div class="tp-ext tp-ext-${x.st}">⏳ Сунгалт → ${escapeHtml(x.date)} ${escapeHtml(x.time)} · ${x.st === 'a' ? '✅ батлагдсан' : x.st === 'r' ? '✕ татгалзсан' : 'хариу хүлээж буй'}${x.reason ? ' · ' + escapeHtml(x.reason) : ''}${x.st === 'p' && iAmCreator ? ` <button class="btn ui-raw tp-ext-btn" data-tp-ext="${x.reqTs}" data-tp-ok="1">✓ Батлах</button><button class="btn ui-raw tp-ext-btn" data-tp-ext="${x.reqTs}" data-tp-ok="0">✕ Татгалзах</button>` : ''}</div>`; });
@@ -52884,6 +52947,45 @@ function duplicateTask(id) {
   showToast('Хуулбарласан', 'success');
 }
 
+/* ─── Шинэ ажлын цонхны нэмэлт (2026-12-17, ҮАЗ) ───
+   · Зэрэглэл = 3 чип (нуусан <select id="t-priority"> хэвээр — хадгалалт/ноорог/тест түүнээс уншина).
+   · «Хэдэн оноотой вэ?» = зөвхөн оноо идэвхтэй + үүсгэгч менежер+ (`taskPtsCanSet`) үед. Хоосон = хуучин дүрэм.
+   · «Нэмэлт» нугалаа — салбар өөр, зураг шаардсан/хавсаргасан бол автоматаар нээгдэнэ (нуугдсан утга алдагдахгүй). */
+function taskModalPtsShown(t) {
+  if (!taskPtsOn()) return false;
+  const creator = t ? t.createdBy : state.me;
+  return creator === state.me ? taskPtsCanSet(state.me) : (taskPtsCanSet(state.me) && taskPtsCanSet(creator));
+}
+function taskPtsHintHtml(n, max) {
+  max = max || TASK_PT_MAX;
+  if (!(n > 0)) return `Хоосон бол одоогийн дүрмээр (зэрэглэлээс хамаарч ★ бүрт 0–15 оноо). Та хамгийн ихдээ ${max} оноо бичнэ. Өөртөө өгсөн ажилд оноо тооцохгүй.`;
+  if (n > max) return `⚠ Та хамгийн ихдээ ${max} оноо бичнэ.`;
+  const f = st => { const v = taskPtsStarPts(n, st); return (v > 0 ? '+' : '') + v; };
+  return `Цагтаа дуусгавал: <b>5★ ${f(5)}</b> · 4★ ${f(4)} · 3★ ${f(3)}. Муу үнэлгээнд хасна: 2★ ${f(2)} · 1★ ${f(1)}. Хоцорвол −${taskPtsCfg().late} (өдөр бүр −${taskPtsCfg().lateDay}).`;
+}
+function taskModalSyncPrio() {
+  const v = (document.getElementById('t-priority') || {}).value || '';
+  document.querySelectorAll('#t-prio-chips [data-prio]').forEach(b => { const on = b.dataset.prio === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+}
+function taskModalSetupExtras(t) {
+  const sel = document.getElementById('t-priority');
+  document.querySelectorAll('#t-prio-chips [data-prio]').forEach(b => {
+    b.onclick = () => { if (sel) { sel.value = b.dataset.prio; sel.dispatchEvent(new Event('change', { bubbles: true })); } taskModalSyncPrio(); };
+  });
+  taskModalSyncPrio();
+  const pin = document.getElementById('t-points'), hint = document.getElementById('t-points-hint');
+  if (pin) {
+    const cur = t ? taskPtsSetVal(t) : 0;
+    pin.value = cur ? String(cur) : '';
+    const mx = taskPtsMaxFor(state.me) || TASK_PT_MAX;
+    pin.max = String(mx);
+    pin.placeholder = mx >= TASK_PT_MAX ? 'Жишээ: 50, 100, 500' : 'Жишээ: 50, 100, ' + mx;
+    const upd = () => { if (hint) hint.innerHTML = taskPtsHintHtml(Math.floor(Number(pin.value) || 0), mx); };
+    pin.oninput = upd; upd();
+  }
+  const more = document.getElementById('t-sec-more');
+  if (more) more.open = !!(t && ((t.branch && t.branch !== state.branch) || t.requires_photo || (Array.isArray(t.task_images) && t.task_images.length)));
+}
 function openTaskModal(id) {
   if (!id && !can('tasks.create')) { showToast('Танд ажил үүсгэх эрх олгогдоогүй', 'warn', 3000); return; }
   const t = id ? state.tasks.find(x=>x.id===id) : null;
@@ -52908,7 +53010,7 @@ function openTaskModal(id) {
   // Header текст
   const modalTitleEl = document.getElementById('task-modal-title');
   if (!t) {
-    modalTitleEl.textContent = 'Шинэ даалгавар';
+    modalTitleEl.textContent = 'Шинэ ажил';
   } else if (isDone) {
     modalTitleEl.innerHTML = '<span style="font-size:13px;font-weight:700;background:#dcfce7;color:#15803d;padding:3px 12px;border-radius:999px;vertical-align:middle;">✓ Дууссан даалгавар</span>';
   } else if (inViewMode) {
@@ -53056,6 +53158,7 @@ function openTaskModal(id) {
   document.getElementById('t-due').value = t?.due || '';
   const _dtEl = document.getElementById('t-due-time'); if (_dtEl) _dtEl.value = t ? taskDueTime(t) : '';
   document.getElementById('t-priority').value = t?.priority || (taskPtsOn() ? '' : 'none');   // оноо идэвхтэй үед зэрэглэлийг ЗААВАЛ сонгуулна
+  taskModalSetupExtras(t);   // зэрэглэлийн чип · бичих оноо · «Нэмэлт» нугалаа (2026-12-17)
   const recEl = document.getElementById('t-recurrence');
   if (recEl) recEl.value = t?.recurrence || '';
   const reqPhotoEl = document.getElementById('t-requires-photo');
@@ -53101,6 +53204,10 @@ function openTaskModal(id) {
       el.style.display = 'none';
     }
   });
+  // 4 алхамт хэсгүүд (.t-sec) — засах эрхгүй үед БҮТНЭЭР нуугдана (доторх label-ууд `.modal > label` биш болсон)
+  document.querySelectorAll('#task-modal .t-sec').forEach(sec => { sec.style.display = canEdit.all ? '' : 'none'; });
+  const _ptsSec = document.getElementById('t-sec-pts');
+  if (_ptsSec && canEdit.all) _ptsSec.style.display = taskModalPtsShown(t) ? '' : 'none';
   // Form-ийн label-уудыг нуух (хариуцагч үед)
   document.querySelectorAll('#task-modal .modal > label').forEach(lb => {
     if (canEdit.all) { lb.style.display = ''; return; }
@@ -53134,7 +53241,7 @@ function openTaskModal(id) {
       saveBtn.onclick = () => { state._taskViewMode = false; openTaskModal(t.id); };
     } else if (canEdit.all) {
       saveBtn.style.display = '';
-      saveBtn.textContent = 'Хадгалах';
+      saveBtn.textContent = t ? 'Хадгалах' : 'Ажил үүсгэх';
       saveBtn.onclick = () => withBusy(saveBtn, saveTaskFromModal, { successText: 'Хадгалагдлаа' });
     } else {
       saveBtn.style.display = 'none';
@@ -53226,6 +53333,7 @@ function saveTaskDraft() {
     assignee: g('t-assignee')?.value || '',
     due: g('t-due')?.value || '',
     priority: g('t-priority')?.value || '',
+    points: g('t-points')?.value || '',
     recurrence: g('t-recurrence')?.value || '',
     requires_photo: !!g('t-requires-photo')?.checked,
     images: (state._taskImages || []).slice(),
@@ -53246,7 +53354,8 @@ function restoreTaskDraft() {
   if (draft.project && g('t-project')) g('t-project').value = draft.project;
   if (draft.assignee && g('t-assignee')) g('t-assignee').value = draft.assignee;
   if (g('t-due')) g('t-due').value = draft.due || '';
-  if (draft.priority && g('t-priority')) g('t-priority').value = draft.priority;
+  if (draft.priority && g('t-priority')) { g('t-priority').value = draft.priority; taskModalSyncPrio(); }
+  if (draft.points && g('t-points')) { g('t-points').value = draft.points; g('t-points').dispatchEvent(new Event('input')); }
   if (draft.recurrence && g('t-recurrence')) g('t-recurrence').value = draft.recurrence;
   if (g('t-requires-photo')) g('t-requires-photo').checked = !!draft.requires_photo;
   if (Array.isArray(draft.images) && draft.images.length) { state._taskImages = draft.images.slice(); renderTaskImagePreview(); }
@@ -53519,6 +53628,14 @@ async function saveTaskFromModal() {
     const _bad = _targets.find(a => a && !taskCanAssign(state.me, a));
     if (_bad) { showToast(`${memberName(_bad)} таны багийн гишүүн биш — зөвхөн өөрийн багт даалгавар өгнө`, 'warn', 4000); return; }
   }
+  // Бичсэн оноо (менежер+). Хоосон = хуучин дүрэм. Талбар нуугдсан бол (ажилтан) хуучин утгыг ХӨНДӨХГҮЙ.
+  const _ptsEl = document.getElementById('t-points'), _ptsSec = document.getElementById('t-sec-pts');
+  const _ptsOn = !!(_ptsEl && _ptsSec && _ptsSec.style.display !== 'none' && taskPtsCanSet(state.me));
+  const _ptsRaw = _ptsOn ? String(_ptsEl.value || '').trim() : '';
+  const _pts = _ptsRaw === '' ? 0 : Math.floor(Number(_ptsRaw));
+  const _ptsMax = taskPtsMaxFor(state.me);
+  if (_ptsOn && _ptsRaw !== '' && !(_pts >= 1 && _pts <= _ptsMax)) { showToast(`Оноо 1–${_ptsMax} хооронд бүхэл тоо байна`, 'warn', 3000); return; }
+  const _withPts = (kpi) => _ptsOn ? tkSet(kpi || '', 'PT', _pts ? String(_pts) : '') : (kpi || '');
   const baseData = {
     title,
     desc: document.getElementById('t-desc').value.trim(),
@@ -53544,7 +53661,7 @@ async function saveTaskFromModal() {
       comments: [],
       activity: [],
       ...baseData,
-      kpi_code: _dueTime ? tkSet('', 'DT', _dueTime) : '',   // эцсийн хугацааны ЦАГ (оноо тооцоход)
+      kpi_code: _withPts(_dueTime ? tkSet('', 'DT', _dueTime) : ''),   // эцсийн хугацааны ЦАГ + бичсэн оноо (оноо тооцоход)
       assignee: asgn,
       group_id: groupId,
     }));
@@ -53582,10 +53699,12 @@ async function saveTaskFromModal() {
     if (data.assignee !== t.assignee) t.kpi_code = tkSet(t.kpi_code, 'AK', '');   // хариуцагч солигдвол хүлээн авалт шинээр
     Object.assign(t, data);
     if (_dueTime) t.kpi_code = tkSet(t.kpi_code, 'DT', _dueTime);   // цагийг токенд (kpi_code-ийн бусад токен хэвээр)
+    if (t.status !== 'done') t.kpi_code = _withPts(t.kpi_code);   // ⛔ дууссан ажлын оноог буцааж өөрчлөхгүй
     saveTask(t);
   } else {
     t = { id: uid(), status: 'open', created: Date.now(), createdBy: state.me, comments: [], activity: [], ...data };
     if (_dueTime) t.kpi_code = tkSet(t.kpi_code || '', 'DT', _dueTime);
+    t.kpi_code = _withPts(t.kpi_code);
     logTaskActivity(t, 'created', { title: t.title });
     state.tasks.unshift(t);
     saveTask(t);
@@ -53758,7 +53877,7 @@ function initEvents() {
   document.getElementById('t-cancel').onclick = closeTaskModal;
   document.getElementById('t-save').onclick = () => withBusy(document.getElementById('t-save'), saveTaskFromModal, { successText: 'Хадгалагдлаа' });
   // Шинэ даалгаврын ноорог — талбар өөрчлөгдөх бүрд localStorage-д түр хадгална
-  ['t-title','t-desc','t-branch','t-project','t-assignee','t-due','t-due-time','t-priority','t-recurrence','t-requires-photo'].forEach(id => {
+  ['t-title','t-desc','t-branch','t-project','t-assignee','t-due','t-due-time','t-priority','t-points','t-recurrence','t-requires-photo'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.addEventListener('input', saveTaskDraft);

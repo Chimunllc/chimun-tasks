@@ -28316,6 +28316,66 @@ async function swFetchTests() {
   eq(runIn('state').statusFilter === 'open' || /statusFilter: 'open'/.test(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8')), true, 'шүүлтүүр: нээхэд «Идэвхтэй»');
 });
 
+// (18) 🎯 ҮҮСГЭГЧИЙН БИЧСЭН ОНОО (2026-12-17, ҮАЗ) — менежер+ гараар бичнэ (≤1000), ★-ийн хувиар: 5★ +100% · 4★ +70% · 3★ +30%
+//      · 2★ −30% · 1★ −50% (муу үнэлгээ хоцорсон ч хасна). Хоцролтын хасалт хэвээр. PT-гүй / ажилтны бичсэн PT = ХУУЧИН дүрэм.
+(globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {
+  const runIn = (code) => vm.runInContext(code, sandbox);
+  const st = runIn('state');
+  const H = 3600e3, DAY = 24 * H;
+  const UB8 = (d, hm) => Date.parse(d + 'T' + hm + ':00+08:00');
+  const D = UB8('2026-11-10', '18:00');
+  const TEAMX = runIn('TEAM'), savedTeam = TEAMX.slice();
+  const keep = { cfg: st.appConfig, me: st.me, ceo: st.isCEO };
+  try {
+    st.appConfig = Object.assign({}, keep.cfg || {}, { task_points: { from: '2026-11-01' } });
+    TEAMX.length = 0;
+    TEAMX.push({ name: 'Менежер', phone: '88000001', level: 60, role: 'Менежер', branches: ['m-event'] },
+      { name: 'Ажилтан', phone: '88000002', level: 20, role: 'Ажилтан', branches: ['m-event'] },
+      { name: 'Гүйцэтгэгч', phone: '99112233', level: 20, role: 'Ажилтан', branches: ['m-event'] });
+    try { runIn('_pidReset()'); } catch (e) {}
+    st.me = '88000002'; st.isCEO = false;
+    const doneAt = (ms, star, pt, by) => ({ id: 'P1', title: 'Оноотой', assignee: '99112233', createdBy: by || '88000001', status: 'done', due: '2026-11-10', priority: 'high',
+      created: UB8('2026-11-02', '09:00'), kind: '', kpi_code: (star ? String(star) : '') + '⟦DT|18:00⟧⟦CA|' + ms + '⟧' + (star ? '⟦RA|' + (ms + H) + '⟧' : '') + (pt ? '⟦PT|' + pt + '⟧' : '') });
+    const kinds = (t, now) => F.taskPtsLedger([t], [], F.taskPtsCtx(now || D + 5 * DAY)).map(e => e.kind + ':' + e.pts).join(',');
+    eq([5, 4, 3, 2, 1].map(n => kinds(doneAt(D - 2 * H, n, 100))), ['bonus:100', 'bonus:70', 'bonus:30', 'badstar:-30', 'badstar:-50'], '🎯 100 оноотой ажил (менежер): 5★ +100 · 4★ +70 · 3★ +30 · 2★ −30 · 1★ −50 (зэрэглэлийн ×1.5 үйлчлэхгүй)');
+    eq(kinds(doneAt(D - 2 * H, 5)), 'bonus:15', '🎯 оноо бичээгүй ажил = хуучин дүрэм (★5 × 🔴 = +15)');
+    eq(kinds(doneAt(D - 2 * H, 1)), '', '🎯 оноо бичээгүй ажилд ★1 = 0 (хуучин дүрэм, өмнөх сарын цалин хөдлөхгүй)');
+    eq(kinds(doneAt(D - 2 * H, 5, 100, '88000002')), 'bonus:15', '⛔ 🎯 ажилтны (менежер биш) бичсэн оноог ledger үл тооцно → хуучин дүрэм');
+    eq(kinds(doneAt(D - 2 * H, 5, 500)), 'bonus:200', '⛔ 🎯 менежер 200-аас их бичсэн ч ledger 200-аар таслана');
+    TEAMX.push({ name: 'Захирал', phone: '88000003', level: 85, role: 'Захирал', branches: ['m-event'] }); try { runIn('_pidReset()'); } catch (e) {}
+    eq(kinds(doneAt(D - 2 * H, 5, 500, '88000003')), 'bonus:500', '🎯 захирал 500 оноо өгнө');
+    eq(kinds(doneAt(D - 2 * H, 5, 5000, '88000003')), 'bonus:1000', '⛔ 🎯 захирал ч 1000-аас их бол 1000-аар таслана');
+    eq([F.taskPtsMaxFor('88000001'), F.taskPtsMaxFor('88000003'), F.taskPtsMaxFor('88000002')], [200, 1000, 0], '🎯 дээд хязгаар: менежер 200 · захирал 1000 · ажилтан 0');
+    // хоцорсон + муу ★: хоцролтын хасалт ХЭВЭЭР + муу үнэлгээний хасалт; хоцорсон + сайн ★: нэмэлт үгүй (хуучинтай ижил)
+    eq(kinds(doneAt(D + 2 * H, 1, 100)), 'late:-5,badstar:-50', '🎯 хоцорсон + 1★ → −5 хоцролт ба −50 муу үнэлгээ');
+    eq(kinds(doneAt(D + 2 * H, 5, 100)), 'late:-5', '🎯 хоцорсон + 5★ → зөвхөн хоцролтын −5 (нэмэлт оноо үгүй)');
+    eq(kinds(doneAt(D - 30 * H, 5, 100)), 'bonus:100,early:2', '🎯 эрт дуусгалтын +2 хэвээр');
+    // 48ц-д үнэлэхгүй бол авто ★4 = +70%
+    eq(kinds(doneAt(D - 2 * H, 0, 200), D - 2 * H + 49 * H), 'bonus:140', '🎯 авто ★4 = 200 онооны 70% = +140');
+    // токен бусдыг эвдэхгүй: үнэлгээ уншигдана, tkKeep хадгална
+    const tq = doneAt(D - 2 * H, 4, 100);
+    eq([F.taskQualityRating(tq), /⟦PT\|100⟧/.test(F.tkKeep(tq.kpi_code))], [4, true], '🎯 PT токен үнэлгээ уншихад саад болохгүй, үнэлгээ солиход хадгалагдана');
+    eq([F.taskPtsCanSet('88000001'), F.taskPtsCanSet('88000002'), F.taskPtsCanSet('SYSTEM')], [true, false, false], '🎯 оноо бичих: менежер+ (level ≥55) л');
+    ok(/5★ \+100/.test(F.taskPtsHintHtml(100)) && /1★ -50/.test(F.taskPtsHintHtml(100)), '🎯 цонхны тайлбар: 100 оноонд +100 … −50 гэж харуулна');
+    ok(/хамгийн ихдээ 200/.test(F.taskPtsHintHtml(300, 200)), '🎯 цонхны тайлбар: менежерийн 200-аас их бол анхааруулна');
+    eq(F.TASK_PTS_KIND ? !!F.TASK_PTS_KIND.badstar : /badstar: '👎 Муу үнэлгээ'/.test(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8')), true, '🎯 муу үнэлгээний мөр нэртэй (Excel/дэлгэрэнгүй)');
+  } finally {
+    TEAMX.length = 0; savedTeam.forEach(m => TEAMX.push(m)); try { runIn('_pidReset()'); } catch (e) {}
+    st.appConfig = keep.cfg; st.me = keep.me; st.isCEO = keep.ceo;
+  }
+  // scan: шинэ ажлын цонх 4 алхам + зүүн цэс
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  const modal = html.slice(html.indexOf('id="task-modal"'), html.indexOf('id="settings-modal"'));
+  eq(['t-sec-what', 't-sec-who', 't-sec-when', 't-sec-pts'].map(id => modal.indexOf('id="' + id + '"') > 0), [true, true, true, true], 'scan: шинэ ажлын цонх 4 хэсэг (Юу · Хэн · Хэзээ · Оноо)');
+  ok(modal.indexOf('id="t-sec-what"') < modal.indexOf('id="t-sec-who"') && modal.indexOf('id="t-sec-who"') < modal.indexOf('id="t-sec-when"') && modal.indexOf('id="t-sec-when"') < modal.indexOf('id="t-sec-pts"'), 'scan: хэсгүүд дарааллаараа');
+  eq(['t-title', 't-desc', 't-assignee', 't-due', 't-due-time', 't-priority', 't-points', 't-branch', 't-requires-photo', 't-image-input'].map(id => modal.includes('id="' + id + '"')), Array(10).fill(true), 'scan: хуучин талбарын ID бүгд хэвээр (хадгалалт/ноорог эвдрэхгүй)');
+  eq((modal.match(/data-prio="(high|med|low)"/g) || []).length, 3, 'scan: зэрэглэл = 3 чип');
+  ok(/body\.view-task #task-filters \{ display: none; \}/.test(css) && /\.task-side \{ display: none; \}/.test(css), 'scan: компьютерт зүүн цэс, pill мөр нуугдана; утсанд зүүн цэс нуугдана');
+  eq(F.taskSideHtml({ open: 2, today: 0, overdue: 1 }, 'open').match(/data-tside="(\w+)"/g).map(x => x.slice(12, -1)), ['open', 'today', 'overdue', 'done', 'all'], 'зүүн цэс: Идэвхтэй · Өнөөдөр · Хоцорсон | Дууссан · Бүгд');
+  ok(/class="tside-b ui-raw on"[^>]*data-tside="open"/.test(F.taskSideHtml({ open: 2 }, 'open')) && /tside-warn/.test(F.taskSideHtml({ overdue: 1 }, 'open')), 'зүүн цэс: сонгосон нь тодорно, хоцорсон тоо шар');
+});
+
 // ═══ ЛОКАЛ САНАХ ОЙ ДҮҮРЭХЭД АПП ҮХЭХГҮЙ (2026-11-14, issue #953, fp 98a185fa06e4) ═══
 // «Даалгавар харагдахгүй, орж болохгүй»: утасны локал хадгалалт дүүрэхэд `saveLocal()` нь «quota exceeded» шидэж,
 //   ① `saveTask` серверт бичихээсээ ӨМНӨ унана (хүлээн авах, дуусгах, төлөв солих бүгд) ② `loadData`/`loadBootstrap`

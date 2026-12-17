@@ -11714,6 +11714,36 @@ select.no-asar-len {
 .t-due-row { display: flex; gap: var(--space-2); }
 .t-due-row input[type="date"] { flex: 1 1 auto; min-width: 0; }
 .t-due-row input[type="time"] { flex: 0 0 120px; }
+/* 2026-12-17 (ҮАЗ): шинэ ажлын цонх 4 алхамтай — хэсэг бүр хүрээтэй карт, дугаартай гарчиг */
+.t-sec { border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--space-2) var(--space-3) var(--space-3); margin: 0 0 var(--space-3); background: var(--panel); }
+.t-sec-h { display: flex; align-items: center; gap: var(--space-2); font-weight: 700; font-size: var(--fs-md); color: var(--text); margin-bottom: var(--space-1); }
+.t-sec-h b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-full); background: var(--ord-primary); color: var(--panel); font-size: var(--fs-xs); }
+.t-sec-more > summary { cursor: pointer; font-weight: 600; color: var(--text-soft); padding: var(--space-1) 0; }
+.t-sec-more[open] > summary { margin-bottom: var(--space-1); }
+.t-prio-sel { display: none; }
+.t-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.t-chip { border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: var(--r-full); padding: var(--space-2) var(--space-3); font: inherit; font-size: var(--fs-sm); cursor: pointer; min-height: 36px; }
+.t-chip.on { background: var(--ord-primary); border-color: var(--ord-primary); color: var(--panel); font-weight: 600; }
+#t-points { max-width: 12rem; }
+/* 2026-12-17 (ҮАЗ): Миний ажил / Хуваарилсан ажил — шүүлт компьютерт ЗҮҮН ЦЭС (захиалгын хуудас шиг). Утсанд хуучин pill мөр. */
+.task-side { display: none; }
+@media not all and (max-width: 640px) {
+  body.view-task .tasks { display: grid; grid-template-columns: var(--ord-side-w) minmax(0, 1fr); column-gap: var(--space-4); align-content: start; align-items: start; }
+  body.view-task .tasks > * { grid-column: 2; min-width: 0; }
+  body.view-task .tasks > .task-side { display: flex; flex-direction: column; grid-column: 1; grid-row: 1 / span 4; position: sticky; top: var(--space-2); padding: var(--space-2); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg); }
+  body.view-task #task-filters { display: none; }
+}
+.tside-grp { display: flex; flex-direction: column; }
+.tside-grp + .tside-grp { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border); }
+.tside-h { padding: var(--space-1) var(--space-2); font-size: var(--fs-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.tside-b { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; min-height: 34px; padding: 6px var(--space-2); border: none; border-radius: var(--r-md); background: none; color: var(--text-soft); font: inherit; font-size: var(--fs-md); font-weight: 500; text-align: left; cursor: pointer; }
+.tside-b:hover { background: var(--panel-hover); color: var(--text); }
+.tside-b.on { background: color-mix(in srgb, var(--ord-primary) 10%, var(--panel)); color: var(--ord-primary); font-weight: 600; }
+.tside-n { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); background: var(--panel-hover); border-radius: var(--r-full); padding: 1px 7px; font-variant-numeric: tabular-nums; }
+.tside-b.on .tside-n { color: var(--ord-primary); background: color-mix(in srgb, var(--ord-primary) 12%, var(--panel)); }
+.tside-warn .tside-n { color: var(--warn-ink); background: color-mix(in srgb, var(--warn) 18%, var(--panel)); }
+.tside-zero .tside-n { visibility: hidden; }
+.t-hint { font-size: var(--fs-xs); color: var(--muted); margin-top: var(--space-1); line-height: 1.5; }
 .tp-card { margin: var(--space-3) 0; padding: var(--space-4); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg); display: flex; flex-direction: column; gap: var(--space-2); }
 .tp-card.tp-off { border-style: dashed; }
 .tp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }

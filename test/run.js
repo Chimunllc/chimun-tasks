@@ -22633,10 +22633,17 @@ async function swFetchTests() {
     eq(h, '', 'гацсан/нуух: бүгд шалтгаантай → нэмэлт карт ГАРАХГҮЙ');
     st._dashOkSink = null;
     ok(/Шалтгаангүй гацсан захиалга алга/.test(F.stuckBlockHtml([b])), 'гацсан/нуух: Тоймоос гадна ил «шалтгаангүй алга» карт');
+    // «✍ Шалтгаан бичих» = зөвхөн жагсаалтад үлдсэн (шалтгаангүй) мөр бүрт нэг, шалтгаантайд байхгүй (2026-12-17)
+    const hAll = F.stuckBlockHtml(orders);
+    eq((hAll.match(/data-stk-reason="/g) || []).length, 3, 'гацсан/нуух: «✍ Шалтгаан бичих» товч = шалтгаангүй 3 мөр');
+    ok(/🔍 Дэлгэрэнгүй/.test(hAll) && !/🔍 Шалтгаан</.test(hAll), 'гацсан/нуух: нугалааны нэр «🔍 Дэлгэрэнгүй» (хуучин «🔍 Шалтгаан» биш)');
   } finally {
     names.forEach(k => { sandbox[k] = own[k]; });
     st.stkDoneOpen = keep.open; st.stkWhy = keep.why; st._dashOkSink = keep.sink;
   }
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  ok(!/data-stk-done|stk-done-card/.test(src), 'scan: хасагдсан «✍ Шалтгаантай» нугалаа app.js-д үлдээгүй');
+  ok(/data-stk-why\]'\)\.forEach\(d => d\.addEventListener\('toggle'/.test(src), 'scan: «🔍 Дэлгэрэнгүй» нээлттэй төлөв хадгалагдана');
 }
 
 // ═══ ГАЦСАН ЗАХИАЛГА: цуцалсан / цуцлах хүсэлттэй захиалга (2026-12-10, ҮАХ захирал) ═══

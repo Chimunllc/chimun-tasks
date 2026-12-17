@@ -22538,14 +22538,14 @@ async function swFetchTests() {
     eq(F.stuckReasonLine(rs[0]), '✍ Машин эвдэрсэн · Нярав · 11-04 10:05', 'гацсан/бичсэн: «✍ текст · нэр · MM-DD HH:MM» (УБ цаг)');
     eq(F.stuckReasons(ord('o3', 503)).length, 0, 'гацсан/бичсэн: шалтгаангүй бол хоосон');
     eq(F.stuckReasons({ stage_meta: { stuck: 'эвдэрсэн' } }).length, 0, 'гацсан/бичсэн: буруу хэлбэр → унахгүй');
-    // Блок: сүүлийн шалтгаан мөрөнд, хуучин нь нугалаа дотор, захиалга ЖАГСААЛТАД ҮЛДЭНЭ
+    // Блок: ОДООГИЙН алхамд шалтгаантай захиалга Тоймоос гарна (2026-12-17, ҮАХ захирал). Мөрийн загварыг stuckWhyHtml-ээр шалгана.
     st.stkWhy = { o1: true };
-    const h = F.stuckBlockHtml([o1]);
-    ok(/data-rv-open="501"/.test(h), '⛔ гацсан/блок: шалтгаан бичсэн ч захиалга жагсаалтад ҮЛДЭНЭ');
+    ok(!/data-rv-open="501"/.test(F.stuckBlockHtml([o1])), '⛔ гацсан/блок: одоогийн алхамд шалтгаан бичсэн захиалга Тоймоос ГАРНА');
+    const h = F.stuckWhyHtml([o1], r);
     const iLatest = h.indexOf('class="stk-reason"'), iDet = h.indexOf('<details class="stk-why"');
-    ok(iLatest > 0 && iLatest < iDet && /✍ Машин эвдэрсэн · Нярав/.test(h.slice(iLatest, iDet)), 'гацсан/блок: сүүлийн шалтгаан мөрөнд ил');
-    ok(/stk-why-old/.test(h) && h.indexOf('Үйлчлүүлэгч утсаа авахгүй') > iDet, 'гацсан/блок: хуучин шалтгаан «Шалтгаан» дотор');
-    ok(/<details class="stk-why" data-stk-why="o1" open>/.test(h) && /data-stk-reason="o1"/.test(h) && /✍ Шалтгаан бичих/.test(h), 'гацсан/блок: нугалаа (нээлттэй төлөв хадгалагдана) + «Шалтгаан бичих»');
+    ok(iLatest >= 0 && iLatest < iDet && /✍ Машин эвдэрсэн · Нярав/.test(h.slice(iLatest, iDet)), 'гацсан/блок: сүүлийн шалтгаан мөрөнд ил');
+    ok(/stk-why-old/.test(h) && h.indexOf('Үйлчлүүлэгч утсаа авахгүй') > iDet, 'гацсан/блок: хуучин шалтгаан «Дэлгэрэнгүй» дотор');
+    ok(/<details class="stk-why" data-stk-why="o1" open>/.test(h) && /data-stk-reason="o1"/.test(h) && h.indexOf('✍ Шалтгаан бичих') < iDet, 'гацсан/блок: нугалаа (нээлттэй төлөв хадгалагдана) + «Шалтгаан бичих» нугалаанаас ГАДНА, ил');
     ok(!/data-stk-send|Менежерт илгээх/.test(h), 'гацсан/блок: «Менежерт илгээх» БАЙХГҮЙ (ҮАХ захирал: шаардлагагүй)');
     ok(!/class="stk-reason"/.test(F.stuckBlockHtml([ord('o4', 504)])), 'гацсан/блок: шалтгаангүй бол мөр нэмэгдэхгүй');
   } finally { restore(); }
@@ -22632,31 +22632,32 @@ async function swFetchTests() {
     eq([a, b, c, d].map(o => F.stuckReasoned(o, R(o))), [false, true, false, false], 'гацсан/нуух: зөвхөн ОДОО хүлээж буй алхамд бичсэн (сүүлийн) шалтгаан тооцогдоно');
     eq(F.stuckReasoned(null, R(a)), false, 'гацсан/нуух: захиалгагүй → унахгүй');
     let h = F.stuckBlockHtml(orders);
-    const iDone = h.indexOf('<details class="stk-done"');
     ok(/⏳ Гацсан захиалга <span class="rv-sum">3 ·/.test(h), 'гацсан/нуух: үндсэн жагсаалтын тоо = шалтгаангүй 3');
-    ok(iDone > 0 && h.indexOf('data-rv-open="702"') > iDone, 'гацсан/нуух: шалтгаантай захиалга доорх нугалаанд');
-    ['701', '703', '704'].forEach(n => ok(h.indexOf(`data-rv-open="${n}"`) > 0 && h.indexOf(`data-rv-open="${n}"`) < iDone, `гацсан/нуух: #${n} үндсэн жагсаалтад үлдэнэ`));
-    ok(/✍ Шалтгаантай 1 захиалга/.test(h) && !/<details class="stk-done" data-stk-done open>/.test(h), 'гацсан/нуух: «✍ Шалтгаантай 1 захиалга» — анхдагч хаалттай');
-    st.stkDoneOpen = true;
-    ok(/<details class="stk-done" data-stk-done open>/.test(F.stuckBlockHtml(orders)), 'гацсан/нуух: нээсэн төлөв render дамжин хадгалагдана');
-    ok(!/stk-done/.test(F.stuckBlockHtml([a, c])), 'гацсан/нуух: шалтгаантай байхгүй бол нугалаа гарахгүй');
+    ok(h.indexOf('data-rv-open="702"') < 0 && !/stk-done|Шалтгаантай \d/.test(h), '⛔ гацсан/нуух: шалтгаантай захиалга Тоймоос БҮР гарна (нугалаа ч байхгүй, 2026-12-17)');
+    ['701', '703', '704'].forEach(n => ok(h.indexOf(`data-rv-open="${n}"`) > 0, `гацсан/нуух: #${n} үндсэн жагсаалтад үлдэнэ`));
+    ok(/<div class="stk-acts"><button type="button" class="btn ar-btn" data-stk-reason="h1">✍ Шалтгаан бичих<\/button>/.test(h), 'гацсан: «✍ Шалтгаан бичих» мөрөн дээр ИЛ (нугалаа дотор биш)');
     // Дараагийн алхамд ДАХИН гацвал буцаж гарна: dispatch-д бичсэн шалтгаан, одоо хүлээж буй алхам өөр
     const moved = Object.assign({}, b, { status: 'delivering', stage_meta: Object.assign({}, b.stage_meta, { dispatch: { at: old + 'T09:00:00Z', by: 'm1' } }) });
     const rm = F.stuckOrders([moved], today)[0];
     ok(!!rm && rm.key !== 'dispatch' && F.stuckReasoned(moved, rm) === false, '⛔ гацсан/нуух: дараагийн алхамд дахин гацвал шалтгаангүй гэж ҮЗНЭ (жагсаалтад буцна)');
-    // Бүгд шалтгаантай: Тоймд «✓ Хэвийн» мөрөнд гацсан 0, шалтгаантай нь жижиг нугалаат картад
+    // Бүгд шалтгаантай: Тоймд «✓ Хэвийн» мөрөнд гацсан 0, өөр юу ч гарахгүй
     st._dashOkSink = [];
     h = F.stuckBlockHtml([b]);
     eq(st._dashOkSink, ['stuck'], 'гацсан/нуух: бүгд шалтгаантай → «✓ Хэвийн» мөрөнд «гацсан 0»');
-    ok(/stk-done-card/.test(h) && /stk-card/.test(h) && /✍ Шалтгаантай 1 захиалга/.test(h) && !/⏳ Гацсан захиалга/.test(h), 'гацсан/нуух: шалтгаантай нь доор жижиг картад (жагсаалтын толгойгүй)');
+    eq(h, '', 'гацсан/нуух: бүгд шалтгаантай → нэмэлт карт ГАРАХГҮЙ');
     st._dashOkSink = null;
     ok(/Шалтгаангүй гацсан захиалга алга/.test(F.stuckBlockHtml([b])), 'гацсан/нуух: Тоймоос гадна ил «шалтгаангүй алга» карт');
+    // «✍ Шалтгаан бичих» = зөвхөн жагсаалтад үлдсэн (шалтгаангүй) мөр бүрт нэг, шалтгаантайд байхгүй (2026-12-17)
+    const hAll = F.stuckBlockHtml(orders);
+    eq((hAll.match(/data-stk-reason="/g) || []).length, 3, 'гацсан/нуух: «✍ Шалтгаан бичих» товч = шалтгаангүй 3 мөр');
+    ok(/🔍 Дэлгэрэнгүй/.test(hAll) && !/🔍 Шалтгаан</.test(hAll), 'гацсан/нуух: нугалааны нэр «🔍 Дэлгэрэнгүй» (хуучин «🔍 Шалтгаан» биш)');
   } finally {
     names.forEach(k => { sandbox[k] = own[k]; });
     st.stkDoneOpen = keep.open; st.stkWhy = keep.why; st._dashOkSink = keep.sink;
   }
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
-  ok(/data-stk-done\]'\)\.forEach\(d => d\.addEventListener\('toggle', \(\) => \{ state\.stkDoneOpen = d\.open; \}\)\)/.test(src), 'scan: нугалааны төлөв хадгалагдана');
+  ok(!/data-stk-done|stk-done-card/.test(src), 'scan: хасагдсан «✍ Шалтгаантай» нугалаа app.js-д үлдээгүй');
+  ok(/data-stk-why\]'\)\.forEach\(d => d\.addEventListener\('toggle'/.test(src), 'scan: «🔍 Дэлгэрэнгүй» нээлттэй төлөв хадгалагдана');
 }
 
 // ═══ ГАЦСАН ЗАХИАЛГА: цуцалсан / цуцлах хүсэлттэй захиалга (2026-12-10, ҮАХ захирал) ═══
@@ -22681,15 +22682,16 @@ async function swFetchTests() {
     eq(rows.map(r => r.number).sort(), [801, 802], 'гацсан/цуцлах: цуцалсан (canceled) ба больсон (deleted) захиалга гацсанд ОРОХГҮЙ');
     eq(rows.length, 2, 'гацсан/цуцлах: гацсан тоо — хүсэлт хүлээж буй захиалга тоонд хэвээр (төлөв нь өөрчлөгдөөгүй)');
     const h = F.stuckBlockHtml([a, b, c, d]);
-    const iDone = h.indexOf('<details class="stk-done"');
-    ok(/<span class="rv-sum">1 ·/.test(h) && h.indexOf('data-rv-open="801"') > 0 && h.indexOf('data-rv-open="801"') < iDone, 'гацсан/цуцлах: хүсэлтгүй захиалга үндсэн жагсаалтад');
-    ok(iDone > 0 && h.indexOf('data-rv-open="802"') > iDone && /✍ Шалтгаантай 1 захиалга/.test(h), '⛔ гацсан/цуцлах: цуцлах хүсэлттэй захиалга үндсэн жагсаалтаас гарч «Шалтгаантай»-д');
-    ok(/✕ Цуцлах хүсэлт: Үйлчлүүлэгч больсон · Менежер · 2026-12-10/.test(h), 'гацсан/цуцлах: хүсэлтийн шалтгаан, хэн, хэзээ харагдана');
+    ok(/<span class="rv-sum">1 ·/.test(h) && h.indexOf('data-rv-open="801"') > 0, 'гацсан/цуцлах: хүсэлтгүй захиалга үндсэн жагсаалтад');
+    ok(h.indexOf('data-rv-open="802"') < 0, '⛔ гацсан/цуцлах: цуцлах хүсэлттэй захиалга Тоймоос гарна (шийдвэр нь Захиалга → «⏳ Цуцлах хүсэлт»-д)');
+    // Хүсэлтийн мөр (шалтгаан, хэн, хэзээ) — stuckWhyHtml хэвээр
+    const rB = F.stuckOrders([b], today)[0];
+    ok(/✕ Цуцлах хүсэлт: Үйлчлүүлэгч больсон · Менежер · 2026-12-10/.test(F.stuckWhyHtml([b], rB)), 'гацсан/цуцлах: хүсэлтийн шалтгаан, хэн, хэзээ харагдана');
     ok(!/data-rv-open="803"|data-rv-open="804"/.test(h), 'гацсан/цуцлах: цуцлагдсан/больсон Тоймд огт гарахгүй');
     // Татгалзвал (токен арилна) → жагсаалтад буцна
     const back = Object.assign({}, b, { note: vm.runInContext(`clearCancelReq(${JSON.stringify(cxNote)})`, sandbox) });
     const h2 = F.stuckBlockHtml([back]);
-    ok(/⏳ Гацсан захиалга/.test(h2) && !/stk-done/.test(h2), 'гацсан/цуцлах: хүсэлт татгалзсан бол жагсаалтад буцаж гарна');
+    ok(/⏳ Гацсан захиалга/.test(h2) && /data-rv-open="802"/.test(h2), 'гацсан/цуцлах: хүсэлт татгалзсан бол жагсаалтад буцаж гарна');
   } finally {
     names.forEach(k => { sandbox[k] = own[k]; });
     st.stkWhy = keep.why; st._dashOkSink = keep.sink; st.stkDoneOpen = keep.open;

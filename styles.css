@@ -10696,6 +10696,9 @@ select.no-asar-len {
 /* «✓ алга» карт нь мэдээлэл биш, зөвхөн «шалгасан» гэсэн тэмдэг — нимгэн (2026-10-09) */
 .rv-card.stk-ok, .rv-card.mcd-ok { display: flex; align-items: center; min-height: var(--tap-sm);
   padding: var(--space-1) var(--space-3); margin-bottom: var(--space-2); }
+/* «✓ Хэвийн · гацсан 0 · дуудлага 0» — дарах хэсэг утсанд 44px болж мөрөөс мултарч байв (2026-12-17) */
+.dash-allok { flex-wrap: wrap; gap: 0 var(--space-1); }
+.dash-allok .dash-ok-go { min-height: 0; }
 /* Жагсаалтын «бусад (N)» — дарахад тэр дор нээгдэнэ */
 .dash-more > summary { display: flex; align-items: center; gap: var(--space-1); min-height: var(--tap-sm);
   border-top: 1px solid var(--border); color: var(--primary); font-size: var(--fs-sm); font-weight: 600;
@@ -10721,9 +10724,9 @@ select.no-asar-len {
 .stk-reason { font-size: var(--fs-xs); color: var(--text); padding: 0 0 var(--space-1); overflow-wrap: anywhere; }
 .stk-why-old { margin-top: var(--space-1); color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 /* Шалтгаантай гацсан захиалга — нугалаатай (2026-12-10) */
-.stk-done { margin-top: var(--space-2); border-top: 1px solid var(--border); padding-top: var(--space-1); }
-.stk-done-sum { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); padding: var(--space-1) 0; }
-.stk-done-card .stk-done { margin-top: 0; border-top: 0; padding-top: 0; }
+/* «✍ Шалтгаан бичих» + «🔍 Дэлгэрэнгүй» нэг мөрөнд (2026-12-17) */
+.stk-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: 0 0 var(--space-2); }
+.stk-acts .stk-why { flex: 1 1 6rem; min-width: 0; }
 
 /* Алдсан дуудлага — дугаарын дуудлагын түүх (2026-10-05) */
 .mc-tl { margin-top: var(--space-2); border-left: 2px solid var(--border); padding-left: var(--space-2); }

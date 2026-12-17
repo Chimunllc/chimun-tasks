@@ -2967,12 +2967,12 @@ function finish() {
   ok(/class="ordv-tabs"/.test(h) && !/ordv-side/.test(h), 'захиалга: зүүн цэсний оронд дээд табууд');
   // 2026-12-14 (CEO): «Маргааш», «Илгээгээгүй» таб хасагдсан
   ['Маргааш', 'Илгээгээгүй'].forEach(l => ok(!h.includes('>' + l + '<span class="ordv-tab-n">'), 'захиалга таб: «' + l + '» хасагдсан'));
-  ['Бүгд', 'Өнөөдөр', '7 хоног', 'Ноорог', 'Төлбөр дутуу'].forEach(l => ok(h.includes('>' + l + '<span class="ordv-tab-n">'), 'захиалга таб: «' + l + '»'));
+  ['Бүгд', '7 хоног', 'Ноорог', 'Төлбөр дутуу'].forEach(l => ok(h.includes('>' + l + '<span class="ordv-tab-n">'), 'захиалга таб: «' + l + '»'));
   const tabN = (k) => { const m = h.match(new RegExp('data-ofilter="' + k + '">[^<]*<span class="ordv-tab-n">(\\d+)')); return m ? Number(m[1]) : -1; };
   eq(tabN('all'), 4, 'Бүгд = ноорог + захиалсан (дууссан/архив/цуцалсан цэс рүү)');
-  eq(tabN('today'), 1, 'Өнөөдөр = өнөөдөр эхлэх идэвхтэй захиалга');
+  eq(tabN('today'), -1, 'Өнөөдөр таб хасагдсан (2026-12-17, CEO — «Өнөөдөр» бүлэг жагсаалтад аль хэдийн бий)');
   eq(tabN('week'), 2, '7 хоног = өнөөдрөөс +6 хоногт эхлэх идэвхтэй (ноорог +10 хоног — гадна)');
-  ok(/data-ofilter="today">Өнөөдөр<span class="ordv-tab-n">\d+<\/span><\/button><button[^>]*data-ofilter="week">7 хоног</.test(h), '7 хоног таб: «Өнөөдөр»-ийн яг дараа');
+  ok(/data-ofilter="booked">Захиалсан<span class="ordv-tab-n">\d+<\/span><\/button><button[^>]*data-ofilter="week">7 хоног</.test(h), '7 хоног таб: «Захиалсан»-ы яг дараа');
   eq(tabN('draft'), 2, 'Ноорог таб');
   eq(tabN('unpaid'), 1, 'Төлбөр дутуу = идэвхтэй/дууссан, үлдэгдэлтэй (ноорог биш)');
   ok(/class="okpis"/.test(h) && /Борлуулалт/.test(h) && !/sum-unsent|sum-site/.test(h), 'тойм: «Илгээгээгүй», «Сайтаас» карт хасагдсан');
@@ -3217,7 +3217,7 @@ function finish() {
     const m640 = cssC.slice(i640, cssC.indexOf('\n}\n', i640));
     ok(/\.orders-controls > \.operiod-m \{ display: none; \}/.test(cssC) && /\.operiod \{ display: none; \}/.test(m640) && /\.orders-controls > \.operiod-m \{ display: block; \}/.test(m640), 'утас: чип нуугдаж «12-р сар ▾» гарна; компьютерт эсрэгээрээ');
     // 2026-12-14 (CEO): төлбөрийн өнгө, ноорог, авах хэлбэрийн жижиг шошго
-    ok(/\.br-pay-btn\.pay-ok\s*\{ background: var\(--ok-ink\);[^}]*color: var\(--on-primary\)/.test(cssC), 'төлбөр: Төлсөн = дүүрэн ногоон, цагаан бичвэр');
+    ok(/\.br-pay-btn\.pay-ok\s*\{ background: none;[^}]*color: var\(--ok-ink\)/.test(cssC), 'төлбөр: Төлсөн = тод ногоон бичвэр, товч биш (2026-12-17, CEO)');
     ok(/\.br-pay-btn\.pay-part \{[^}]*--pay-part/.test(cssC) && /\.br-pay-btn\.pay-none \{ background: var\(--danger-soft\)/.test(cssC), 'төлбөр: Дутуу = шар, Огт төлөөгүй = ягаан-улаан');
     ok(/\.br-status\.st-draft\s*\{[^}]*background: var\(--st-draft\)/.test(cssC) && /\.olist-row\.is-draft > summary \{/.test(cssC), 'ноорог: дүүрэн саарал шошго + мөр ялгагдана');
     ok(/\.br-dlv \{[^}]*font-size: var\(--fs-xs\)/.test(cssC) && /\.br-dlv-out \{ padding: 2px 7px;/.test(cssC), 'авах хэлбэр: шошго жижигрэв');
@@ -3508,15 +3508,15 @@ function finish() {
   const rev = (x) => (x.match(/class="osum-rev">([^<]*)</) || [])[1];
   const FM = vm.runInContext('fmtMoney', sandbox), REV = vm.runInContext('orderRevenue', sandbox);
   st.ordersFilter = 'all'; const hA = String(RO());
-  st.ordersFilter = 'today'; const hT = String(RO());
+  st.ordersFilter = 'week'; const hT = String(RO());
   st.ordersFilter = 'booked'; const hB = String(RO());
   eq(kpiN(hA), 3, 'тойм таб дагана: Бүгд = бүх баталгаажсан');
-  eq(kpiN(hT) + '|' + lbl(hT), '1|Захиалга · Өнөөдөр', 'тойм таб дагана: Өнөөдөр → өнөөдрийн тоо, шошго');
-  eq(rev(hT), FM(REV(st.appOrders[0], 'accrual')), 'тойм таб дагана: Өнөөдөр → өнөөдрийн борлуулалт (ноорог ороогүй)');
+  eq(kpiN(hT) + '|' + lbl(hT), '2|Захиалга · 7 хоног', 'тойм таб дагана: 7 хоног → 7 хоногийн тоо, шошго');
+  eq(rev(hT), FM(REV(st.appOrders[0], 'accrual') + REV(st.appOrders[1], 'accrual')), 'тойм таб дагана: 7 хоног → 7 хоногийн борлуулалт (ноорог ороогүй)');
   eq(kpiN(hB) + '|' + lbl(hB), '2|Захиалга · Захиалсан', 'тойм таб дагана: Захиалсан → гараагүй баталгаажсан');
-  ok(/Ноорог · Өнөөдөр<\/span><b class="okpi-v">1</.test(hT), 'тойм таб дагана: Ноорог карт ч табаар');
+  ok(/Ноорог · 7 хоног<\/span><b class="okpi-v">1</.test(hT), 'тойм таб дагана: Ноорог карт ч табаар');
   ok(!/okpi-cmp/.test(hT), 'тойм таб дагана: харьцуулалт зөвхөн Бүгд-д');
-  ok(/class="operiod operiod-off"/.test(hT) && !/class="operiod-c on"/.test(hT) && !/operiod-off/.test(hA), 'хугацааны чип: Өнөөдөр табад бүдэг, дарагдаагүй');
+  ok(/class="operiod operiod-off"/.test(hT) && !/class="operiod-c on"/.test(hT) && !/operiod-off/.test(hA), 'хугацааны чип: 7 хоног табад бүдэг, дарагдаагүй');
   ok(/class="ordv-tab ordv-tab-m ordv-tab-booked[^"]*" data-ofilter="booked"/.test(hA), 'Захиалсан таб: Бүгд-ийн дараа');
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
   ok(/\.ordv-tabs \.ordv-tab-m:not\(\.ordv-tab-booked\) \{ display: none; \}/.test(css), 'Захиалсан таб: компьютерт нуугдахгүй');

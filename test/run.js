@@ -3557,6 +3557,20 @@ function finish() {
     ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt, ordersFiltOpen: saved.fo,
     ordersPay: saved.pay, ordersDep: saved.dep, ordersCust: saved.cust });
 }
+// 34о) «Өнөөдөр» таб хасагдсан (2026-12-17, CEO): хадгалсан 'today' → «Бүгд», «✓ Төлсөн» = бичвэр
+{
+  const st = vm.runInContext('state', sandbox);
+  const RO = vm.runInContext('renderOrders', sandbox);
+  const saved = { ao: st.appOrders, f: st.ordersFilter, ceo: st.isCEO, me: st.me };
+  const pad = n => String(n).padStart(2, '0');
+  const x = new Date(), td = `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
+  st.appOrders = [{ id: 'td_1', number: 1, status: 'reserved', _app: true, customer: 'Т1', total_mnt: 100000, paid_mnt: 100000, starts_at: td + 'T10:00:00', stops_at: td + 'T18:00:00', created_at: td, items: [{ name: 'Майхан', qty: 1, price: 100000 }] }];
+  st.isCEO = true; st.me = 'CEO1'; st.ordersFilter = 'today';
+  const h = String(RO());
+  ok(st.ordersFilter === 'all' && !/data-ofilter="today"/.test(h) && !/data-otoday=/.test(h), 'Өнөөдөр таб: хадгалсан түлхүүр «Бүгд» рүү, дэд товч гарахгүй');
+  ok(/class="ogroup og-today"/.test(h) && /pay-ok">✓ Төлсөн</.test(h), 'Өнөөдөр бүлгийн гарчиг хэвээр, бүрэн төлсөн = «✓ Төлсөн» бичвэр');
+  Object.assign(st, { appOrders: saved.ao, ordersFilter: saved.f, isCEO: saved.ceo, me: saved.me });
+}
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон
 {
   const ON  = vm.runInContext('STAGE_AUTOTASK_ENABLED', sandbox);

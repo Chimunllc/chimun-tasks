@@ -62,7 +62,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  AUTO_MERGE: 'true'          # cron үед автоматаар merge хийх эсэх
+  AUTO_MERGE: 'false'         # cron үед автоматаар merge хийх эсэх. 2026-12-18 CEO: унтраав (аюулгүй байдлын аудит — гаднын алдааны текст агентаар амьд код болох зам)
   MAX_DIFF_LINES: '500'       # үүнээс том diff-ийг автоматаар merge хийхгүй
 
 jobs:

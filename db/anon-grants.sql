@@ -19,7 +19,8 @@
 -- ОДООГИЙН ХИЛ — anon-д зөвшөөрөгдсөн БҮГД:
 --   УНШИХ:  public_catalog · public_availability · app_config_public
 --           + products-ын 26 багана (ХОЦРОГДСОН — доорх «Дараагийн алхам» үз)
---   БИЧИХ:  app_errors (алдааны лог) · attendance (checkin.html — ирц)
+--   БИЧИХ:  (2026-12-18-нөөс) ЮУ Ч БИШ — app_errors · attendance хаагдсан
+--           (db/anon_write_lockdown.sql). Ирц n8n /webhook/checkin-ээр, алдаа нэвтэрсэн токеноор.
 --   MAESTRO сайт (2026-11-01, mevent.mn-ээс ТУСДАА сайт): унших `public_maestro_menu` (харагдац),
 --           дуудах `submit_maestro_lead(json)` (функц, security definer). Хүснэгтүүд (maestro_*) ХААЛТТАЙ.
 --           grant мөр нь db/public_maestro_menu.sql ба db/maestro_leads.sql-д ӨӨРСДӨД НЬ байна.
@@ -40,9 +41,11 @@ grant select on public.app_config_public    to anon;
 -- ── Нийтэд бичих 2 зам ──────────────────────────────────────────────────
 -- app_errors: сайт ба апп хоёулаа алдаагаа энд бичнэ (унших эрх БАЙХГҮЙ —
 --   нэвтэрсэн CEO л уншина). Энэ логоос өдөрт 2 удаа GitHub Issue үүсдэг.
-grant insert on public.app_errors to anon;
+-- 2026-12-18: ХААСАН (db/anon_write_lockdown.sql) — гаднын текст шөнийн агентаар код болох зам.
+revoke insert on public.app_errors from anon;
 -- attendance: checkin.html нэвтрэлтгүйгээр ирц бүртгэдэг (зориудынх).
-grant insert on public.attendance to anon;
+-- 2026-12-18: ХААСАН (db/anon_write_lockdown.sql) — хуурамч ирц цалин болдог. checkin.html → n8n webhook.
+revoke insert on public.attendance from anon;
 -- ⚠ УНШИХ нь ЗӨВХӨН 4 багана (2026-09-12). checkin.html «өнөөдөр хэн ирсэн»-ийг
 --   харуулахад эдгээр л хэрэгтэй: day нь шүүлтэнд, member_key/kind/ts нь жагсаалтад.
 --   `member_name` нээлттэй байсан тул anon ямар ч түлхүүргүйгээр 158 ажилтны

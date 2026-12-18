@@ -113,7 +113,9 @@ SENSITIVE = [
 def _tokenish(s):
     if UUID_RX.match(s) or s.startswith('n8n-'):
         return False
-    if re.fullmatch(r'[0-9a-fA-F]{32,}', s):
+    # `sk=<hex>` (URL-ын параметр): `=` нь _TOK-д орсон тул нэр нь утгатайгаа нэг хэсэг болж ирнэ — утгыг нь шалга.
+    # Эс бөгөөс жижиг үсэгтэй hex түлхүүр (secrets.token_hex) ops_n8n_live-д ил гарч байв (2026-12-18).
+    if re.fullmatch(r'[0-9a-fA-F]{32,}', s) or re.search(r'=[0-9a-fA-F]{32,}$', s):
         return True
     return sum(c.isdigit() for c in s) >= 4 and any(c.isupper() for c in s) and any(c.islower() for c in s)
 
@@ -1002,10 +1004,11 @@ def selftest():
            '+976 88112233; amount 50000000; node 0c7a1e2b-1111-4222-8333-944445555666 n8n-nodes-base.httpRequest '
            'sheet 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms; const token = "k9Xz82mQ71pLc"; '
            'pic data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB; '
-           'hash $2a$14$abcdefghijklmnopqrstuABCDEFGHIJKLMNOPQRSTUVWXYZ012345')
+           'hash $2a$14$abcdefghijklmnopqrstuABCDEFGHIJKLMNOPQRSTUVWXYZ012345; '
+           "url 'https://h.example/webhook/staff?q=1&sk=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'")
     s = sanitize_str(src, rev, new)
     for leak in ('eyJhbG', 'ceo@example.mn', '99112233', '88112233', '1BxiMVs0', 'k9Xz82mQ', 'iVBORw0',
-                 '$2a$14$'):
+                 '$2a$14$', '0123456789abcdef0123'):
         t(leak not in s, 'нууц орлуулна: ' + leak)
     for keep in ('50000000', '0c7a1e2b-1111-4222-8333-944445555666', 'n8n-nodes-base.httpRequest', 'const token'):
         t(keep in s, 'нууц биш зүйлийг үлдээнэ: ' + keep)

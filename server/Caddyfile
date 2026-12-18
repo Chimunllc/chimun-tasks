@@ -1,0 +1,33 @@
+{$N8N_HOST} {
+	encode zstd gzip
+	handle_path /db/rest/v1/* {
+		@opts method OPTIONS
+		handle @opts {
+			header Access-Control-Allow-Origin {http.request.header.Origin}
+			header Access-Control-Allow-Methods "GET, POST, PATCH, DELETE, OPTIONS"
+			header Access-Control-Allow-Headers "authorization, apikey, content-type, prefer, range, x-upsert, x-client-info, accept-profile, content-profile"
+			header Access-Control-Max-Age "86400"
+			respond 204
+		}
+		reverse_proxy postgrest:3000 {
+			header_down Access-Control-Allow-Origin {http.request.header.Origin}
+			header_down Access-Control-Expose-Headers "content-range, content-location"
+		}
+	}
+	handle_path /img/* {
+		root * /srv/img
+		file_server
+		header Cache-Control "public, max-age=31536000"
+		header Access-Control-Allow-Origin "*"
+	}
+	handle_path /video/* {
+		root * /srv/video
+		file_server
+		header Cache-Control "public, max-age=604800"
+		header Access-Control-Allow-Origin "*"
+	}
+	@@gitops:P_B4AE831C0B@@
+	handle {
+		reverse_proxy n8n:5678
+	}
+}

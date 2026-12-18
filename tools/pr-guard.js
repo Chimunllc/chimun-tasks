@@ -31,7 +31,8 @@ const MARK = '<!-- pr-guard -->';
 //   ② серверт шууд хандах код (ssh, psql, child_process) — CEO-гийн компьютер дээр тест/скрипт болж ажиллана
 //   ③ хамгаалалтыг өөрийг нь тойрч болох файл (CI, агентын тохиргоо, VPS скрипт, npm скрипт)
 // Үндсэн хамгаалалт нь DB өөрөө (db/no_delete.sql: устгах эрх зөвхөн 5 хүснэгтэд) — энэ нь хоёр дахь давхарга.
-const ALWAYS = [/^\.github\//, /^\.claude\//, /^tools\//, /^package(-lock)?\.json$/];
+// server/, n8n/live/ = серверийн тохиргоо ба n8n урсгал — нэгтгэмэгц сервер өөрөө хэрэгжүүлнэ (tools/server_sync.py).
+const ALWAYS = [/^\.github\//, /^\.claude\//, /^tools\//, /^package(-lock)?\.json$/, /^server\//, /^n8n\/live\//];
 // Нэмсэн мөрөнд: дата устгах, устгах эрх нээх, серверт шууд хандах.
 const DELETE_ADD = [
   [/['"`]DELETE['"`]/, 'HTTP DELETE (мөр устгах)'],

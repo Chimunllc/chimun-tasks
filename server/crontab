@@ -1,0 +1,30 @@
+0 20 * * * /opt/chimun/backups/backup.sh chimun
+30 20 * * 0 /opt/chimun/backups/backup.sh n8n
+15 * * * * /opt/chimun/backups/healthcheck.sh
+0 5 * * * docker exec vps-deploy-postgres-1 psql -U chimun -d chimun -c "DELETE FROM task_audio WHERE created_at < now() - interval '60 days';" >/dev/null 2>&1
+0 6 * * * docker exec -i vps-deploy-postgres-1 psql -U chimun -d chimun < /opt/chimun/mevent_popularity.sql >/dev/null 2>&1  # mevent popularity recompute
+25 * * * * python3 /opt/chimun/marketing/fb_pull.py >> /opt/chimun/marketing/fb.log 2>&1
+#ОТКЛЮЧЕНО-2026-10-29 */10 * * * * python3 /opt/chimun/marketing/fb_budget.py >> /opt/chimun/marketing/fb.log 2>&1
+5-55/10 * * * * python3 /opt/chimun/marketing/fb_publish.py >> /opt/chimun/marketing/fb.log 2>&1
+40 * * * * python3 /opt/chimun/marketing/fb_capi.py >> /opt/chimun/marketing/fb.log 2>&1
+10 9 * * * python3 /opt/chimun/marketing/pbx_notify.py >> /opt/chimun/marketing/fb.log 2>&1  # алдсан дуудлагын өглөөний мэдэгдэл
+*/15 * * * * python3 /opt/chimun/marketing/fb_posts_pull.py >> /opt/chimun/marketing/fb.log 2>&1
+#ОТКЛЮЧЕНО-2026-10-29 3-53/10 * * * * python3 /opt/chimun/marketing/fb_boost.py >> /opt/chimun/marketing/fb.log 2>&1
+0 7 * * * python3 /opt/chimun/marketing/gsc_pull.py >> /opt/chimun/marketing/fb.log 2>&1  # Search Console түлхүүр үг
+15 * * * * python3 /opt/chimun/marketing/ga_pull.py >> /opt/chimun/marketing/fb.log 2>&1  # сайтын зочид (GA4)
+25 7 * * * cd /opt/chimun/marketing && /usr/bin/python3 fb_catalog.py >> fb.log 2>&1
+35 */2 * * * cd /opt/chimun/marketing && /usr/bin/python3 meta_pricelist.py >> fb.log 2>&1
+*/15 * * * * cd /opt/chimun/marketing && /usr/bin/python3 fb_chat.py >> fb.log 2>&1
+20 8 * * * cd /opt/chimun/marketing && /usr/bin/python3 fb_chat.py --full >> fb.log 2>&1
+15 9 * * * python3 /opt/chimun/marketing/night_notify.py >> /opt/chimun/marketing/fb.log 2>&1  # шөнийн агентын өглөөний мэдэгдэл
+*/30 * * * * flock -n /tmp/idea_triage.lock /opt/chimun/marketing/venv/bin/python /opt/chimun/marketing/idea_triage.py >> /opt/chimun/marketing/fb.log 2>&1  # ажилтны санал -> Claude шүүнэ
+30 8-20 * * * flock -n /tmp/plan_measure.lock /opt/chimun/marketing/venv/bin/python /opt/chimun/marketing/plan_measure.py >> /opt/chimun/marketing/fb.log 2>&1  # санаачлагын үр дүнг Claude хэмжинэ
+20 9 * * 1 python3 /opt/chimun/marketing/week_notify.py >> /opt/chimun/marketing/fb.log 2>&1  # даваа гарагийн долоо хоногийн тойм (CEO)
+40 8 1-5 * * flock -n /tmp/voice_ideas.lock /opt/chimun/marketing/venv/bin/python /opt/chimun/marketing/voice_ideas.py >> /opt/chimun/marketing/fb.log 2>&1  # харилцагчийн дуу хоолойноос сар бүр санал (Claude)
+10 6 * * * docker exec -i vps-deploy-postgres-1 psql -U chimun -d chimun < /opt/chimun/cross_sell.sql >/dev/null 2>&1  # хамт авдаг санал (mevent_cross_sell) recompute
+5 9,12,15,18 * * * python3 /opt/chimun/marketing/khan_fx.py >> /opt/chimun/marketing/fb.log 2>&1  # Хаан банкны юанийн ханш
+* * * * * flock -n /tmp/maestro_notify.lock python3 /opt/chimun/marketing/maestro_notify.py >> /opt/chimun/marketing/fb.log 2>&1  # maestro сайтын шинэ хүсэлтийн push (минут бүр)
+*/10 * * * * flock -n /tmp/task_notify.lock python3 /opt/chimun/marketing/task_notify.py >> /opt/chimun/marketing/fb.log 2>&1  # даалгаврын сануулга: 24ц/2ц өмнө, хэтэрвэл (from хоосон бол юу ч илгээхгүй)
+*/10 8-20 * * * flock -n /tmp/att_notify.lock python3 /opt/chimun/marketing/att_notify.py >> /opt/chimun/marketing/fb.log 2>&1  # ирцийн мэдэгдэл (ӨДӨР БҮР, 2026-11-17 CEO): 10:00 сануулга, 18:00 тасалсан (att_leave.from хоосон бол юу ч илгээхгүй)
+* * * * * flock -n /tmp/daywell_notify.lock python3 /opt/chimun/marketing/daywell_notify.py >> /opt/chimun/marketing/fb.log 2>&1  # daywell.mn шинэ захиалгын push (минут бүр)
+@@gitops:P_83411B1FD8@@

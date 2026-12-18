@@ -1,6 +1,5 @@
-# ⛔ Серверт гараар бүү зас: репогийн server/ → PR → сервер өөрөө хэрэгжүүлнэ (tools/server_sync.py). @@gitops:…@@ = серверийн нууц.
 0 20 * * * /opt/chimun/backups/backup.sh chimun
-30 20 * * 0 /opt/chimun/backups/backup.sh n8n
+30 20 * * * /opt/chimun/backups/backup.sh n8n  # өдөр бүр + gcrypt:n8n/ (2026-12-18)
 15 * * * * /opt/chimun/backups/healthcheck.sh
 0 5 * * * docker exec vps-deploy-postgres-1 psql -U chimun -d chimun -c "DELETE FROM task_audio WHERE created_at < now() - interval '60 days';" >/dev/null 2>&1
 0 6 * * * docker exec -i vps-deploy-postgres-1 psql -U chimun -d chimun < /opt/chimun/mevent_popularity.sql >/dev/null 2>&1  # mevent popularity recompute

@@ -169,18 +169,23 @@
 
 ## Дата унших — үүлэн/утасны сессээс (2026-12-18 шинэчилсэн)
 
-**① Амьд, шууд (орчинд `$DATA_READ_JWT` байвал):** үүлэн орчны сүлжээнд `n8n.nomaadcamp.com` нээлттэй,
-`DATA_READ_JWT` = Postgres `data_reader` үүргийн токен (зөвхөн SELECT, утас/имэйл маскласан харагдацууд).
+**① Амьд, шууд (үүлэн орчинд тохируулсан бол):** claude.ai/code-ийн орчны тохиргоонд сүлжээ «Limited» +
+«Allow package managers» + Allowed domains `n8n.nomaadcamp.com`, мөн **Network secrets**-д тэр хостод
+`Authorization: Bearer <data_reader токен>` бий. Токеныг Claude-ийн прокси хүсэлтэд ӨӨРӨӨ нэмдэг — сессийн
+дотор токен БАЙХГҮЙ, header бүү нэм (ил гарах, лог руу орох эрсдэлгүй). `data_reader` = зөвхөн SELECT,
+утас/имэйл маскласан харагдацууд.
 ```
-curl -s -H "apikey: $DATA_READ_JWT" -H "Authorization: Bearer $DATA_READ_JWT" \
-  "https://n8n.nomaadcamp.com/db/rest/v1/v_orders_safe?select=number,total_mnt&order=number.desc&limit=5"
+# Шалгах: 200 = ажиллана · 401 = нууц тохируулаагүй · «CONNECT tunnel failed, response 403» = сүлжээ хаалттай
+curl -s -o /dev/null -w '%{http_code}\n' "https://n8n.nomaadcamp.com/db/rest/v1/v_orders_safe?select=number&limit=1"
+curl -s "https://n8n.nomaadcamp.com/db/rest/v1/v_orders_safe?select=number,total_mnt&order=number.desc&limit=5"
 ```
 - Уншина: `v_orders_safe`, `v_quotes_safe`, `v_finance_safe`, `v_nomaad_payments_safe`, `v_pbx_calls_safe`,
   `v_pbx_callbacks_safe`, `v_app_errors`, `products`, `repairs`, `product_aliases`, `app_config`, `ops_deploy_log`.
 - Хаалттай (403): түүхий `app_orders`, `employees`, `attendance`, `bank_*` гэх мэт. Бичих, устгах = 403.
 - Шинэ харагдац хэрэгтэй бол `grant select … to data_reader`-ийг SQL-д нэмж `db-apply:`-аар хүргэ.
   Хувийн мэдээлэл (утас, РД, цалингийн мөр) гаргахгүй харагдац үүсгэ.
-- ⛔ Токеныг лог, PR, файлд БҮҮ хэвлэ. Хугацаа ~2027-12-18 (`exp`); дуусахад локал сесс шинээр үүсгэнэ.
+- Токен хугацаа ~2027-12-18 (`exp`); дуусахад локал сесс VPS-ийн PostgREST нууцаар шинээр үүсгэж CEO орчны нууцыг
+  солино. ⛔ Токеныг лог, PR, файлд БҮҮ хэвлэ.
 
 **② Хураангуй (токенгүй үед):** Үүлэн агент VPS руу хандаж чадахгүй тул **VPS өөрөө** цагт нэг удаа DB-ээс зөвхөн
 уншиж хураангуй тоог **хаалттай** `Chimunllc/chimun-brief` repo руу бичнэ:

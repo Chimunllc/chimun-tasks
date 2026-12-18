@@ -12,14 +12,19 @@
    "webhookId": "9d2f1c3e-7f3a-4b1e-9c2d-0a1b2c3d4e5f",
    "parameters": {
     "path": "gitops-probe-7f3a",
-    "options": {},
-    "responseMode": "onReceived",
-    "responseCode": 202
+    "options": {
+     "responseCode": {
+      "values": {
+       "responseCode": 202
+      }
+     }
+    },
+    "responseMode": "onReceived"
    },
    "typeVersion": 2
   }
  ],
  "settings": {},
  "connections": {},
- "_gitops_base": "c1c4c2f0f1d925ba"
+ "_gitops_base": "7ac00c9e4a15cc31"
 }

@@ -34,12 +34,12 @@
 # 🔌 Автомат merge унтраах: доорх AUTO_MERGE-ийг 'false' болго (PR нээлттэй үлдэнэ).
 # ⚠ Түлхүүр (CLAUDE_CODE_OAUTH_TOKEN эсвэл ANTHROPIC_API_KEY) байхгүй бол
 #   чимээгүй өнгөрнө (улаан болохгүй) — тэр үед хураангуй ч бичигдэхгүй.
-# ⛔ `NIGHT_PAT` (хувийн токен, Contents+Pull requests: RW) ЗААВАЛ. GITHUB_TOKEN-оор
-#   нээсэн PR дээр GitHub нь шалгалтыг `action_required` гэж түгжиж ХЭЗЭЭ Ч
-#   ажиллуулдаггүй → required `lint` ногоон болохгүй → авто merge мөнхөд гацна
-#   (2026-09-17-нд #450 яг ингэж гацаж, хураангуйд «CI улаан» гэж ХУДАЛ бичигдсэн).
-#   Түлхүүр байхгүй бол агент ажиллана, PR нээнэ, гэхдээ «CI ажиллаагүй» гэж
-#   ил хэлээд merge хийхгүй.
+# ⛔ `NIGHT_PAT` ЭНД ХЭРЭГЛЭХГҮЙ (2026-12-18, аюулгүй байдлын аудит). Агент гаднын текстээс (алдааны мөр)
+#   ажилладаг тул түүний дараах алхмууд агентын өөрчилсөн кодыг (`node test/run.js` гэх мэт) ажиллуулна —
+#   тэр алхамд хувийн токен байвал хуурамч алдаагаар токеныг хулгайлах боломжтой. Тиймээс бүх алхам
+#   `GITHUB_TOKEN`-оор. Үр дагавар: GITHUB_TOKEN-оор нээсэн PR дээр CI өөрөө асахгүй — merge хийх хүн PR-ыг
+#   хааж дахин нээх (эсвэл commit нэмэх) замаар `lint`-ийг асаана. Автомат merge аль хэдийн унтраалттай.
+#   Хувийн токеныг зөвхөн pr-guard (main-ийн кодыг л ажиллуулдаг) хэрэглэнэ.
 name: Шөнийн агент
 
 on:
@@ -328,12 +328,12 @@ jobs:
         id: pr
         if: steps.key.outputs.skip != 'true' && steps.task.outputs.skip != 'true'
         env:
-          # ⛔ GITHUB_TOKEN-оор нээсэн PR дээр CI түгжигддэг (толгойг үз).
-          GH_TOKEN: ${{ secrets.NIGHT_PAT || secrets.GITHUB_TOKEN }}
+          # ⛔ Зөвхөн GITHUB_TOKEN — хувийн токен энд БҮҮ буцаа (толгойг үз).
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET: ${{ steps.task.outputs.target }}
           MODE: ${{ steps.task.outputs.mode }}
           ISSUE: ${{ steps.task.outputs.issue }}
-          # Issue-ийн шошго/сэтгэгдэлд — NIGHT_PAT-д Issues эрх байхгүй байж болно.
+          # Issue-ийн шошго/сэтгэгдэлд.
           ISSUE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
@@ -347,7 +347,7 @@ jobs:
               # ⛔ ШОШГО ЗААВАЛ — эс бөгөөс дараагийн шөнө ДАХИН ижил алдааг авч
               #    дахин «боломжгүй» гэж дуусна (09-21…09-24-нд 4 шөнө ингэж
               #    үрэгдсэн). Хүн шошгыг авбал алдаа эргэлтэд буцаж орно.
-              # ⚠ GITHUB_TOKEN-оор — NIGHT_PAT-д Issues эрх байхгүй байж болно.
+              # ⚠ GITHUB_TOKEN-оор.
               GH_TOKEN="$ISSUE_TOKEN" gh issue edit "$ISSUE" \
                 --add-label "засагдахгүй" >/dev/null 2>&1 || true
               GH_TOKEN="$ISSUE_TOKEN" gh issue comment "$ISSUE" --body \
@@ -444,7 +444,7 @@ jobs:
         id: merge
         if: steps.key.outputs.skip != 'true' && steps.task.outputs.skip != 'true'
         env:
-          GH_TOKEN: ${{ secrets.NIGHT_PAT || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MODE: ${{ steps.task.outputs.mode }}
           WANT_MERGE: ${{ github.event_name == 'workflow_dispatch' && inputs.auto_merge || (github.event_name == 'schedule' && env.AUTO_MERGE == 'true') }}
         run: |
@@ -521,9 +521,9 @@ jobs:
           done
           echo "шалгалт: ${RUNS:-алга}"
           if [ -z "$RUNS" ] || printf '%s' "$RUNS" | grep -q 'action_required'; then
-            gh pr comment "$NUM" --body "⚠ CI огт ажиллаагүй (шалгалт түгжээтэй) — merge хийгдээгүй. \`NIGHT_PAT\` нууц түлхүүр нэмэгдсэн эсэхийг шалга."
+            gh pr comment "$NUM" --body "⚠ CI асаагүй — GITHUB_TOKEN-оор нээсэн PR дээр CI өөрөө асдаггүй (аюулгүй байдлын шийдвэр). Merge хийх бол PR-ыг хааж дахин нээгээд lint ногоон болтол хүлээ."
             echo "::warning::CI ажиллаагүй — merge хийсэнгүй."
-            echo "state=merge хийгдээгүй — CI огт ажиллаагүй (NIGHT_PAT алга?)" >> "$GITHUB_OUTPUT"
+            echo "state=merge хийгдээгүй — CI асаагүй (GITHUB_TOKEN-ий PR)" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 

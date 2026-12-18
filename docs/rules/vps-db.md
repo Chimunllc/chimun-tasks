@@ -166,8 +166,8 @@
   ⚠ Тэр харагдацуудыг `security_invoker=on` болговол УНШИЛТ УНАНА.
 - ⚠ Үйл ажиллагааны хүснэгт (`app_orders`, `products`, `attendance`, `tasks`,
   `repairs`, `stock_*`) нь нэвтэрсэн бүх ажилтанд нээлттэй ХЭВЭЭР — ажилдаа
-  хэрэгтэй. `attendance`-д anon БИЧИХ эрх 2026-12-18-нд хаагдсан. ⚠ anon SELECT (day, kind, member_key,
-  ts) үлдсэн — `member_key` = утас; checkin.html одоо n8n-ээр уншдаг тул хаах нэр дэвшигч.
+  хэрэгтэй. `attendance` нь anon-д БҮРЭН хаалттай (бичих, унших —
+  2026-12-18; `db/anon_write_lockdown.sql`, `db/anon_attendance_read_lockdown.sql`).
 
 ## Дата унших — үүлэн/утасны сессээс (2026-12-18 шинэчилсэн)
 

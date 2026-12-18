@@ -21,6 +21,7 @@
 --           + products-ын 26 багана (ХОЦРОГДСОН — доорх «Дараагийн алхам» үз)
 --   БИЧИХ:  (2026-12-18-нөөс) ЮУ Ч БИШ — app_errors · attendance хаагдсан
 --           (db/anon_write_lockdown.sql). Ирц n8n /webhook/checkin-ээр, алдаа нэвтэрсэн токеноор.
+--   attendance-ийг УНШИХ ч хаалттай (2026-12-18, db/anon_attendance_read_lockdown.sql).
 --   MAESTRO сайт (2026-11-01, mevent.mn-ээс ТУСДАА сайт): унших `public_maestro_menu` (харагдац),
 --           дуудах `submit_maestro_lead(json)` (функц, security definer). Хүснэгтүүд (maestro_*) ХААЛТТАЙ.
 --           grant мөр нь db/public_maestro_menu.sql ба db/maestro_leads.sql-д ӨӨРСДӨД НЬ байна.
@@ -46,16 +47,12 @@ revoke insert on public.app_errors from anon;
 -- attendance: checkin.html нэвтрэлтгүйгээр ирц бүртгэдэг (зориудынх).
 -- 2026-12-18: ХААСАН (db/anon_write_lockdown.sql) — хуурамч ирц цалин болдог. checkin.html → n8n webhook.
 revoke insert on public.attendance from anon;
--- ⚠ УНШИХ нь ЗӨВХӨН 4 багана (2026-09-12). checkin.html «өнөөдөр хэн ирсэн»-ийг
---   харуулахад эдгээр л хэрэгтэй: day нь шүүлтэнд, member_key/kind/ts нь жагсаалтад.
---   `member_name` нээлттэй байсан тул anon ямар ч түлхүүргүйгээр 158 ажилтны
---   БҮТЭН НЭРийг утасны дугаартай нь хамт татаж байв — хаагдсан.
---   ⛔ member_name / branch / id -г дахин нээж БОЛОХГҮЙ.
+-- УНШИХ: 2026-12-18-нөөс БҮРЭН ХААЛТТАЙ (db/anon_attendance_read_lockdown.sql).
+--   Өмнө нь 4 багана (day, kind, member_key, ts) нээлттэй байсан — member_key = УТАС тул
+--   бүх ажилтны утас + ирсэн/явсан цаг ил байв. checkin.html одоо n8n /webhook/checkin-ээр
+--   (hash түлхүүр `k`) уншдаг тул хэрэггүй болсон. ⛔ attendance-ийг anon-д ДАХИН БҮҮ нээ.
 revoke select on public.attendance from anon;
-grant select (day, kind, member_key, ts) on public.attendance to anon;
--- ⚠ ҮЛДСЭН НҮХ: member_key = утасны дугаар, checkin.html түүгээр ажилладаг тул
---   нээлттэй хэвээр. Бүрэн хаахын тулд checkin.html-ийг нэрлэсэн харагдац
---   (хэшлэсэн түлхүүр) руу шилжүүлэх хэрэгтэй — тусдаа ажил.
+revoke select (day, kind, member_key, ts) on public.attendance from anon;
 
 -- ── Сайт уншдаггүй бүх хүснэгтээс хасах ─────────────────────────────────
 -- 2026-09-09-нд ажиллуулсан. Дахин ажиллуулахад эвдрэхгүй (аль хэдийн хасагдсан).

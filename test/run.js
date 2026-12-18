@@ -29962,6 +29962,48 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   ok(/grant select on ops_deploy_log to data_reader/.test(logSql) && /revoke all on ops_deploy_log from public, anon, authenticated/.test(logSql),
      'ops_deploy_log: зөвхөн data_reader уншина');
   ok(/db-apply: db\/<файл>\.sql/.test(rulesText()), 'Дүрэм: `db-apply:` замыг баримтжуулсан');
+
+  /* 2-р шат: n8n урсгал (n8n/live/<id>.json), server/Caddyfile, server/crontab. Репо НИЙТИЙН — нууц нь
+     `@@gitops:НЭР@@` болж явна, жинхэнэ утга зөвхөн серверт. Нууц орсон файлыг CI ХААНА. */
+  try {
+    require('child_process').execSync(`python3 ${JSON.stringify(syncPath)} --scan n8n/live server`,
+      { cwd: path.join(__dirname, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    ok(true, 'server_sync --scan: n8n/live, server/-д нууц алга');
+  } catch (e) {
+    const msg = String((e.stdout || '') + (e.stderr || ''));
+    ok(/No such file|not found|ENOENT/.test(msg), 'НУУЦ НИЙТИЙН РЕПОД: ' + msg.trim().slice(0, 600));
+  }
+  // --scan нь үнэхээр барьдаг эсэх (зориуд нууцтай файл)
+  {
+    const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'scan-'));
+    fs.mkdirSync(path.join(tmp, 'n8n', 'live'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'n8n', 'live', 'x.json'), JSON.stringify({ _gitops_base: 'abc', name: 'x',
+      nodes: [{ parameters: { to: 'boss@example.mn', key: 'sk' + 'AbC123dEf456GhI789jKl012MnO345pQr' } }] }));
+    let caught = '';
+    try {
+      require('child_process').execSync(`python3 ${JSON.stringify(syncPath)} --scan n8n/live`,
+        { cwd: tmp, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) { caught = String(e.stdout || ''); }
+    ok(/имэйл/.test(caught) && /түлхүүр/.test(caught), 'server_sync --scan: имэйл, түлхүүр орсон файлыг барина');
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  ok(/def write_inplace/.test(sync) && /write_inplace\(CADDY_FILE, new\)/.test(sync) && !/os\.replace\([^)]*CADDY_FILE/.test(sync),
+     'ИНВАРИАНТ: Caddyfile-ийг өөрийг нь дарж бичнэ (контейнерт ганц файлаар холбогдсон — os.replace хийвэл харахгүй)');
+  ok(/CADDY \+ \['validate'\]/.test(sync) && sync.indexOf("CADDY + ['validate']") < sync.indexOf('r = caddy_reload()'),
+     'ИНВАРИАНТ: Caddy-г reload-оос ӨМНӨ validate хийнэ');
+  ok(/\/healthz/.test(sync) && /write_inplace\(CADDY_FILE, live\)/.test(sync), 'ИНВАРИАНТ: Caddy reload-ын дараа эрүүл мэнд шалгаж, унавал буцаана');
+  ok(/n8n_decision\(live_sha, base/.test(sync) && /'draft'/.test(sync),
+     'ИНВАРИАНТ: n8n — амьд хувилбар суурьтай таарахгүй эсвэл ноорогтой бол дарж бичихгүй');
+  ok(/n8n_put\(wid, \{k: before\.get\(k\)/.test(sync), 'ИНВАРИАНТ: n8n нийтлэлт унавал хуучнаар нь буцаана');
+  ok(/server_gate\(author/.test(sync) && /def server_gate/.test(sync), 'ИНВАРИАНТ: n8n/Caddy/cron эзний PR + шинэ устгах кодгүй үед л');
+  ok(/\^server\\\/\/, \/\^n8n\\\/live\\\/\//.test(guard), 'pr-guard: хамтрагчийн server/, n8n/live/ засвар CEO-д очно');
+  const gitops2 = fs.readFileSync(path.join(__dirname, '..', 'db', 'ops_gitops_n8n.sql'), 'utf8');
+  ok(/grant select on ops_n8n_live to data_reader/.test(gitops2) && /revoke all on ops_n8n_live from public, anon, authenticated/.test(gitops2),
+     'ops_n8n_live: зөвхөн data_reader уншина');
+  const kinds = s => ((s.match(/check \(kind in \(([^)]*)\)\)/) || [])[1] || '').replace(/\s/g, '');
+  ok(kinds(gitops2) && kinds(gitops2) === kinds(logSql), 'ops_deploy_log-ийн төрлүүд хоёр SQL-д ижил');
+  for (const k of ['n8n', 'caddy', 'cron']) ok(kinds(gitops2).includes("'" + k + "'") && sync.includes("'" + k + "'"), 'ops_deploy_log төрөл: ' + k);
+  ok(/n8n\/live\/<id>\.json/.test(rulesText()) && /server\/Caddyfile/.test(rulesText()), 'Дүрэм: n8n, Caddy-г PR-аар хүргэх замыг баримтжуулсан');
 }
 
 /* pr-guard-ийг ҮНЭХЭЭР ажиллуулна (хуурамч GitHub API): энгийн PR → CI зөвшөөрч auto-merge (тэр commit-д);

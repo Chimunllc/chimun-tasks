@@ -14,7 +14,7 @@ create table if not exists ops_deploy_log (
   at     timestamptz not null default now(),
   sha    text not null,
   pr     int,
-  kind   text not null check (kind in ('db', 'tool')),
+  kind   text not null check (kind in ('db', 'tool', 'n8n', 'caddy', 'cron')),
   target text not null,
   ok     boolean not null,
   detail text

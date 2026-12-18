@@ -8,7 +8,7 @@
 ### Дата хаана байдаг
 - **Дата = VPS Postgres `chimun` DB** (өөрийн VPS; хаяг/хандалт локал санах ойд). Sheets ч, Supabase cloud ч ХЭРЭГЛЭХГҮЙ.
 - **Унших:** апп `DB_URL='https://n8n.nomaadcamp.com/db'` (Caddy `/db/rest/v1/*`→PostgREST), `DB_ANON_KEY`=VPS anon JWT. ⚠ Эдгээр 2026-08-30 хүртэл `SUPABASE_URL`/`SUPABASE_ANON_KEY` нэртэй байсан — Supabase cloud-той хамааралгүй, төөрөгдүүлдэг тул нэрлэсэн. Сайтад мөн `DB_BASE`/`DB_PRODUCTS_URL`/`DB_ORDERS_URL`/`DB_ANON_KEY`. Tasks/finance/staff/nomaad = n8n webhook-оор (бүгд Postgres). products/bq_* = PostgREST шууд.
-- **Бичих:** аппын PostgREST бичилт БҮГД `pgrstBearer()` (нэвтэрсэн токен) -оор. anon бичих эрх зөвхөн `app_errors` (алдааны лог) ба `attendance` (checkin.html). Бусад нь n8n webhook-оор.
+- **Бичих:** аппын PostgREST бичилт БҮГД `pgrstBearer()` (нэвтэрсэн токен) -оор. anon-д хүснэгт бичих эрх БАЙХГҮЙ — `app_errors`, `attendance` 2026-12-18-нд хаагдсан (`db/anon_write_lockdown.sql`; аппын алдаа ба скан `pgWrite()`-ээр, киоск n8n `/webhook/checkin`-ээр). Бусад нь n8n webhook-оор.
 - **⛔ anon = ЗӨВХӨН нийтийн сайт (2026-09-09 хумив).** anon одоо ердөө 3 зүйл уншина:
   `products` (**баганаар** — `cost`/`purchase_date`/`supplier`/`source_url`/`market_value` ХААЛТТАЙ,
   тиймээс anon-аар `select=*` хийвэл **401**), `public_availability`, `app_config_public`.
@@ -34,8 +34,9 @@
   ⚠ `type` баганад БҮҮ найд — бараа хадгалах бүрд автоматаар дахин тооцогддог.
   ⚠ `create or replace view` нь баганыг зөвхөн ТӨГСГӨЛД нэмнэ (дунд нь оруулбал
     «cannot change name of view column»).
-- **Сайтын DB гадаргуу = 4 зүйл.** `public_catalog`, `public_availability`,
-  `app_config_public`, `app_errors` (зөвхөн бичих). Сайтад шинэ хүснэгт нээхийн
+- **Сайтын DB гадаргуу = 3 зүйл (унших).** `public_catalog`, `public_availability`,
+  `app_config_public`. Сайт `app_errors`-т алдаа бичдэг код хэвээр ч anon INSERT 2026-12-18-нд
+  хаагдсан тул тэр хүсэлт 401-ээр чимээгүй унана (сайт эвдрэхгүй). Сайтад шинэ хүснэгт нээхийн
   өмнө бод — сайтын тест үүнийг шалгаж, зөрчвөл унана.
 - **Харагдацын SQL = `db/` фолдер, ХОЁР репод (2026-09-10).** Аппын репод
   `db/public_availability.sql` (нөөц эзлэх төлвүүд) + `db/anon-grants.sql`
@@ -165,7 +166,8 @@
   ⚠ Тэр харагдацуудыг `security_invoker=on` болговол УНШИЛТ УНАНА.
 - ⚠ Үйл ажиллагааны хүснэгт (`app_orders`, `products`, `attendance`, `tasks`,
   `repairs`, `stock_*`) нь нэвтэрсэн бүх ажилтанд нээлттэй ХЭВЭЭР — ажилдаа
-  хэрэгтэй. `attendance` нь киоскийн шилжилт дуустал anon-д ч нээлттэй.
+  хэрэгтэй. `attendance`-д anon БИЧИХ эрх 2026-12-18-нд хаагдсан. ⚠ anon SELECT (day, kind, member_key,
+  ts) үлдсэн — `member_key` = утас; checkin.html одоо n8n-ээр уншдаг тул хаах нэр дэвшигч.
 
 ## Дата унших — үүлэн/утасны сессээс (2026-12-18 шинэчилсэн)
 

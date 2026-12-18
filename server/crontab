@@ -1,3 +1,4 @@
+# ⛔ Серверт гараар бүү зас: репогийн server/ → PR → сервер өөрөө хэрэгжүүлнэ (tools/server_sync.py). @@gitops:…@@ = серверийн нууц.
 0 20 * * * /opt/chimun/backups/backup.sh chimun
 30 20 * * 0 /opt/chimun/backups/backup.sh n8n
 15 * * * * /opt/chimun/backups/healthcheck.sh

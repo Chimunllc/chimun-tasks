@@ -1,3 +1,4 @@
+# ⛔ Серверт гараар бүү зас: репогийн server/ → PR → сервер өөрөө хэрэгжүүлнэ (tools/server_sync.py). @@gitops:…@@ = серверийн нууц.
 {$N8N_HOST} {
 	encode zstd gzip
 	handle_path /db/rest/v1/* {

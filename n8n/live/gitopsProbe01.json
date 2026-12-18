@@ -1,0 +1,26 @@
+{
+ "name": "ZZ gitops probe (туршилт)",
+ "nodes": [
+  {
+   "id": "6a46c794-5775-4d0a-9448-b22d9e622a42",
+   "name": "Webhook",
+   "type": "n8n-nodes-base.webhook",
+   "position": [
+    0,
+    0
+   ],
+   "webhookId": "9d2f1c3e-7f3a-4b1e-9c2d-0a1b2c3d4e5f",
+   "parameters": {
+    "path": "gitops-probe-7f3a",
+    "options": {
+     "responseCode": 202
+    },
+    "responseMode": "onReceived"
+   },
+   "typeVersion": 2
+  }
+ ],
+ "settings": {},
+ "connections": {},
+ "_gitops_base": "ff27599d3e22486f"
+}

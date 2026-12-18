@@ -193,4 +193,5 @@ CEO: «ажлын өдөр ирээгүй, хоцорсныг бүртгэж ү�
 - **anon INSERT хаагдсан (2026-12-18, `db/anon_write_lockdown.sql`).** `/checkin` урсгал ирцийг
   Postgres зангилаагаар (DB эзний эрхээр) бичдэг тул киоск эвдрээгүй — хаалтын дараах киоскийн ирц
   амьд датаар батлагдсан. Аппын скан/гар засвар `pgWrite()` (нэвтэрсэн токен)-оор.
-  ⚠ anon SELECT (day, kind, member_key, ts) үлдсэн — `member_key` = утас, хаах нэр дэвшигч.
+  anon SELECT ч хаагдсан (2026-12-18, `db/anon_attendance_read_lockdown.sql`) — `member_key` = утас байсан.
+  ⛔ attendance-ийг anon-д дахин БҮҮ нээ; киоск зөвхөн n8n `/checkin`-ээр.

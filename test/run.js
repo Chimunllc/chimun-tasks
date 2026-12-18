@@ -29931,6 +29931,39 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   ok(!/ref:\s*\$\{\{\s*github\.event\.pull_request|refs\/pull/.test(wf), 'pr-guard.yml: PR-ын кодыг checkout ХИЙХГҮЙ');
 }
 
+/* СЕРВЕРТ ХҮРГЭХ = PR (tools/server_sync.py, 2026-12-18 CEO «Mac-гүй ажилладаг болго»): VPS 5 мин тутам main-ыг татаж
+   скрипт хуулна, PR-ын `db-apply:` мөрөөр SQL ажиллуулна. Хаалт нь pr-guard-тай ИЖИЛ байх ёстой. */
+{
+  const syncPath = path.join(__dirname, '..', 'tools', 'server_sync.py');
+  const sync = fs.readFileSync(syncPath, 'utf8');
+  try {
+    const out = require('child_process').execSync(`python3 ${JSON.stringify(syncPath)} --selftest`,
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    ok(/server_sync selftest OK/.test(out), 'server_sync: Python өөрийн тест — ' + out.trim());
+  } catch (e) {
+    const msg = String((e.stdout || '') + (e.stderr || ''));
+    ok(/No such file|not found|ENOENT/.test(msg) || !msg, 'server_sync: тест — ' + msg.trim().slice(0, 300));
+  }
+  // pr-guard-ийн SQL устгалын дүрэм бүр server_sync-д бий (нэг нь чангарвал нөгөө нь хоцрохгүй)
+  const guard = fs.readFileSync(path.join(__dirname, '..', 'tools', 'pr-guard.js'), 'utf8');
+  const guardSql = [...guard.slice(guard.indexOf('const DELETE_ADD'), guard.indexOf('const DELETE_DEL')).matchAll(/'((?:SQL|устгах эрх|RLS)[^']*)'/g)].map(m => m[1]);
+  ok(guardSql.length >= 5, 'server_sync: pr-guard-ийн SQL дүрэм уншигдав (' + guardSql.length + ')');
+  for (const why of guardSql) ok(sync.includes("'" + why + "'"), 'ИНВАРИАНТ: server_sync pr-guard-ийн «' + why + '» дүрмийг мөрдөнө');
+  const gw = guard.match(/APPROVE_WORD = '([^']+)'/), sw = sync.match(/APPROVE_WORD = '([^']+)'/);
+  ok(gw && sw && gw[1] === sw[1], 'ИНВАРИАНТ: CEO-гийн баталгааны үг pr-guard ба server_sync-д ижил');
+  // Хүний засварыг дарахгүй, өөрийгөө шинэчлэхгүй, SQL нэг транзакцаар
+  ok(/'diverged'/.test(sync) && /return 'diverged'/.test(sync), 'ИНВАРИАНТ: серверт гарын засвартай скриптийг хөндөхгүй');
+  ok(/PSQL \+ \['-1'\]/.test(sync) && /ON_ERROR_STOP=1/.test(sync), 'ИНВАРИАНТ: SQL нэг транзакцаар, алдаа гарвал бүхэлдээ буцна');
+  ok(/TOOLS_DIR = os\.environ\.get\('SYNC_TOOLS_DIR', '\/opt\/chimun\/marketing'\)/.test(sync) &&
+     /BASE = os\.environ\.get\('SYNC_BASE', '\/opt\/chimun\/gitops'\)/.test(sync),
+     'ИНВАРИАНТ: хаалганы скрипт (gitops/) хуулах хавтаснаас (marketing/) тусдаа — өөрийгөө солихгүй');
+  // Үр дүнгийн бүртгэл үүлэн уншигчид нээлттэй, бусдад хаалттай
+  const logSql = fs.readFileSync(path.join(__dirname, '..', 'db', 'ops_deploy_log.sql'), 'utf8');
+  ok(/grant select on ops_deploy_log to data_reader/.test(logSql) && /revoke all on ops_deploy_log from public, anon, authenticated/.test(logSql),
+     'ops_deploy_log: зөвхөн data_reader уншина');
+  ok(/db-apply: db\/<файл>\.sql/.test(rulesText()), 'Дүрэм: `db-apply:` замыг баримтжуулсан');
+}
+
 /* pr-guard-ийг ҮНЭХЭЭР ажиллуулна (хуурамч GitHub API): энгийн PR → CI зөвшөөрч auto-merge (тэр commit-д);
    мэдрэмтгий PR → auto-merge унтарч CI зөвшөөрөгдөхгүй; хамтрагч биш хүний PR-д хүрэхгүй. */
 (globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {

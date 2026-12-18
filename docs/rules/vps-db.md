@@ -40,7 +40,8 @@
 - **Харагдацын SQL = `db/` фолдер, ХОЁР репод (2026-09-10).** Аппын репод
   `db/public_availability.sql` (нөөц эзлэх төлвүүд) + `db/anon-grants.sql`
   (нийтийн эрхийн хил). Сайтын репод `db/public_catalog.sql` (сайтад юу харагдах)
-  + `db/app_config_public.sql`. Эдгээр **гараар** ажиллуулагддаг — VPS дахин
+  + `db/app_config_public.sql`. Аппын репогийнхыг PR-ын `db-apply:` мөрөөр сервер ажиллуулна
+  (`docs/rules/workflow.md` «Серверт хүргэх»); сайтын репогийнх **гараар** хэвээр. Мөн VPS дахин
   байгуулахад сэргээх заавар бөгөөд агентад хилийг хэлэх баримт.
   ⚠ `db/public_availability.sql`-ийн төлвийн жагсаалт ба `_ORDER_OCCUPYING` ЯГ
     ИЖИЛ байх ёстой — `test/run.js` хоёрыг тулгаж шалгадаг, зөрвөл CI унана.
@@ -168,7 +169,20 @@
 
 ## Дата унших — үүлэн/утасны сессээс (2026-12-18 шинэчилсэн)
 
-Үүлэн агент VPS руу хандаж чадахгүй тул **VPS өөрөө** цагт нэг удаа DB-ээс зөвхөн
+**① Амьд, шууд (орчинд `$DATA_READ_JWT` байвал):** үүлэн орчны сүлжээнд `n8n.nomaadcamp.com` нээлттэй,
+`DATA_READ_JWT` = Postgres `data_reader` үүргийн токен (зөвхөн SELECT, утас/имэйл маскласан харагдацууд).
+```
+curl -s -H "apikey: $DATA_READ_JWT" -H "Authorization: Bearer $DATA_READ_JWT" \
+  "https://n8n.nomaadcamp.com/db/rest/v1/v_orders_safe?select=number,total_mnt&order=number.desc&limit=5"
+```
+- Уншина: `v_orders_safe`, `v_quotes_safe`, `v_finance_safe`, `v_nomaad_payments_safe`, `v_pbx_calls_safe`,
+  `v_pbx_callbacks_safe`, `v_app_errors`, `products`, `repairs`, `product_aliases`, `app_config`, `ops_deploy_log`.
+- Хаалттай (403): түүхий `app_orders`, `employees`, `attendance`, `bank_*` гэх мэт. Бичих, устгах = 403.
+- Шинэ харагдац хэрэгтэй бол `grant select … to data_reader`-ийг SQL-д нэмж `db-apply:`-аар хүргэ.
+  Хувийн мэдээлэл (утас, РД, цалингийн мөр) гаргахгүй харагдац үүсгэ.
+- ⛔ Токеныг лог, PR, файлд БҮҮ хэвлэ. Хугацаа ~2027-12-18 (`exp`); дуусахад локал сесс шинээр үүсгэнэ.
+
+**② Хураангуй (токенгүй үед):** Үүлэн агент VPS руу хандаж чадахгүй тул **VPS өөрөө** цагт нэг удаа DB-ээс зөвхөн
 уншиж хураангуй тоог **хаалттай** `Chimunllc/chimun-brief` repo руу бичнэ:
 
 ```
@@ -182,4 +196,5 @@ data/snapshot.json           # бүх хүснэгт + захиалга/үний
 - ⚠ Хуучин `data-query.yml` workflow **УНТРААСАН** (2026-12-18): энэ repo НИЙТЭД ил тул
   Actions лог руу хэвлэсэн санхүүгийн мөр хэн ч харах боломжтой байв. Дахин бүү асаа.
 
-- ⚠ Дата **ЗАСАХ**, migration ажиллуулах, n8n/Docker хөндөх нь ЗӨВХӨН локал сессээс.
+- ⚠ SQL (харагдац, эрх, migration) = PR-ын тайлбарт `db-apply: db/<файл>.sql` (`docs/rules/workflow.md`
+  «Серверт хүргэх») — ямар ч сессээс. n8n/Docker/Caddy хөндөх нь ЗӨВХӨН локал сессээс.

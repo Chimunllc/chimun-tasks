@@ -31,7 +31,8 @@
 - **Дата = VPS Postgres `chimun` DB** (n8n + Postgres + PostgREST + Caddy, `n8n.nomaadcamp.com`). Google Sheets,
   Supabase cloud ХЭРЭГЛЭХГҮЙ; нэршил `DB_*` (`SUPABASE_*` БИШ). Хандалтын мэдээлэл энд БИЧИХГҮЙ — локал санах ойд.
 - **Унших:** `DB_URL` (`/db/rest/v1/*` → PostgREST). Tasks/finance/staff/nomaad = n8n webhook; products/bq_* = PostgREST шууд.
-- **Бичих:** аппын PostgREST бичилт БҮГД `pgrstBearer()` (нэвтэрсэн токен). anon бичих эрх зөвхөн `app_errors`, `attendance`.
+- **Бичих:** аппын PostgREST бичилт БҮГД `pgrstBearer()` (нэвтэрсэн токен). anon-д хүснэгт бичих эрх БАЙХГҮЙ (`app_errors`, `attendance` 2026-12-18-нд хаагдсан —
+  `db/anon_write_lockdown.sql`); ирцийн киоск n8n `/webhook/checkin`-ээр бичнэ.
 - **Захиалга = НЭГ хүснэгт `app_orders`** (`source`: booqable/app/сайт); `bq_*` = зөвхөн аналитик архив.
 - **Зураг = ФАЙЛ** (VPS `data/img/`), DB-д base64 БИШ. Нэхэмжлэх/ажлын зураг Google Drive-д.
 - **Харагдацын SQL = `db/`** (PR-ын тайлбарт `db-apply: db/<файл>.sql` → сервер ажиллуулна, идемпотент, төгсгөлд
@@ -44,7 +45,8 @@
 **Дата, аюулгүй байдал**
 - **Хатуу устгал ХЭЗЭЭ Ч ҮГҮЙ** — soft delete (`status='deleted'`, `merged_into`, `void:…`). DB-д устгах эрх зөвхөн
   5 хүснэгтэд (`db/no_delete.sql`); шинэ DELETE зам нэмэхээс өмнө «үнэхээр хатуу устгал уу?» гэж бод.
-- **anon = ЗӨВХӨН нийтийн сайт:** `public_catalog`, `public_availability`, `app_config_public`, `app_errors` (бичих).
+- **anon = ЗӨВХӨН нийтийн сайт:** `public_catalog`, `public_availability`, `app_config_public` (унших).
+  anon-д БИЧИХ зам нээхгүй — нэвтэрсэн токен эсвэл n8n webhook.
   Шинэ хүснэгтийг anon-д БҮҮ нээ — сайтад хэрэгтэй бол ХАРАГДАЦ үүсгэж түүнийг нээ.
 - **n8n Postgres зангилааны SQL-д утга шууд БҮҮ НАА** (`'{{ … }}'` = SQL injection) — `$1` + `options.queryReplacement`.
 - **n8n webhook-ийн түлхүүр НУУЦ БИШ** (mevent.mn-ий эх кодод ил) — бичих үйлдлийг `chimun-session` токен эсвэл

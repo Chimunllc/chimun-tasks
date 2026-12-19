@@ -8078,6 +8078,31 @@ need(['orderCustType']);
     ok(/add column if not exists bundle_addons jsonb/.test(addSql) && /jsonb_typeof\(bundle_addons\) = 'array'/.test(addSql) && /notify pgrst, 'reload schema'/.test(addSql), 'scan: db/product_bundle_addons.sql — багана · массив шалгуур · схем дахин ачаалах');
     runIn('state.products = ' + JSON.stringify(prods) + ';');
   }
+  // 5g2) МАЙХНЫ БАГЦ + АЯНЫ ХЭРЭГСЭЛ = 1 ӨДРИЙН ҮНЭЭР N ХОНОГ (2026-12-19, COO)
+  {
+    const tentP = { ...byS('M-328'), category: 'Майхан', bundle_days: 3 };
+    const otherPk = { ...byS('M-322'), category: 'Дуу', bundle_days: 3 };
+    const bed = comp('C-BED', 'Аяны ор нэмэлт', 27500, 100, { category: 'Аяны хэрэгсэл' });
+    const bag = comp('C-BAG', 'Өвлийн мишок', 44000, 10, { category: ' Аяны хэрэгсэл ' });
+    const mic = comp('C-MIC', 'Микрофон', 66000, 5, { category: 'Дуу' });
+    runIn('state.products = ' + JSON.stringify(prods.map(x => x.sku === 'M-328' ? tentP : x.sku === 'M-322' ? otherPk : x).concat([bed, bag, mic])) + ';');
+    const tentI = () => ({ sku: 'M-328', name: 'Өвлийн майхан багц', qty: 1, price: 390000, bdays: 3 });
+    const line = (k, q) => F.orderItemFromProduct(byS(k), q || 1);
+    const its = F.applyCampBundleDays([tentI(), line('C-BED'), line('C-BAG', 2), line('C-MIC')]);
+    eq(its.map(x => [x.price, x.bdays, x.campbd]), [[390000, 3, undefined], [27500, 3, 1], [44000, 3, 1], [66000, undefined, undefined]], 'майхан+аяны: багцтай бол аяны хэрэгсэл өдрийн үнээрээ 3 хоног, бусад бараа хөндөгдөхгүй');
+    eq([1, 2, 3, 4].map(d => F.itemsRentSubtotal(its.slice(1, 3), d)), [115500, 115500, 115500, 154000], 'майхан+аяны: 1-3 хоног тогтмол, 4 хоног ×4/3');
+    eq(F.itemsBundleSubtotal(its, 3), 390000 + 115500, 'майхан+аяны: олон хоногийн авто хямдралаас гарна (багцын тогтмол дүнд)');
+    eq(JSON.stringify(F.applyCampBundleDays(its.map(x => ({ ...x })))), JSON.stringify(its), 'майхан+аяны: давтан дуудахад ижил');
+    const noPk = F.applyCampBundleDays(its.slice(1).map(x => ({ ...x })));
+    eq(noPk.map(x => [x.bdays, x.campbd]), [[undefined, undefined], [undefined, undefined], [undefined, undefined]], 'майхан+аяны: багц хасагдвал өдрийн үнэ рүү буцна');
+    const addonLine = { ...line('C-BAG'), price: 50000, bdays: 3 };
+    eq(F.applyCampBundleDays([addonLine])[0].bdays, 3, 'майхан+аяны: багцын нэмэлтээр авсан bdays-ийг багцгүй үед ч хөндөхгүй');
+    eq(F.applyCampBundleDays([{ sku: 'M-322', qty: 1, price: 2720000, bdays: 3 }, line('C-BED')])[1].bdays, undefined, 'майхан+аяны: «Майхан» ангиллын бус багцад хамаарахгүй');
+    eq(F.applyCampBundleDays([{ ...tentI(), bdays: undefined }, line('C-BED')])[1].bdays, 3, 'майхан+аяны: багцын мөрд bdays алга бол барааны N-ээр');
+    eq(F.applyCampBundleDays(null), null, 'майхан+аяны: null унахгүй');
+    runIn('state.products = ' + JSON.stringify(prods) + ';');
+  }
+  eq((src.match(/applyCampBundleDays\(items\); renderItems\(\)/g) || []).length, 5, 'scan: майхан+аяны дүрэм зөвхөн захиалгын цонхонд мөр нэмэх/хасах 5 газарт (нээхэд дуудахгүй — хуучин дүн өөрчлөгдөхгүй)');
   // 5h) «ХАМТ АВДАГ» НЭМЭЛТ — ДҮРЭМ DB-Д (2026-10-24): апп `app_config['mevent_cross_sell']`-ийг зөвхөн уншиж санал болгоно
   {
     const T = comp('X-T', 'Ширээ', 27500, 50), C = comp('X-C', 'Сандал', 6600, 500), K = comp('X-K', 'Бүтээлэг', 8800, 100);

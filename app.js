@@ -12365,6 +12365,7 @@ function attachOrdersHandlers() {
   document.querySelectorAll('[data-app-restore]').forEach(b => b.addEventListener('click', () => restoreOneOrder(b.dataset.appRestore)));
   document.querySelectorAll('[data-app-contract]').forEach(b => b.addEventListener('click', () => openMeventContract(b.dataset.appContract)));
   document.querySelectorAll('[data-app-prepsheet]').forEach(b => b.addEventListener('click', () => openPrepSheet(b.dataset.appPrepsheet)));
+  document.querySelectorAll('[data-app-prepshort]').forEach(b => b.addEventListener('click', () => openPrepShortModal(b.dataset.appPrepshort)));
   document.querySelectorAll('[data-app-quote]').forEach(b => b.addEventListener('click', () => openOrderQuote(b.dataset.appQuote)));
   document.querySelectorAll('[data-app-invoice]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); issueInvoice(b.dataset.appInvoice, b); }));
   document.querySelectorAll('[data-app-claim-invoice]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); issueClaimInvoice(b.dataset.appClaimInvoice, b); }));
@@ -17156,15 +17157,22 @@ function orderLateForPenalty(o, graceMin) {
 function stageBadShare(o, key, late) {
   if (late && STAGE_LATE_CHAIN.indexOf(key) >= 0) return { share: 1, why: 'late' };
   if (key === 'clean' || key === 'prepare') {
+    let def = null;
     const d = o && o.stage_meta && o.stage_meta.dispatch;
     if (d && d.defChecked && Array.isArray(d.defects)) {
       const bad = d.defects.filter(x => x && x.stage === key).reduce((t, x) => t + (Number(x.n) || 0), 0);
       if (bad > 0) {
         const tot = Array.isArray(d.items) && d.items.length
           ? d.items.reduce((t, x) => t + (Number(x.got != null ? x.got : x.qty) || 0), 0) : orderItemQty(o);
-        if (tot > 0) return { share: Math.min(1, bad / tot), why: 'defect', n: bad, tot };
+        if (tot > 0) def = { share: Math.min(1, bad / tot), why: 'defect', n: bad, tot };
       }
     }
+    /* ⚠ БЭЛТГЭЛ ДУТУУ (2026-12-19, COO) — удирдлага/угсралтын баг тэмдэглэнэ.
+       Асуудал гарсан/бараа цуцлагдсан = 100% (оноо огт өгөхгүй, бүр хасна);
+       дутуу, засагдсан = дутсан мөр ÷ жагсаалт. Нярвын алдаатай нэмэгдэнэ (≤100%). */
+    const ps = key === 'prepare' ? prepShortShare(o) : null;
+    if (ps) return ps.why === 'prepfail' ? ps : { ...ps, share: Math.min(1, ps.share + (def ? def.share : 0)), def };
+    return def;
   }
   return null;
 }
@@ -17196,6 +17204,14 @@ function stagePtsCtx() {
 // Хасах онооны ШАЛТГААН — ажилтан «аан, ийм алдаа хийсэн юм байна» гэж ойлгох үгээр.
 function stagePenReason(bad, key) {
   if (!bad) return '';
+  if (bad.why === 'prepfail' || bad.why === 'prepmiss') {
+    const r = bad.rec || {};
+    const what = (Array.isArray(r.items) && r.items.length) ? r.items.join(', ') : (r.note || '');
+    const who = r.by ? (memberName(r.by) || r.by) : '';
+    return (bad.why === 'prepfail' ? 'Бэлтгэл дутуугаас асуудал гарсан' : `Бэлтгэл дутуу (${bad.tot}-аас ${bad.n})`)
+      + (what ? `: ${what}` : '') + (who ? ` — ${who} тэмдэглэв` : '')
+      + (bad.def ? ` · нярав ${bad.def.n}ш алдаатай бүртгэсэн` : '');
+  }
   if (bad.why === 'defect') {
     return `Нярав ${bad.tot}-аас ${bad.n} барааг ${key === 'clean' ? 'цэвэрлэгээгүй' : 'ачихад эвдрэх эрсдэлтэй'} гэж бүртгэсэн`;
   }
@@ -37699,6 +37715,108 @@ function openPrepAccEditor(onSaved) {
   draw();
   document.body.appendChild(modal);
 }
+/* ─── ⚠ БЭЛТГЭЛ ДУТУУ — оноо хасалт (2026-12-19, COO) ────────────────────
+   «Дутуу бэлдэгдсэн бол бэлдсэн хүнээс оноо хасагддаг байх; хасахыг
+   удирдлагууд болон угсралт/буулгалтын баг дарна.» Шийдвэр (COO):
+     · одоогийн онооны зарчмаар (`stageBadShare` → `stageEntryPts`) — бэлтгэлийн
+       онооны МУУ хувь ТЭР ХЭМЖЭЭГЭЭР хасах оноо болно;
+     · дарсан хүн ба туслагчдад одоогийн жингээр (1.3 / 1) хуваагдана;
+     · «асуудал гарсан / бараа цуцлагдсан» = 100% → оноо огт өгөхгүй, бүр хасна.
+   Бичлэг `stage_meta.prepShort` = [{by, at, lvl:'miss'|'fail'|'none', items, n, tot, note}]
+   — ТҮҮХ үлдэнэ, хамгийн сүүлийнх нь хүчинтэй ('none' = хасалтыг цуцалсан).
+   ⚠ Массив тул `stageMetaHtml`/бонусын давталт үүнийг дамжлага гэж уншихгүй. */
+const PREP_SHORT_ST = new Set(['ready', 'delivering', 'installing', 'rented', 'teardown', 'returning', 'returned', 'stowed', 'started', 'stopped']);
+function prepShortOf(o) {
+  const a = o && o.stage_meta && o.stage_meta.prepShort;
+  if (!Array.isArray(a) || !a.length) return null;
+  const r = a[a.length - 1];
+  return (r && (r.lvl === 'miss' || r.lvl === 'fail')) ? r : null;
+}
+function prepShortShare(o) {
+  const r = prepShortOf(o);
+  if (!r) return null;
+  if (r.lvl === 'fail') return { share: 1, why: 'prepfail', rec: r };
+  const tot = Math.max(1, Math.floor(Number(r.tot) || 0)), n = Math.min(tot, Math.max(1, Math.floor(Number(r.n) || 0)));
+  return { share: Math.min(1, n / tot), why: 'prepmiss', n, tot, rec: r };
+}
+function prepShortCan(o) {
+  const p = o && o.stage_meta && o.stage_meta.prepare;
+  if (!p || typeof p !== 'object' || !p.by || p.skipped) return false;
+  if (!PREP_SHORT_ST.has(String((o && o.status) || ''))) return false;
+  // ⛔ Хаагдсан сарын бэлтгэлд хасалт нэмэхгүй — олгосон цалин чимээгүй өөрчлөгдөнө
+  const ym = String(p.at || '').slice(0, 7);
+  if (ym && monthLocked(ym)) return false;
+  return prepAccCanEdit() || canStage('orders.setup') || canStage('orders.deliver');
+}
+async function openPrepShortModal(oid) {
+  const o = (state.appOrders || []).find(x => String(x.id) === String(oid));
+  if (!o || !prepShortCan(o)) { showToast('Энэ захиалгад бэлтгэл дутуу тэмдэглэх боломжгүй', 'warn', 3000); return; }
+  const pe = o.stage_meta.prepare;
+  const flat = prepCheckFlat(prepChecklist(o));
+  const cur = prepShortOf(o);
+  const people = [pe.by, ...(Array.isArray(pe.helpers) ? pe.helpers : [])].filter(Boolean).map(String);
+  const names = people.map(k => memberName(k) || k).join(', ');
+  const pts = stagePtsForQty(orderItemQty(o), stagePtBands()) * stageWeight('prepare');
+  const r1 = n => Math.round(n * 10) / 10;
+  const modal = document.createElement('div');
+  modal.className = 'modal-bg open'; modal.style.zIndex = '9500';
+  modal.innerHTML = `<div class="modal sa-modal">
+    <div class="modal-head"><b>⚠ Бэлтгэл дутуу · #${escapeHtml(String(o.number ?? ''))}</b><button class="btn modal-x" data-ps-x>✕</button></div>
+    <div class="sa-sec-hint">Бэлдсэн: <b>${escapeHtml(names)}</b>${pe.at ? ' · ' + escapeHtml(_stageTimeFmt(pe.at)) : ''}</div>
+    ${cur ? `<div class="sm-pen">Өмнө тэмдэглэсэн: ${escapeHtml(stagePenReason(prepShortShare(o), 'prepare'))}</div>` : ''}
+    <div class="sa-sec"><div class="sa-sec-h"><span class="sa-sec-n">1</span><span class="sa-sec-t">Юу дутуу байсан бэ?</span></div>
+      <div class="pc-list ps-list">${flat.map((x, i) => `<div class="pc-row${x.acc ? ' pc-acc' : ''}" data-psr="${i}"><input type="checkbox" class="ui-raw" data-ps="${i}" aria-label="${escapeHtml(x.name)}"><span class="pc-nm">${escapeHtml(x.name)}</span><span class="pc-q">×${x.qty}</span></div>`).join('')}</div></div>
+    <div class="sa-sec"><div class="sa-sec-h"><span class="sa-sec-n">2</span><span class="sa-sec-t">Ямар хэмжээний асуудал вэ? <span class="sa-req">*</span></span></div>
+      <div class="ps-lv"><label class="ps-opt"><input type="radio" class="ui-raw" name="ps-lv" value="miss" checked><span><b>Дутуу байсан, засагдсан</b><small>Бэлтгэлийн онооноос дутсан хувиар хасна</small></span></label>
+      <label class="ps-opt ps-opt-fail"><input type="radio" class="ui-raw" name="ps-lv" value="fail"><span><b>Асуудал гарсан / бараа цуцлагдсан</b><small>Бэлтгэлийн оноо огт өгөхгүй, бүр хасна</small></span></label>
+      ${cur ? '<label class="ps-opt"><input type="radio" class="ui-raw" name="ps-lv" value="none"><span><b>Хасалтыг цуцлах</b><small>Өмнөх тэмдэглэлийг буруу гэж үзнэ</small></span></label>' : ''}</div></div>
+    <div class="sa-sec"><div class="sa-sec-h"><span class="sa-sec-n">3</span><span class="sa-sec-t">📝 Юу болсон бэ?</span></div>
+      <textarea id="ps-note" class="ui-raw sa-note" rows="2" placeholder="Жиш. Пульт ирээгүй тул гэрлийн шоу цуцлагдсан"></textarea></div>
+    <div class="ps-calc" id="ps-calc"></div>
+    <div class="modal-foot modal-foot-r"><button class="btn" data-ps-x>Болих</button><button class="btn btn-primary" id="ps-save">Хадгалах</button></div>
+  </div>`;
+  document.body.appendChild(modal);
+  const $ = q => modal.querySelector(q);
+  const boxes = [...modal.querySelectorAll('[data-ps]')];
+  const lv = () => (modal.querySelector('input[name="ps-lv"]:checked') || {}).value || 'miss';
+  const paint = () => {
+    const k = boxes.filter(b => b.checked).length, l = lv();
+    const share = l === 'fail' ? 1 : l === 'none' ? 0 : Math.min(1, Math.max(1, k) / Math.max(1, flat.length));
+    $('#ps-calc').textContent = l === 'none' ? 'Хасалт цуцлагдаж, бэлтгэлийн оноо бүтэн олгогдоно.'
+      : `Бэлтгэлийн оноо ${r1(pts)}-аас ${r1(pts * share)} нь хасах оноо болно (${names}-д хуваагдана).`;
+    $('#ps-save').disabled = l === 'miss' && !k && !$('#ps-note').value.trim();
+  };
+  boxes.forEach(b => { b.onchange = paint; });
+  modal.querySelectorAll('[data-psr]').forEach(r => { r.onclick = (ev) => { if (ev.target && ev.target.matches('input')) return; const b = boxes[+r.dataset.psr]; if (b) { b.checked = !b.checked; paint(); } }; });
+  modal.querySelectorAll('input[name="ps-lv"]').forEach(x => { x.onchange = paint; });
+  $('#ps-note').oninput = paint;
+  modal.querySelectorAll('[data-ps-x]').forEach(b => { b.onclick = () => modal.remove(); });
+  paint();
+  $('#ps-save').onclick = async () => {
+    const l = lv(), note = $('#ps-note').value.trim().slice(0, 300);
+    if (l === 'fail' && !note) { showToast('Ямар асуудал гарсныг бичнэ үү', 'warn', 3000); return; }
+    const items = boxes.map((b, i) => b.checked ? `${flat[i].name} ×${flat[i].qty}` : null).filter(Boolean).slice(0, 40);
+    const rec = { by: state.me || '', at: new Date().toISOString(), lvl: l, items, n: Math.max(1, items.length), tot: Math.max(1, flat.length), note };
+    $('#ps-save').disabled = true;
+    let baseSm = o.stage_meta;
+    try {   // бусдын хадгалсныг дарахгүйн тулд серверийн хамгийн сүүлийн stage_meta дээр нэмнэ
+      const gr = await fetchWithTimeout(`${DB_URL}/rest/v1/app_orders?id=eq.${encodeURIComponent(o.id)}&select=stage_meta`,
+        { headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() } }, 8000);
+      if (gr.ok) { const rr = await gr.json(); if (rr && rr[0] && rr[0].stage_meta != null) baseSm = rr[0].stage_meta; }
+    } catch (_) { /* сүлжээ унавал санах ойн утгаар */ }
+    const sm = (baseSm && typeof baseSm === 'object' && !Array.isArray(baseSm)) ? { ...baseSm } : {};
+    sm.prepShort = [...(Array.isArray(sm.prepShort) ? sm.prepShort : []), rec].slice(-20);
+    try { await patchOrderFields(o, { stage_meta: sm }); o.stage_meta = sm; }
+    catch (e) { showToast('⚠ Хадгалагдсангүй: ' + (e && e.message || e), 'error', 5000); $('#ps-save').disabled = false; return; }
+    modal.remove();
+    if (l !== 'none') {
+      const why = stagePenReason(prepShortShare(o), 'prepare');
+      people.forEach(k => { if (k !== String(state.me)) pushBroadcast(k, { kind: 'orders', title: `⚠ #${o.number} бэлтгэл дутуу — оноо хасагдлаа`, body: why, url: './' }); });
+      showToast('⚠ Бэлтгэл дутуу тэмдэглэгдлээ — бэлдсэн хүмүүст мэдэгдэв', 'success', 3500);
+    } else showToast('Хасалт цуцлагдлаа', 'success', 2500);
+    render();
+  };
+}
 function openStageAdvanceModal(oid, to) {
   const o = (state.appOrders || []).find(x => String(x.id) === String(oid)); if (!o) return;
   const act = stageActionFor(String(o.status || ''), to);
@@ -40562,12 +40680,14 @@ function bqOrderCard(o) {
           creditAsk: canCreditOrder() && st === 'draft' && (Number(o.paid_mnt) || 0) <= 0 && !!(o.items && o.items.length),
           editable: appEditable,
           prepSheet: !!(next && next.key === 'prepare'),
+          prepShort: st === 'ready' && prepShortCan(o),
         }));
         const rows = { pri: [], more: [] };
         const add = (k, html) => { if (html) rows[PRI.has(k) ? 'pri' : 'more'].push(html); };
         add('pay', appCanPay ? `<button class="btn ofb btn-primary" data-bq-pay="${id}">💵 Төлбөр бүртгэх</button>` : '');
         add('advance', advBtn);
         add('prepsheet', prepSheetAllowed(o) ? `<button class="btn ofb" data-app-prepsheet="${id}" title="Бэлтгэлийн шалгах хуудас — A4 хэвлэх">🖨 Шалгах хуудас</button>` : '');
+        add('prepshort', prepShortCan(o) ? `<button class="btn ofb ofb-danger" data-app-prepshort="${id}" title="Бэлтгэл дутуу байсныг тэмдэглэх — бэлдсэн хүмүүсээс оноо хасагдана">⚠ Бэлтгэл дутуу${prepShortOf(o) ? ' ✎' : ''}</button>` : '');
         add('scan', ['reserved', 'preparation', 'cleaning', 'ready', 'started', 'prepared', 'delivering', 'rented', 'returning'].includes(st) && (o.items && o.items.length) ? `<button class="btn ofb" data-bq-scan="${id}">📷 Скан</button>` : '');
         add('damage', ['rented', 'returning', 'returned', 'stowed', 'stopped', 'archived'].includes(st) && (o.items && o.items.length) && (can('orders.advance') || can('orders.dispatch') || state.isCEO) ? `<button class="btn ofb" data-app-damage="${id}" title="Эвдэрсэн/дутсан бараа, нэгж үнэ → нөхөн төлбөр (барьцаанаас суутгах эсвэл нэмж нэхэх)">⚠ Эвдрэл · нөхөн төлбөр</button>` : '');
         // 🧾 Нөхөн төлбөрийн нэхэмжлэх/мэдэгдэл — ⚠ `_cardMoney` доор тодорхойлогддог тул ЭНД `canSeeOrderMoney()`-г шууд дууд (TDZ)
@@ -47919,6 +48039,7 @@ function orderPrimaryActions(o, ctx) {
   if (ctx.creditAsk) out.push('credit');
   // 🖨 Бэлдэх шат дээр шалгах хуудас ил (2026-12-19, COO) — бусад үед «Бусад» дотор
   if (ctx.prepSheet) out.push('prepsheet');
+  if (ctx.prepShort) out.push('prepshort');   // ⚠ бэлтгэл дутуу — бэлдсэний дараах шатанд ил
   // Буцаалт: илүү төлөлт байвал ШУУД, эсвэл захиалга дууссан байхад барьцаа үлдсэн бол
   if ((Number(ctx.over) || 0) > 0) out.push('refund');
   else if (ctx.depOpen && ORDER_DONE_ST.has(String((o && o.status) || '')) && !depositRefundLock(o)) out.push('refund');

@@ -2839,6 +2839,14 @@ function finish() {
   ok(/act\.key === 'prepare' \? prepCheckFlat\(prepChecklist\(o\)\)/.test(m), 'scan: зөвхөн бэлдэх шатанд жагсаалт');
   ok(/entry\.check = prepCheckRecord/.test(m), 'scan: чеклэсэн байдал stage_meta-д хадгалагдана');
   ok(!/_pcBoxes[^;]*disabled/.test(m), '⛔ scan: чеклэх ЗААВАЛ БИШ — баталгаажуулах товчийг хаахгүй');
+  const PSC = vm.runInContext('prepShortCan', sandbox);
+  ok(!PSC({ status: 'ready', stage_meta: {} }), 'бэлтгэл дутуу: бэлдээгүй захиалгад товч гарахгүй');
+  ok(!PSC({ status: 'prepared', stage_meta: { prepare: { by: 'P', at: '2026-12-19T00:00:00Z' } } }), 'бэлтгэл дутуу: бэлдэхээс өмнө гарахгүй');
+  ok(!PSC({ status: 'ready', stage_meta: { prepare: { by: 'P', skipped: true } } }), 'бэлтгэл дутуу: алгассан бэлтгэлд гарахгүй');
+  const ps = src.slice(src.indexOf('async function openPrepShortModal'), src.indexOf('async function openPrepShortModal') + 9000);
+  ok(/sm\.prepShort = \[\.\.\.\(Array\.isArray\(sm\.prepShort\)/.test(ps), 'scan: бэлтгэл дутуу түүх хадгалагдана (дарж устгахгүй)');
+  ok(/rest\/v1\/app_orders\?id=eq\./.test(ps), 'scan: серверийн сүүлийн stage_meta дээр нэмнэ');
+  ok(/monthLocked\(ym\)/.test(src.slice(src.indexOf('function prepShortCan'), src.indexOf('function prepShortCan') + 800)), '⛔ scan: хаагдсан сарын бэлтгэлд хасалт нэмэхгүй');
 }
 
 // 28) Бэлдэх ба Цэвэрлэх нь ТУСДАА алхам болсон эсэх
@@ -19843,6 +19851,31 @@ async function swFetchTests() {
     eq(Math.round(rd.C.ledPts * 10) / 10, 31.5, 'чанар: үлдсэн 90% нь олсон оноо');
     eq(rd.C.defN, 1, 'чанар: чанаргүй ажлын тоо');
     eq(F.stageBadShare(defO, 'prepare', null), null, 'чанар: алдаагүй дамжлага хасагдахгүй');
+    // ── ⚠ БЭЛТГЭЛ ДУТУУ (2026-12-19, COO): одоогийн зарчмаар, дарсан хүн + туслагчдад хуваана ──
+    {
+      const psO = (lvl, n, tot) => ({ number: 7, starts_at: '2026-10-10', note: '⟦RT|9|18⟧ ⟦DLV|pickup|0|0⟧', items: [{ qty: 30 }], stage_meta: {
+        prepare: { by: 'P', helpers: ['H1', 'H2'], at: '2026-10-09T02:00:00Z' },
+        prepShort: lvl ? [{ by: 'M', at: '2026-10-10T05:00:00Z', lvl, items: ['Гэрлийн пульт ×1'], n, tot, note: 'x' }] : [] } });
+      const base = stagePayByPerson([psO(null)], '2026-10');
+      const all = r => ['P', 'H1', 'H2'].reduce((t, k) => t + ((r[k] && r[k].ledPts) || 0) + ((r[k] && r[k].helperPts) || 0), 0);
+      const pen = r => ['P', 'H1', 'H2'].reduce((t, k) => t + ((r[k] && r[k].penPts) || 0), 0);
+      const full = Math.round(all(base) * 10) / 10;
+      ok(full > 0, 'бэлтгэл дутуу: хасалтгүй үед бүтэн оноо');
+      eq(Math.round(pen(base) * 10) / 10, 0, 'бэлтгэл дутуу: тэмдэглэлгүй бол хасахгүй');
+      const m = stagePayByPerson([psO('miss', 1, 10)], '2026-10');
+      eq(Math.round(pen(m) * 10) / 10, Math.round(full * 0.1 * 10) / 10, 'бэлтгэл дутуу: 10-аас 1 дутуу → 10% хасах оноо');
+      eq(Math.round(all(m) * 10) / 10, Math.round(full * 0.9 * 10) / 10, 'бэлтгэл дутуу: үлдсэн 90% олгогдоно');
+      ok(m.H1.penPts > 0 && m.P.penPts > m.H1.penPts, 'бэлтгэл дутуу: туслагч ч хувиа үүрнэ, дарсан хүн их');
+      const f = stagePayByPerson([psO('fail', 1, 10)], '2026-10');
+      eq(Math.round(all(f) * 10) / 10, 0, '⛔ асуудал гарсан: бэлтгэлийн оноо огт өгөхгүй');
+      eq(Math.round(pen(f) * 10) / 10, full, '⛔ асуудал гарсан: бүтэн оноо хасах оноо болно');
+      const nn = psO('miss', 1, 10); nn.stage_meta.prepShort.push({ by: 'M', at: '2026-10-11T00:00:00Z', lvl: 'none' });
+      eq(Math.round(pen(stagePayByPerson([nn], '2026-10')) * 10) / 10, 0, 'бэлтгэл дутуу: сүүлд цуцалсан бол хасахгүй');
+      ok(/Бэлтгэл дутуугаас асуудал гарсан/.test(F.stagePenReason(F.stageBadShare(psO('fail', 1, 10), 'prepare', null), 'prepare')), 'шалтгаан: асуудал гарсан');
+      ok(/10-аас 1/.test(F.stagePenReason(F.stageBadShare(psO('miss', 1, 10), 'prepare', null), 'prepare')) && /пульт/.test(F.stagePenReason(F.stageBadShare(psO('miss', 1, 10), 'prepare', null), 'prepare')), 'шалтгаан: дутсан хувь, юу дутсан');
+      eq(F.stageBadShare(psO('fail', 1, 10), 'clean', null), null, 'бэлтгэл дутуу: цэвэрлэгээнд хамаарахгүй');
+      eq(F.stageBadShare(psO('miss', 30, 10), 'prepare', null).share, 1, 'бэлтгэл дутуу: хувь 100%-аас хэтрэхгүй');
+    }
     // Хамтрагч ч хувиа үүрнэ (сан шиг)
     const hl = lateO('2026-10-03', '2026-10-02'); hl.stage_meta.deliver.helpers = ['H'];
     const rh = stagePayByPerson([hl], '2026-10');

@@ -29335,7 +29335,7 @@ function attachPerformanceHandlers() {
      түлхүүрийг бичнэ.
    ⚠ Унавал `state.appConfig`-ийг ХООСЛОХГҮЙ — хуучин утга хэвээр үлдэнэ. */
 const APP_CONFIG_KEYS = ['work_norm_days', 'overtime', 'salary_rates', 'lunch', 'stage_pay',
-  'deprec', 'day_load', 'loyalty_pct', 'mevent_popularity', 'opening_balance', 'opening_balance_draft', 'stock_count_pause', 'pay_rules', 'fx_cny', 'task_points', 'att_leave'];
+  'deprec', 'day_load', 'loyalty_pct', 'mevent_popularity', 'opening_balance', 'opening_balance_draft', 'stock_count_pause', 'pay_rules', 'fx_cny', 'task_points', 'prep_acc', 'att_leave'];
 async function loadAppConfigAll(keys) {
   if (!DB_ANON_KEY) return;
   const list = (keys && keys.length) ? keys : APP_CONFIG_KEYS;
@@ -37467,7 +37467,10 @@ function stageMetaHtml(o) {
         : `<span class="sm-pts">+${_r1(_sp.pts)} оноо</span>`) : '';
     const _penHtml = (_sp && _sp.badPts > 0)
       ? `<div class="sm-pen">⚠ ${escapeHtml(stagePenReason(_sp.bad ? { ..._sp.bad, late: _sp.late } : null, k))}. ${_sp.bad && _sp.bad.why === 'late' ? 'Цагтаа' : 'Алдаагүй'} бол <b>+${_r1(_sp.pts)} оноо</b> авах байсан.</div>` : '';
-    return `<div class="sm-row">${_ph}<div class="sm-body">${_head}${_ptsTag}${_penHtml}${_cmt}${_cond}${_def}${_clHtml}${_clBtn}</div></div>`;
+    // ☑ Бэлтгэлийн жагсаалт — хэдийг чеклэсэн, юуг чеклээгүй (нярав ачихдаа харна)
+    const _ck = (k === 'prepare' && e.check && Number(e.check.n) > 0)
+      ? `<div class="sm-check${(e.check.miss || []).length ? '' : ' ok'}">☑ ${Number(e.check.ok) || 0}/${Number(e.check.n)} чеклэсэн${(e.check.miss || []).length ? ` · чеклээгүй: ${escapeHtml(e.check.miss.join(', '))}` : ''}</div>` : '';
+    return `<div class="sm-row">${_ph}<div class="sm-body">${_head}${_ptsTag}${_penHtml}${_cmt}${_cond}${_def}${_ck}${_clHtml}${_clBtn}</div></div>`;
   }).join('')}</div>`;
 }
 // ⛔ ЗУРАГ ХАРАХ ГАЗАР ГАНЦ — #lightbox (2026-09-19).
@@ -37576,6 +37579,126 @@ async function recordReceiveBroken(o, rows, why) {
   return lines;
 }
 
+/* ─── ☑ БЭЛТГЭЛИЙН ЖАГСААЛТ + ДАГАЛДАХ ХЭРЭГСЭЛ (2026-12-19, COO) ──────────
+   «Гэрэл авлаа гэхэд залгуурыг нь, пультыг нь, 50-аас дээш сандалд тэрэг
+   авсан уу» — «Бэлдсэн» дарахад бараа бүрийн ДООР дагалдах зүйлс нь өөрөө
+   гарч, бэлдэгч товшоод чеклэнэ. ⛔ ЗААВАЛ БИШ (COO: «зарим зүйлийг авч явах
+   шаардлагагүй») — чеклээгүй нь `stage_meta.prepare.check.miss`-д үлдэж
+   картад ил харагдана, нярав ачихдаа нэг дор харна.
+   Дүрэм `app_config['prep_acc']` = [{m, a, per, min}] — менежер аппаас засна:
+     m   = барааны нэр/ангилалд агуулагдах үг (жижиг үсгээр тулгана)
+     a   = дагалдах зүйлийн нэр
+     per = 'each' (бараа бүрд 1) · 'order' (захиалгад 1) · N (N ширхэг тутамд 1)
+     min = энэ тооноос (≥) их үед л гарна (0 = үргэлж)
+   ⚠ ЦЭВЭР функцууд — тестлэгдэнэ. */
+const PREP_ACC_KEY = 'prep_acc';
+const PREP_ACC_DEFAULT = Object.freeze([
+  { m: 'гэрэл', a: 'Цахилгааны залгуур', per: 'each', min: 0 },
+  { m: 'гэрэл', a: 'Гэрлийн удирдлага (пульт)', per: 'order', min: 0 },
+  { m: 'утаа', a: 'Утааны машины удирдлага', per: 'each', min: 0 },
+  { m: 'утаа', a: 'Утааны шингэн', per: 'each', min: 0 },
+  { m: 'сандал', a: 'Сандлын тэрэг', per: 50, min: 50 },
+]);
+function prepAccNorm(r) {
+  if (!r || typeof r !== 'object') return null;
+  const m = String(r.m || '').trim().toLowerCase(), a = String(r.a || '').trim();
+  if (!m || !a) return null;
+  const n = Math.floor(Number(r.per));
+  const per = r.per === 'order' ? 'order' : (n >= 2 ? n : 'each');
+  return { m: m.slice(0, 40), a: a.slice(0, 60), per, min: Math.max(0, Math.floor(Number(r.min) || 0)) };
+}
+function prepAccRules(cfg) {
+  const raw = cfg !== undefined ? cfg : (state.appConfig && state.appConfig[PREP_ACC_KEY]);
+  if (!Array.isArray(raw)) return PREP_ACC_DEFAULT.map(prepAccNorm);
+  return raw.map(prepAccNorm).filter(Boolean).slice(0, 100);   // [] = менежер бүгдийг хассан → дагалдахгүй
+}
+// Захиалгын бэлтгэлийн жагсаалт: [{name, qty, pkg, acc:[{name, qty}]}]. Багц бүрэлдэхүүнээр задарна.
+function prepChecklist(o, rules) {
+  rules = rules || prepAccRules();
+  const lines = expandOrderLines((o && o.items) || []).filter(x => x.qty > 0);
+  const out = lines.map(x => {
+    const p = productOf({ sku: x.sku, name: x.name });
+    return { name: x.name, qty: x.qty, pkg: x.pkg || '', acc: [], _hay: (x.name + ' ' + ((p && p.category) || '')).toLowerCase() };
+  });
+  const orderOnce = new Set();
+  for (const r of rules) {
+    for (const row of out) {
+      if (row._hay.indexOf(r.m) < 0 || row.qty < r.min) continue;
+      let q;
+      if (r.per === 'order') { if (orderOnce.has(r.a.toLowerCase())) continue; orderOnce.add(r.a.toLowerCase()); q = 1; }
+      else q = r.per === 'each' ? row.qty : Math.ceil(row.qty / r.per);
+      const ex = row.acc.find(z => z.name === r.a);
+      if (ex) ex.qty += q; else row.acc.push({ name: r.a, qty: q });
+    }
+  }
+  out.forEach(r => { delete r._hay; });
+  return out;
+}
+// Жагсаалтыг нэг хавтгай мөр болгоно (чекбокс бүр нэг мөр). acc=true = дагалдах.
+function prepCheckFlat(list) {
+  const f = [];
+  (list || []).forEach(r => { f.push({ name: r.name, qty: r.qty, acc: false }); r.acc.forEach(a => f.push({ name: a.name, qty: a.qty, acc: true, of: r.name })); });
+  return f;
+}
+// Хадгалах бичлэг: {n, ok, miss:[«нэр ×тоо»]} — чеклээгүйг нэрээр нь (картад/нярвад харагдана).
+function prepCheckRecord(flat, checked) {
+  const miss = [];
+  flat.forEach((x, i) => { if (!checked[i]) miss.push(`${x.name} ×${x.qty}`); });
+  return { n: flat.length, ok: flat.length - miss.length, miss: miss.slice(0, 40) };
+}
+function prepAccCanEdit() {
+  if (state.isCEO) return true;
+  const lv = Number((findMember(state.me) || {}).level) || 0;
+  return lv >= 55 || (typeof taskIsMgmt === 'function' && taskIsMgmt(state.me));
+}
+function openPrepAccEditor(onSaved) {
+  if (!prepAccCanEdit()) { showToast('Зөвхөн менежер ба түүнээс дээш засна', 'warn', 3000); return; }
+  let rows = prepAccRules().map(r => Object.assign({}, r));
+  const modal = document.createElement('div');
+  modal.className = 'modal-bg open'; modal.style.zIndex = '9600';
+  const perSel = (r, i) => `<select class="ui-raw pa-per" data-pa-per="${i}">
+      <option value="each"${r.per === 'each' ? ' selected' : ''}>бараа бүрд 1</option>
+      <option value="order"${r.per === 'order' ? ' selected' : ''}>захиалгад 1</option>
+      <option value="n"${typeof r.per === 'number' ? ' selected' : ''}>N тутамд 1</option></select>
+    <input class="ui-raw pa-n" type="number" min="2" inputmode="numeric" data-pa-n="${i}" value="${typeof r.per === 'number' ? r.per : ''}" placeholder="N"${typeof r.per === 'number' ? '' : ' hidden'}>`;
+  const draw = () => {
+    modal.innerHTML = `<div class="modal sa-modal">
+      <div class="modal-head"><b>⚙ Дагалдах хэрэгслийн дүрэм</b><button class="btn modal-x" data-pa-x>✕</button></div>
+      <div class="sa-sec-hint">Барааны нэр эсвэл ангилалд доорх үг орсон бол «Бэлдсэн» цонхонд дагалдах зүйл нь өөрөө гарна.</div>
+      <div class="pa-list">${rows.map((r, i) => `<div class="pa-row">
+        <input class="ui-raw pa-m" data-pa-m="${i}" value="${escapeHtml(r.m)}" placeholder="Бараа (жишээ: гэрэл)">
+        <input class="ui-raw pa-a" data-pa-a="${i}" value="${escapeHtml(r.a)}" placeholder="Дагалдах зүйл (жишээ: залгуур)">
+        ${perSel(r, i)}
+        <span class="pa-min">≥ <input class="ui-raw" type="number" min="0" inputmode="numeric" data-pa-min="${i}" value="${r.min || ''}" placeholder="0" aria-label="Хамгийн бага тоо"> ш-ээс</span>
+        <button type="button" class="btn pa-del" data-pa-del="${i}" title="Хасах">✕</button></div>`).join('')}</div>
+      <button type="button" class="btn" data-pa-add>＋ Дүрэм нэмэх</button>
+      <div class="modal-foot modal-foot-r"><button class="btn" data-pa-x>Болих</button><button class="btn btn-primary" data-pa-save>Хадгалах</button></div></div>`;
+    const sync = () => {
+      rows = rows.map((r, i) => {
+        const g = a => modal.querySelector(`[data-${a}="${i}"]`);
+        const pv = g('pa-per').value, nv = Math.floor(Number(g('pa-n').value) || 0);
+        return { m: g('pa-m').value, a: g('pa-a').value, per: pv === 'n' ? (nv >= 2 ? nv : 2) : pv, min: Number(g('pa-min').value) || 0 };
+      });
+    };
+    modal.querySelectorAll('[data-pa-x]').forEach(b => { b.onclick = () => modal.remove(); });
+    modal.querySelector('[data-pa-add]').onclick = () => { sync(); rows.push({ m: '', a: '', per: 'each', min: 0 }); draw(); };
+    modal.querySelectorAll('[data-pa-del]').forEach(b => { b.onclick = () => { sync(); rows.splice(+b.dataset.paDel, 1); draw(); }; });
+    modal.querySelectorAll('[data-pa-per]').forEach(sel => { sel.onchange = () => { const n = modal.querySelector(`[data-pa-n="${sel.dataset.paPer}"]`); if (n) n.hidden = sel.value !== 'n'; }; });
+    modal.querySelector('[data-pa-save]').onclick = async () => {
+      sync();
+      const next = rows.map(prepAccNorm).filter(Boolean);
+      try {
+        await saveAppConfig(PREP_ACC_KEY, next);
+        state.appConfig = state.appConfig || {}; state.appConfig[PREP_ACC_KEY] = next;
+        showToast(`Дүрэм хадгалагдлаа (${next.length})`, 'success', 2000);
+        modal.remove();
+        if (typeof onSaved === 'function') onSaved();
+      } catch (e) { showToast('Хадгалж чадсангүй: ' + e.message, 'error', 4000); }
+    };
+  };
+  draw();
+  document.body.appendChild(modal);
+}
 function openStageAdvanceModal(oid, to) {
   const o = (state.appOrders || []).find(x => String(x.id) === String(oid)); if (!o) return;
   const act = stageActionFor(String(o.status || ''), to);
@@ -37706,10 +37829,18 @@ function openStageAdvanceModal(oid, to) {
       <input id="cp-photo-gallery" type="file" accept="image/*" hidden>
       <div id="cp-photo-status" class="sa-ph-status"></div>
     </div>` : ''}`) : '';
+  // ☑ Бэлдэх шат: бараа + дагалдах зүйлсийн жагсаалт (заавал биш, 2026-12-19 COO)
+  const _pcFlat = act.key === 'prepare' ? prepCheckFlat(prepChecklist(o)) : [];
+  const _pcHtml = _pcFlat.length ? _sec('☑', 'Бэлтгэлийн жагсаалт', false, 'Бэлдсэнээ товшоод чеклэнэ. Шаардлагагүй зүйлийг чеклэхгүй орхиж болно — картад харагдана.', `
+    <div class="pc-top"><span id="pc-cnt" class="pc-cnt">0 / ${_pcFlat.length}</span>
+      <button type="button" class="btn pc-all" id="pc-all">✓ Бүгдийг чеклэх</button>
+      ${prepAccCanEdit() ? '<button type="button" class="btn pc-rules" id="pc-rules" title="Дагалдах хэрэгслийн дүрэм">⚙ Дүрэм</button>' : ''}</div>
+    <div class="pc-list">${_pcFlat.map((x, i) => `<div class="pc-row${x.acc ? ' pc-acc' : ''}" data-pcr="${i}"><input type="checkbox" class="ui-raw" data-pc="${i}" aria-label="${escapeHtml(x.name)}"><span class="pc-nm">${escapeHtml(x.name)}</span><span class="pc-q">×${x.qty}</span></div>`).join('')}</div>`) : '';
   const modal = document.createElement('div');
   modal.className = 'modal-bg open'; modal.style.zIndex = '9500';
   modal.innerHTML = `<div class="modal sa-modal">
     <div class="modal-head"><b>${escapeHtml(act.label)} · #${o.number ?? ''}</b><button class="btn modal-x" id="sa-close">✕</button></div>
+    ${_pcHtml}
     ${needPhoto ? _sec('📷', stageIsShowcase(act.key) ? 'Угсарсан байдлын зураг' : 'Гүйцэтгэлийн зураг', true, stagePhotoHint(act.key), `
       <div id="sa-photos" class="sa-ph-grid"></div>
       <div class="sa-ph-row">
@@ -37758,6 +37889,13 @@ function openStageAdvanceModal(oid, to) {
   document.body.appendChild(modal);
   const $ = s => modal.querySelector(s);
   const close = () => modal.remove();
+  const _pcBoxes = [...modal.querySelectorAll('[data-pc]')];
+  const _pcPaint = () => { const c = $('#pc-cnt'); if (c) { const k = _pcBoxes.filter(b => b.checked).length; c.textContent = `${k} / ${_pcBoxes.length}`; c.classList.toggle('ok', k === _pcBoxes.length); } };
+  _pcBoxes.forEach(b => { b.onchange = _pcPaint; });
+  // Мөрийн аль ч хэсгийг товшиход чеклэнэ (утсан дээр жижиг нүд онох шаардлагагүй)
+  modal.querySelectorAll('[data-pcr]').forEach(r => { r.onclick = (ev) => { if (ev.target && ev.target.matches('input')) return; const b = _pcBoxes[+r.dataset.pcr]; if (b) { b.checked = !b.checked; _pcPaint(); } }; });
+  if ($('#pc-all')) $('#pc-all').onclick = () => { _pcBoxes.forEach(b => { b.checked = true; }); _pcPaint(); };
+  if ($('#pc-rules')) $('#pc-rules').onclick = () => openPrepAccEditor(() => { close(); openStageAdvanceModal(oid, to); });
   $('#sa-close').onclick = close; $('#sa-cancel').onclick = close;
   // ── Шат алгасах (зөвхөн эрхтэй хүн, шалтгаан заавал) ──
   // Ажилтан ажилдаа гараагүй үед захиалга гацахаас сэргийлнэ. Алгассан нь ИЛ үлдэнэ.
@@ -37983,6 +38121,7 @@ function openStageAdvanceModal(oid, to) {
       if (shots.some(Boolean)) entry.shots = shots.slice(); else delete entry.shots;   // зураг авсан цаг (EXIF)
     }
     if (helpers.size) entry.helpers = [...helpers]; else delete entry.helpers;   // хамтарсан хүмүүс
+    if (_pcFlat.length) entry.check = prepCheckRecord(_pcFlat, _pcBoxes.map(b => b.checked));   // ☑ бэлтгэлийн жагсаалт
     if (_needDriver) entry.driver = driverKey;   // 🚗 нэмэгдэл ЭНЭ хүнд (дамжлагын оноо нь дарсан хүнд)
     /* Өмнөх ажлын АЛДААНЫ ТОО — хүн бүрт нь холбож хадгална. 0 бол бичихгүй
        (хоосон түүх үүсгэхгүй), гэхдээ «шалгасан» гэдгийг `defChecked`-ээр

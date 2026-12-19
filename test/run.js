@@ -2803,6 +2803,44 @@ function finish() {
   ok(pa({ status: 'reserved' }, { next: { key: 'clean' } }).indexOf('prepsheet') === -1, 'хуудас: бусад шатанд «Бусад» дотор');
 }
 
+// 27c) ☑ Бэлтгэлийн жагсаалт + дагалдах хэрэгслийн дүрэм (2026-12-19, COO)
+{
+  const R  = vm.runInContext('prepAccRules', sandbox);
+  const CL = vm.runInContext('prepChecklist', sandbox);
+  const FL = vm.runInContext('prepCheckFlat', sandbox);
+  const RC = vm.runInContext('prepCheckRecord', sandbox);
+  const N  = vm.runInContext('prepAccNorm', sandbox);
+  const def = R(null);
+  ok(def.length >= 4, 'дагалдах: тохиргоогүй бол анхдагч дүрэм');
+  eq(R([]).length, 0, 'дагалдах: менежер бүгдийг хассан бол дагалдахгүй');
+  eq(N({ m: ' ГЭРЭЛ ', a: 'Залгуур', per: 'x' }).m, 'гэрэл', 'дагалдах: үг жижиг үсгээр, хоосон зайгүй');
+  eq(N({ m: 'а', a: 'б', per: 'x' }).per, 'each', 'дагалдах: буруу per → бараа бүрд');
+  eq(N({ m: 'а', a: 'б', per: '50' }).per, 50, 'дагалдах: N тутамд');
+  eq(N({ m: '', a: 'б' }), null, 'дагалдах: үггүй дүрэм хасагдана');
+  const o = { items: [{ name: 'LED par гэрэл', qty: 8 }, { name: 'Гэрэл moving head', qty: 4 }, { name: 'Сандал', qty: 80 }, { name: 'Утааны машин', qty: 1 }, { name: 'Ширээ', qty: 10 }] };
+  const list = CL(o, def);
+  const g = n => list.find(r => r.name === n);
+  eq(g('LED par гэрэл').acc.find(a => /залгуур/i.test(a.name)).qty, 8, 'дагалдах: гэрэл бүрд залгуур');
+  const pults = list.reduce((t, r) => t + r.acc.filter(a => /пульт/.test(a.name)).length, 0);
+  eq(pults, 1, 'дагалдах: пульт захиалгад НЭГ л удаа (хоёр төрлийн гэрэлтэй ч)');
+  eq(g('Сандал').acc.find(a => /тэрэг/.test(a.name)).qty, 2, 'дагалдах: 80 сандал → 2 тэрэг (50 тутамд)');
+  eq(CL({ items: [{ name: 'Сандал', qty: 30 }] }, def)[0].acc.length, 0, 'дагалдах: 50-аас бага сандалд тэрэг гарахгүй');
+  eq(g('Утааны машин').acc.length, 2, 'дагалдах: утааны машинд удирдлага + шингэн');
+  eq(g('Ширээ').acc.length, 0, 'дагалдах: дүрэмгүй бараанд юу ч нэмэгдэхгүй');
+  const flat = FL(list);
+  eq(flat.length, list.length + list.reduce((t, r) => t + r.acc.length, 0), 'жагсаалт: бараа + дагалдах бүр нэг мөр');
+  const rec = RC(flat, flat.map((_, i) => i !== 1));
+  eq(rec.n, flat.length, 'жагсаалт: нийт тоо');
+  eq(rec.ok, flat.length - 1, 'жагсаалт: чеклэсэн тоо');
+  eq(rec.miss.length, 1, 'жагсаалт: чеклээгүйг нэрээр хадгална');
+  ok(/×/.test(rec.miss[0]), 'жагсаалт: чеклээгүй мөрөнд тоо');
+  ok(/'prep_acc'/.test(src.slice(src.indexOf('const APP_CONFIG_KEYS'), src.indexOf('async function loadAppConfigAll'))), 'scan: prep_acc апп нээгдэхэд ачаалагдана');
+  const m = src.slice(src.indexOf('function openStageAdvanceModal'), src.indexOf('function openStageAdvanceModal') + 40000);
+  ok(/act\.key === 'prepare' \? prepCheckFlat\(prepChecklist\(o\)\)/.test(m), 'scan: зөвхөн бэлдэх шатанд жагсаалт');
+  ok(/entry\.check = prepCheckRecord/.test(m), 'scan: чеклэсэн байдал stage_meta-д хадгалагдана');
+  ok(!/_pcBoxes[^;]*disabled/.test(m), '⛔ scan: чеклэх ЗААВАЛ БИШ — баталгаажуулах товчийг хаахгүй');
+}
+
 // 28) Бэлдэх ба Цэвэрлэх нь ТУСДАА алхам болсон эсэх
 {
   const NS  = vm.runInContext('orderNextStep', sandbox);

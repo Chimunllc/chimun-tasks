@@ -27,9 +27,8 @@
 		header Cache-Control "public, max-age=604800"
 		header Access-Control-Allow-Origin "*"
 	}
-	@@gitops:P_B4AE831C0B@@
+	@@gitops:P_F4FDA27C2F@@
 	handle {
 		reverse_proxy n8n:5678
 	}
 }
-@@gitops:P_MALCHIN@@

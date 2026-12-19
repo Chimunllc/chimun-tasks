@@ -2769,8 +2769,38 @@ function finish() {
   const BQS = vm.runInContext('BQ_STATUS', sandbox);
   ok(SLL.prepared.indexOf('Бэлдсэн') > -1, 'шошго: SL лог prepared = Бэлдсэн (төлвийн нэртэй нийцнэ)');
   eq(BQS.prepared.label, 'Цэвэрлэсэн', 'шошго: prepared төлвийн нэр Цэвэрлэсэн (шинэ дараалал)');
-  ok(SML.prepare.indexOf('Баглаж/ачсан') > -1, 'шошго: stage_meta prepare = Баглаж/ачсан');
+  ok(SML.prepare.indexOf('Бэлдсэн') > -1, 'шошго: stage_meta prepare = Бэлдсэн (2026-12-19 COO)');
   ok(SLL.prepared.indexOf('Цэвэрлэсэн') === -1, 'шошго: prepared нь Цэвэрлэсэн ГЭЖ нэрлэгдэхээ болив');
+}
+
+// 27b) «Баглаж/ачсан» → «Бэлдсэн» + 🖨 бэлтгэлийн шалгах хуудас (2026-12-19, COO)
+{
+  const PL  = vm.runInContext('PIPELINE', sandbox);
+  const SA  = vm.runInContext('STAGE_ACTION', sandbox);
+  const BQS = vm.runInContext('BQ_STATUS', sandbox);
+  const prep = PL.find(r => r.key === 'prepare');
+  ok(/Бэлдсэн/.test(prep.label), 'бэлдсэн: товчны нэр Бэлдсэн');
+  eq(prep.to, 'ready', 'бэлдсэн: дотоод төлөв ready хэвээр (өгөгдөл өөрчлөгдөхгүй)');
+  eq(SA['prepared>ready'].label, BQS.ready.label, 'бэлдсэн: дамжлагын нэр = картын төлөвийн нэр');
+  eq(SA['cleaning>ready'].label, BQS.ready.label, 'бэлдсэн: хуучин cleaning>ready ч ижил нэр');
+  ok(!/Баглаж/.test(src), 'бэлдсэн: апп-д «Баглаж» үг үлдээгүй');
+
+  const PSA = vm.runInContext('prepSheetAllowed', sandbox);
+  const PSH = vm.runInContext('prepSheetHtml', sandbox);
+  const items = [{ name: 'Сандал', qty: 80 }, { name: 'LED гэрэл', qty: 8 }];
+  ok(PSA({ status: 'prepared', items }), 'хуудас: цэвэрлэсэн (бэлдэх шат) дээр хэвлэгдэнэ');
+  ok(PSA({ status: 'reserved', items }), 'хуудас: захиалсан дээр урьдчилж хэвлэгдэнэ');
+  ok(!PSA({ status: 'rented', items }), 'хуудас: гарсан захиалгад гарахгүй');
+  ok(!PSA({ status: 'prepared', items: [] }), 'хуудас: бараагүй бол гарахгүй');
+  const h = PSH({ number: 1734, status: 'prepared', items, note: '' });
+  ok(/#1734/.test(h), 'хуудас: захиалгын дугаар');
+  ok(/Сандал/.test(h) && /LED гэрэл/.test(h), 'хуудас: бараа бүр мөр болно');
+  eq((h.match(/☐/g) || []).length, 4, 'хуудас: мөр бүрд Бэлдсэн + Ачсан нүд');
+  const x = PSH({ number: 1, status: 'prepared', items: [{ name: '<b>x</b>', qty: 1 }], note: '' });
+  ok(x.indexOf('<b>x</b>') === -1, 'хуудас: барааны нэр escape хийгдэнэ');
+  const pa = vm.runInContext('orderPrimaryActions', sandbox);
+  ok(pa({ status: 'prepared' }, { next: { key: 'prepare' }, prepSheet: true }).indexOf('prepsheet') > -1, 'хуудас: бэлдэх шат дээр ил товч');
+  ok(pa({ status: 'reserved' }, { next: { key: 'clean' } }).indexOf('prepsheet') === -1, 'хуудас: бусад шатанд «Бусад» дотор');
 }
 
 // 28) Бэлдэх ба Цэвэрлэх нь ТУСДАА алхам болсон эсэх
@@ -2796,7 +2826,7 @@ function finish() {
 
   /* ⛔ Картын шошго нь ТОВЧНЫ нэртэй ИЖИЛ үгтэй байна (2026-10-04) — ажилтан
      «Баглаж/ачсан» дараад карт нь «Бэлдсэн» гэж өөр үг хэлдэг байв. */
-  eq(BQS.ready.label, 'Баглаж/ачсан', 'төлөв: ready = Баглаж/ачсан');
+  eq(BQS.ready.label, 'Бэлдсэн', 'төлөв: ready = Бэлдсэн (товчтой ижил үг)');
   ok(!LEG.ready, 'төлөв: ready legacy зураглалаас гарсан (жинхэнэ төлөв боллоо)');
   ok(ORD.indexOf('ready') > ORD.indexOf('prepared'), 'төлөв: ready нь prepared-ийн ДАРАА эрэмбэлэгдэнэ');
   ok(ORD.indexOf('ready') < ORD.indexOf('rented'),   'төлөв: ready нь rented-ээс ӨМНӨ');

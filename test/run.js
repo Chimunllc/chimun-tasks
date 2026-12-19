@@ -10662,6 +10662,25 @@ need(['orderCustType']);
      && /md5\(c\.peer \|\| s\.salt\)/.test(views) && !/by_key|note/.test(views),
      'ИНВАРИАНТ: уншигчийн дуудлагын харагдацад утас, ажилтны түлхүүр, тэмдэглэл гарахгүй');
   ok(/revoke all on reader_salt from public, anon, authenticated/.test(vsql), 'ИНВАРИАНТ: давс хэнд ч уншигдахгүй');
+  // Ирц, цалингийн хураангуй (үүлэн уншигч): зөвхөн тоо, хувийн мэдээлэлгүй, аппын дүрэмтэй ижил
+  {
+    const hr = fs.readFileSync(path.join(__dirname, '..', 'db', 'data_reader_hr_views.sql'), 'utf8');
+    const code = hr.split('\n').filter(l => !/^\s*--/.test(l)).join('\n');
+    ok(!/\b(member_name|member_phone|bank_account|bank_holder|proof_url|reason|decision_note|emergency_\w+|rd)\b/.test(code)
+       && !/select \*/i.test(code) && !/security_invoker/.test(code),
+       'ИНВАРИАНТ: ирц/цалингийн хураангуйд нэр, утас, данс, шалтгаан гарахгүй');
+    ok(!/^\s*(l\.)?member_key\s*,|^\s*(s\.)?person_key\s*,|,\s*(l\.)?member_key\s+as\b/m.test(code),
+       'ИНВАРИАНТ: ирц/цалингийн хураангуй ажилтны түлхүүрийг багана болгож гаргахгүй');
+    ok((code.match(/case when count\(\*\) >= 3 then sum\(amount\) end/g) || []).length === 2,
+       'ИНВАРИАНТ: суурь цалингийн сан 3-аас цөөн хүнтэй бүлэгт дүнгээ нуудаг (нэг хүний цалин танигдахгүй)');
+    const loanRe = src.match(/const SALARY_LOAN_RE = \/([^/]+)\/i;/);
+    ok(loanRe && code.includes("~* '" + loanRe[1] + "'"),
+       'ИНВАРИАНТ: цалингийн олголтын зээлийн шүүлт app.js-ийн SALARY_LOAN_RE-тэй ижил');
+    ok(/revoke all on v_att_day_safe, v_payroll_base_safe, v_salary_paid_safe from public, anon, authenticated;/.test(code)
+       && /grant select on v_att_day_safe, v_payroll_base_safe, v_salary_paid_safe to data_reader;/.test(code)
+       && (code.match(/\bgrant\b/g) || []).length === 1 && /notify pgrst, 'reload schema';/.test(code),
+       'ИНВАРИАНТ: ирц/цалингийн хураангуй зөвхөн data_reader-т уншигдана');
+  }
   // ⚡ Шууд ажил: дээд тоо, хугацаа, бүтэлгүйтвэл захиралд
   const tri = fs.readFileSync(path.join(__dirname, '..', 'tools', 'idea_triage.py'), 'utf8');
   ok(/^AUTO_MAX = [1-5]$/m.test(tri) && /^AUTO_DUE_MAX = 14$/m.test(tri), 'шууд ажил: нэг удаад цөөн, хугацаа ≤ 14');

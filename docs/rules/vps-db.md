@@ -191,6 +191,10 @@ curl -s "https://n8n.nomaadcamp.com/db/rest/v1/v_orders_safe?select=number,total
 ```
 - Уншина: `v_orders_safe`, `v_quotes_safe`, `v_finance_safe`, `v_nomaad_payments_safe`, `v_pbx_calls_safe`,
   `v_pbx_callbacks_safe`, `v_app_errors`, `products`, `repairs`, `product_aliases`, `app_config`, `ops_deploy_log`.
+- Ирц, цалин = ЗӨВХӨН нэргүй хураангуй (`db/data_reader_hr_views.sql`): `v_att_day_safe` (өдөр бүр ирсэн хүн, салбараар,
+  батлагдсан амралт/өвчтэй, «тасалсан» мэдэгдэл очсон хүн), `v_payroll_base_safe` (идэвхтэй ажилтны суурь цалингийн сан,
+  3-аас цөөн хүнтэй бүлгийн дүн null), `v_salary_paid_safe` (7100/7200 олголт банкны сар × ноогдох сар, зээл тусдаа).
+  ⚠ «Нийт олгох» (илүү цаг, суутгал, торгууль) ба аппын «тасалсан» төлөв зөвхөн апп дотор бодогдоно — эдгээрээс бүү таамагла.
 - Хаалттай (403): түүхий `app_orders`, `employees`, `attendance`, `bank_*` гэх мэт. Бичих, устгах = 403.
 - Шинэ харагдац хэрэгтэй бол `grant select … to data_reader`-ийг SQL-д нэмж `db-apply:`-аар хүргэ.
   Хувийн мэдээлэл (утас, РД, цалингийн мөр) гаргахгүй харагдац үүсгэ.

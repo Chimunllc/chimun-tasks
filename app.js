@@ -12796,6 +12796,33 @@ function orderAddonSuggestions(items) {
   }
   return out;
 }
+/* ─── МАЙХНЫ БАГЦ + АЯНЫ ХЭРЭГСЭЛ = 1 ӨДРИЙН ҮНЭЭР N ХОНОГ (2026-12-19, COO) ─────────────────────────────
+   «Майхан багцаар нь авахад аяны хэрэгслүүдийг нэг өдрийн үнээр бодоод хоногийг нь 3 хоногоор боддог байх.»
+   Захиалгад «N хоногийн үнэ»-тэй багц (ангилал «Майхан») байвал «Аяны хэрэгсэл» ангиллын ЭНГИЙН бараа өдрийн үнээрээ
+   N хоногийг хамарна: мөрд `bdays` = N тавина, үнэ ӨӨРЧЛӨГДӨХГҮЙ (мөнгөний бүх зам `itemRentLine`-аар өөрөө зөв).
+   · Дүрмээр тавьсан мөрд `campbd: 1` тэмдэг — багц хасагдвал ЗӨВХӨН эдгээр нь өдрийн үнэ рүү буцна.
+   · Өөр замаар `bdays` авсан мөр (багцын нэмэлт, сайтын токен) хөндөгдөхгүй.
+   · Зөвхөн захиалгын цонхонд мөр нэмэх/хасах үед дуудна — нээгээд хадгалахад хуучин захиалгын дүн өөрчлөгдөхгүй. */
+const CAMP_PKG_CAT = 'Майхан', CAMP_ITEM_CAT = 'Аяны хэрэгсэл';
+function campBundleDays(items) {
+  let n = 0;
+  for (const it of (items || [])) {
+    const p = it ? productOf(it) : null;
+    if (isPackage(p) && String(p.category || '').trim() === CAMP_PKG_CAT) n = Math.max(n, itemBundleDays(it) || productBundleDays(p));
+  }
+  return n;
+}
+function applyCampBundleDays(items) {
+  const n = campBundleDays(items);
+  for (const it of (items || [])) {
+    if (!it) continue;
+    const p = productOf(it);
+    if (!p || isPackage(p) || String(p.category || '').trim() !== CAMP_ITEM_CAT) continue;
+    if (n) { if (!itemBundleDays(it) || it.campbd) { it.bdays = n; it.campbd = 1; } }
+    else if (it.campbd) { delete it.bdays; delete it.campbd; }
+  }
+  return items;
+}
 /* ─── «ХАМТ АВДАГ» НЭМЭЛТ = захиалгын ТҮҮХЭЭС ӨӨРӨӨ, ДҮРЭМ НЬ DB-Д (2026-10-24, CEO: «бүх бараанд санал болгодог байя», «сайтад л санал болгох нь зөв») ───
    Багцын нэмэлт (`bundle_addons`) гараар тохируулдаг, ТУСГАЙ ҮНЭТЭЙ. Энэ нь бусад БҮХ барааны хувьд: «цагаан ширээтэй захиалгын 48% нь сандал авсан»
    гэдгийг ДҮРЭМ болгож, захиалгад ширээ орсон бөгөөд сандал ороогүй бол санал болгоно.
@@ -39979,7 +40006,7 @@ function openNewOrder(editOrder) {
   // Popup-аар бүх барааг том дүрстэй, тоо ширхэгтэй нь сонгоно
   $('#no-pickopen')?.addEventListener('click', () => openOrderProductPicker({
     items, start: $('#no-start').value, stop: $('#no-stop').value, excludeNo: isEdit ? editOrder.number : null,
-    onApply: next => { items.length = 0; next.forEach(x => items.push(x)); renderItems(); renderCatalog(); recalc(); },
+    onApply: next => { items.length = 0; next.forEach(x => items.push(x)); applyCampBundleDays(items); renderItems(); renderCatalog(); recalc(); },
   }));
   catalog?.addEventListener('click', e => {
     const b = e.target.closest('[data-add]'); if (!b) return;
@@ -39990,7 +40017,7 @@ function openNewOrder(editOrder) {
     const ex = key ? items.find(it => (it.sku || it.name) === key) : null;
     if (ex) ex.qty = (Number(ex.qty) || 0) + 1;
     else items.push(orderItemFromProduct(p, 1));
-    renderItems(); recalc();
+    applyCampBundleDays(items); renderItems(); recalc();
   });
 
   const itemsBox = $('#no-items');
@@ -40072,7 +40099,7 @@ function openNewOrder(editOrder) {
   itemsBox.addEventListener('change', e => { if (e.target.dataset.iq != null) { renderItems(); recalc(); } });
   itemsBox.addEventListener('click', e => {
     const rm = e.target.closest('[data-irm]');
-    if (rm) { items.splice(+rm.dataset.irm, 1); renderItems(); renderCatalog(); recalc(); return; }
+    if (rm) { items.splice(+rm.dataset.irm, 1); applyCampBundleDays(items); renderItems(); renderCatalog(); recalc(); return; }
     const dec = e.target.closest('[data-iqd]'), inc = e.target.closest('[data-iqi]');
     if (!dec && !inc) return;
     const i = +(dec ? dec.dataset.iqd : inc.dataset.iqi);
@@ -40088,14 +40115,14 @@ function openNewOrder(editOrder) {
       const xs = crossSellFor(items, crossSellModel(), dismissedX).find(x => x.product.sku === xb.dataset.xsell); if (!xs) return;
       const av = availOf(xs.product.name);
       items.push({ ...xs.item, qty: av ? Math.max(1, Math.min(xs.qty, av.avail)) : xs.qty });
-      renderItems(); renderCatalog(); recalc();
+      applyCampBundleDays(items); renderItems(); renderCatalog(); recalc();
       return;
     }
     const b = e.target.closest('[data-addon]'); if (!b) return;
     const s = orderAddonSuggestions(items).find(x => x.addon.sku === b.dataset.addon); if (!s) return;
     const av = availOf(s.product.name);
     items.push({ ...s.item, qty: av ? Math.max(1, Math.min(s.item.qty, av.avail)) : s.item.qty });
-    renderItems(); renderCatalog(); recalc();
+    applyCampBundleDays(items); renderItems(); renderCatalog(); recalc();
   });
 
   const depEl = $('#no-deposit');

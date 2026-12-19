@@ -12051,3 +12051,14 @@ select.no-asar-len {
 .modal .pa-row .pa-m { flex:1 1 120px; width:auto; } .modal .pa-row .pa-a { flex:2 1 180px; width:auto; } .modal .pa-row .pa-per { width:auto; }
 .modal .pa-row .pa-min input, .modal .pa-row .pa-n { width:64px; }
 .pa-row .pa-min { display:flex; align-items:center; gap:4px; font-size: var(--fs-sm); color: var(--muted); }
+/* ⚠ Бэлтгэл дутуу — оноо хасалт (2026-12-19, COO) */
+.ps-lv { display:flex; flex-direction:column; gap:8px; }
+.modal .ps-opt, .ps-opt { display:flex; gap:10px; align-items:flex-start; padding:10px; border:2px solid var(--border); border-radius: var(--r-md); cursor:pointer; }
+.ps-opt span { display:flex; flex-direction:column; color: var(--text); }
+.ps-opt small { color: var(--muted); font-size: var(--fs-xs); }
+.ps-opt:has(input:checked) { border-color: var(--warn); background: var(--warn-soft); }
+.ps-opt-fail:has(input:checked) { border-color: var(--danger); }
+.modal .ps-opt input { width:18px; height:18px; flex:none; margin-top:2px; }
+.ps-calc { margin:10px 0 0; padding:10px; border-radius: var(--r-md); background: var(--panel-hover); font-size: var(--fs-sm); color: var(--text); }
+.ps-list .pc-row:has(input:checked) .pc-nm { color: var(--danger); }
+.modal .ps-list .pc-row input { accent-color: var(--danger); }

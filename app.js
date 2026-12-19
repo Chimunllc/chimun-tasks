@@ -12364,6 +12364,7 @@ function attachOrdersHandlers() {
   document.querySelectorAll('[data-app-del]').forEach(b => b.addEventListener('click', () => cancelOrderWithReason(b.dataset.appDel)));
   document.querySelectorAll('[data-app-restore]').forEach(b => b.addEventListener('click', () => restoreOneOrder(b.dataset.appRestore)));
   document.querySelectorAll('[data-app-contract]').forEach(b => b.addEventListener('click', () => openMeventContract(b.dataset.appContract)));
+  document.querySelectorAll('[data-app-prepsheet]').forEach(b => b.addEventListener('click', () => openPrepSheet(b.dataset.appPrepsheet)));
   document.querySelectorAll('[data-app-quote]').forEach(b => b.addEventListener('click', () => openOrderQuote(b.dataset.appQuote)));
   document.querySelectorAll('[data-app-invoice]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); issueInvoice(b.dataset.appInvoice, b); }));
   document.querySelectorAll('[data-app-claim-invoice]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); issueClaimInvoice(b.dataset.appClaimInvoice, b); }));
@@ -18812,7 +18813,7 @@ const PERM_MENUS = [
       { key: 'orders.pay',      label: 'Төлбөр бүртгэх' },
       { key: 'orders.credit',   label: '💳 Дараа төлбөрөөр зөвшөөрөх' },
       { key: 'orders.clean',    label: '🧹 Цэвэрлэсэн' },
-      { key: 'orders.prepare',  label: '📦 Баглаж/ачсан / 🏬 Буулгаж байршуулсан' },
+      { key: 'orders.prepare',  label: '📦 Бэлдсэн / 🏬 Буулгаж байршуулсан' },
       { key: 'orders.dispatch', label: '📋 Бүртгэж гаргасан / 📋 Бүртгэж хүлээн авсан' },
       { key: 'orders.deliver',  label: '🏗 Талбайд буулгасан / 🚚 Талбайгаас ачсан' },
       { key: 'orders.setup',    label: '🔧 Суурилуулсан / 🧱 Задалсан' },
@@ -27470,6 +27471,58 @@ function ctWord(){
 </script>
 </body></html>`;
 }
+/* ─── 🖨 БЭЛТГЭЛИЙН ШАЛГАХ ХУУДАС (2026-12-19, COO) ─────────────────────────
+   «Ажилчдад гардаг бүртгэлийн хуудас онлайнаар юм уу цаасаар» — бэлдэгч
+   барааг (багцын доторх зүйлсийг ч) нэг бүрчлэн тэмдэглэж, ачихад дахин
+   шалгана. Захиалга ГАРАХААС өмнө (бэлдэх хүртэлх шат) л хэвлэгдэнэ.
+   ⚠ ЦЭВЭР функц `prepSheetHtml` — тестлэгдэнэ; хэвлэх нь `openPrepSheet`. */
+const PREP_SHEET_ST = new Set(['reserved', 'preparation', 'cleaning', 'prepared', 'ready']);
+function prepSheetAllowed(o) {
+  return !!(o && o._app !== false && PREP_SHEET_ST.has(String(o.status || '')) && Array.isArray(o.items) && o.items.length);
+}
+function prepSheetRows(o) {
+  const out = [];
+  for (const it of ((o && Array.isArray(o.items)) ? o.items : [])) {
+    const v = orderItemView(o, it);
+    if (!v.name) continue;
+    out.push({ name: v.name, qty: v.qty, sub: false });
+    v.parts.forEach(x => out.push({ name: x.name, qty: x.qty, sub: true }));
+  }
+  return out;
+}
+function prepSheetHtml(o) {
+  const rows = prepSheetRows(o);
+  const t = parseOrderTimes(o && o.note);
+  const start = o && o.starts_at ? String(o.starts_at).slice(0, 10) : '';
+  const when = start + (t ? ' ' + _pad2(t.sh) + ':00' : '');
+  const dlv = isDeliveryOrder(o);
+  const addrRaw = String((o && (o.delivery_address || o.customer_address)) || '').trim();
+  const addr = /[\p{L}\p{N}]/u.test(addrRaw) ? addrRaw : '';
+  const body = rows.map(r => `<tr${r.sub ? ' class="sub"' : ''}><td>${r.sub ? '└ ' : ''}${escapeHtml(r.name)}</td><td class="q">${r.qty}</td><td class="b">☐</td><td class="b">☐</td></tr>`).join('');
+  return `<!DOCTYPE html><html lang="mn"><head><meta charset="utf-8"><title>Шалгах хуудас #${escapeHtml(String((o && o.number) ?? ''))}</title>
+  <style>body{font:14px/1.45 Arial,sans-serif;color:#111;margin:24px;}h1{font-size:19px;margin:0 0 4px;}.m{color:#333;margin-bottom:10px;}
+  table{width:100%;border-collapse:collapse;}th,td{border:1px solid #888;padding:6px 7px;text-align:left;}th{background:#eee;}
+  td.q,th.q{width:60px;text-align:center;}td.b,th.b{width:70px;text-align:center;}td.b{font-size:18px;}tr.sub td{color:#444;padding-left:20px;font-size:13px;}
+  .sig{display:flex;justify-content:space-between;margin-top:26px;gap:16px;}.sig span{flex:1;border-top:1px solid #333;padding-top:4px;}
+  .nt{margin-top:14px;min-height:60px;border:1px dashed #999;padding:6px;color:#555;}
+  @media print{body{margin:10mm;}}</style></head><body>
+  <h1>БЭЛТГЭЛИЙН ШАЛГАХ ХУУДАС · #${escapeHtml(String((o && o.number) ?? ''))}</h1>
+  <div class="m">${escapeHtml(orderCustName(o) || '')}${when ? ' · ' + escapeHtml(when) : ''} · ${dlv ? 'Хүргэлттэй' : 'Ирж авна'}${addr ? ' · ' + escapeHtml(addr) : ''}</div>
+  <table><thead><tr><th>Бараа</th><th class="q">Тоо</th><th class="b">Бэлдсэн</th><th class="b">Ачсан</th></tr></thead>
+  <tbody>${body || '<tr><td colspan="4">— бараа алга —</td></tr>'}</tbody></table>
+  <div class="nt">Дутуу / тэмдэглэл:</div>
+  <div class="sig"><span>Бэлдсэн</span><span>Шалгасан</span><span>Огноо</span></div>
+  </body></html>`;
+}
+function openPrepSheet(orderId) {
+  const o = (state.appOrders || []).find(x => String(x.id) === String(orderId));
+  if (!o) { showToast('Захиалга олдсонгүй', 'error'); return; }
+  const w = window.open('', '_blank');
+  if (!w) { showToast('Pop-up хаагдсан — зөвшөөрөөд дахин оролдоно уу', 'warn', 4000); return; }
+  w.document.write(prepSheetHtml(o));
+  w.document.close();
+  setTimeout(() => { try { w.print(); } catch (_) {} }, 400);
+}
 async function openMeventContract(orderId) {
   const o = (state.appOrders || []).find(x => String(x.id) === String(orderId));
   if (!o) { showToast('Захиалга олдсонгүй', 'error'); return; }
@@ -35935,7 +35988,7 @@ const BQ_STATUS = {
   draft:       { label: 'Ноорог',        dot: '#6B7280', bg: '#F3F4F6', tx: '#374151' },
   reserved:    { label: 'Захиалсан',     dot: '#D97706', bg: '#FEF3C7', tx: '#92400E' },
   prepared:    { label: 'Цэвэрлэсэн',    dot: '#0891B2', bg: '#CFFAFE', tx: '#155E75' },
-  ready:       { label: 'Баглаж/ачсан',  dot: '#0D9488', bg: '#CCFBF1', tx: '#0F766E' },
+  ready:       { label: 'Бэлдсэн',  dot: '#0D9488', bg: '#CCFBF1', tx: '#0F766E' },
   delivering:  { label: 'Агуулахаас гарсан', dot: '#7C3AED', bg: '#EDE9FE', tx: '#5B21B6' },
   rented:      { label: 'Түрээсэнд',     dot: '#2563EB', bg: '#DBEAFE', tx: '#1E40AF' },
   installing:  { label: 'Талбайд буулгасан', dot: '#EA580C', bg: '#FFEDD5', tx: '#9A3412' },
@@ -35958,7 +36011,7 @@ const BQ_STATUS_ORDER = ['draft', 'reserved', 'prepared', 'ready', 'delivering',
 const BQ_LEGACY_MAP = { preparation: 'prepared', cleaning: 'prepared', started: 'rented' };
 // Лайфциклийн дараагийн алхам. Ноорог→Захиалсан нь ТӨЛБӨРӨӨР шилжинэ.
 // ⚠ Урсгал нь хүргэлт/очиж авахаар САЛААЛНА — тиймээс статик map биш orderNextStep(o) ашиглана.
-// Хүргэлттэй: Захиалсан→[Цэвэрлэсэн]→[Баглаж/ачсан]→[Бүртгэж гаргасан]→[Талбайд буулгасан]
+// Хүргэлттэй: Захиалсан→[Цэвэрлэсэн]→[Бэлдсэн]→[Бүртгэж гаргасан]→[Талбайд буулгасан]
 //   →(Суурилуулсан)→Түрээсэнд→(Задалсан)→[Талбайгаас ачсан]→[Бүртгэж хүлээн авсан]→[Буулгаж байршуулсан]→Архив
 // Очиж авах:   … Гарахад бэлэн→[Олгосон]→Дууссан
 // Хуучин захиалгад хүргэлт нь ТУСДАА бараа мөр болж орсон (⟦DLV⟧ token/хаяггүй).
@@ -36126,7 +36179,7 @@ function orderNeedsSetup(o) {
      авсан бараанд бид угсрахгүй. */
 const PIPELINE = [
   { key: 'clean',    from: ['reserved', 'preparation', 'cleaning'], to: 'prepared', label: '🧹 Цэвэрлэсэн', cap: 'orders.clean',  pts: 10,   ev: 'photo' },
-  { key: 'prepare',  from: ['prepared'],   to: 'ready',      label: '📦 Баглаж/ачсан',       cap: 'orders.prepare',  pts: 15, ev: 'photo' },
+  { key: 'prepare',  from: ['prepared'],   to: 'ready',      label: '📦 Бэлдсэн',       cap: 'orders.prepare',  pts: 15, ev: 'photo' },
   { key: 'dispatch', from: ['ready'],      to: 'delivering', label: '📋 Бүртгэж гаргасан',   cap: 'orders.dispatch', pts: 10,   ev: 'count', dlv: true },
   { key: 'dispatch', from: ['ready'],      to: 'rented',     label: '🤝 Үйлчлүүлэгчид өгсөн', cap: 'orders.dispatch', pts: 10,  ev: 'count', dlv: false },
   { key: 'deliver',  from: ['delivering'], to: 'installing', label: '🏗 Талбайд буулгасан',  cap: 'orders.deliver',  pts: 15, ev: 'photo', setup: true },
@@ -36431,8 +36484,8 @@ const STAGE_ACTION = {
   'ready>prepared':       { key: 'clean',    label: 'Цэвэрлэсэн',            q: null },
   'reserved>cleaning':    { key: 'clean',    label: 'Цэвэрлэсэн',            q: null },
   'preparation>cleaning': { key: 'clean',    label: 'Цэвэрлэсэн',            q: null },
-  'cleaning>ready':       { key: 'prepare',  label: 'Баглаж/ачсан',               q: 'Цэвэрлэгээ чанартай хийгдсэн үү?' },
-  'prepared>ready':       { key: 'prepare',  label: 'Баглаж/ачсан',               q: 'Цэвэрлэгээ чанартай хийгдсэн үү?' },
+  'cleaning>ready':       { key: 'prepare',  label: 'Бэлдсэн',               q: 'Цэвэрлэгээ чанартай хийгдсэн үү?' },
+  'prepared>ready':       { key: 'prepare',  label: 'Бэлдсэн',               q: 'Цэвэрлэгээ чанартай хийгдсэн үү?' },
   'ready>delivering':     { key: 'dispatch', label: 'Бүртгэж гаргасан',     q: 'Ачаа бүрэн, зөв ачигдсан уу?' },
   'ready>rented':         { key: 'dispatch', label: 'Үйлчлүүлэгчид өгсөн',   q: 'Захиалга бүрэн, зөв өгсөн үү?' },
   'prepared>delivering':  { key: 'dispatch', label: 'Бүртгэж гаргасан',     q: 'Ачаа бүрэн, зөв ачигдсан уу?' },
@@ -36497,7 +36550,7 @@ function showcasePhotos(orders, limit) {
   out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   return limit ? out.slice(0, limit) : out;
 }
-const STAGE_META_LABEL = { clean: '🧹 Цэвэрлэсэн', prepare: '📦 Баглаж/ачсан', dispatch: '📋 Бүртгэж гаргасан', deliver: '🏗 Талбайд буулгасан', setup: '🔧 Суурилуулсан', teardown: '🧱 Задалсан', retstart: '🚚 Талбайгаас ачсан', received: '📋 Бүртгэж хүлээн авсан', stow: '🏬 Буулгаж байршуулсан', archive: '🗄 Архивласан', handover: '🤝 Үйлчлүүлэгчид өгсөн',
+const STAGE_META_LABEL = { clean: '🧹 Цэвэрлэсэн', prepare: '📦 Бэлдсэн', dispatch: '📋 Бүртгэж гаргасан', deliver: '🏗 Талбайд буулгасан', setup: '🔧 Суурилуулсан', teardown: '🧱 Задалсан', retstart: '🚚 Талбайгаас ачсан', received: '📋 Бүртгэж хүлээн авсан', stow: '🏬 Буулгаж байршуулсан', archive: '🗄 Архивласан', handover: '🤝 Үйлчлүүлэгчид өгсөн',
   // Хуучин датаны төлөв-түлхүүрүүд (legacy fallback — хуучин утгаар)
   prepared: '🧰 Бэлдсэн', ready: '🧹 Цэвэрлэсэн', cleaning: '🧹 Цэвэрлэсэн', rented: '🚚 Хүргэж өгсөн', returned: '📥 Агуулахад авсан', archived: '🗄 Архивласан', revert: '↩ Шат буцаасан' };
 // Хамтрагч асуух текст — шат бүрд ТОДОРХОЙ («хамтарсан хүн байсан уу?» гэдэг
@@ -37585,7 +37638,7 @@ function openStageAdvanceModal(oid, to) {
   const _needDriver = act.key === 'deliver' || act.key === 'retstart';
   /* ⛔ ТООЛОХ ДАМЖЛАГАД ХАМТРАГЧ АСУУХГҮЙ (2026-10-04, CEO).
      Бүртгэж гаргах/хүлээн авах нь няравын ТООЛОХ ажил — ачааг өмнөх
-     («Баглаж/ачих») ба дараах («Буулгаж байршуулах») дамжлагад хийдэг.
+     («Бэлдэх») ба дараах («Буулгаж байршуулах») дамжлагад хийдэг.
      Амьд датаар 9 сард гаргахад бүртгэгдсэн 51 хамтрагчийн **30** нь
      баглахад АЛЬ ХЭДИЙН бүртгэгдсэн хүн байв — нэг ачилт ХОЁР удаа
      шагнагдаж, нярав 12 нэрийн жагсаалтыг дэмий гүйлгэдэг байв. */
@@ -40369,11 +40422,13 @@ function bqOrderCard(o) {
           depOpen: (Number(o.deposit_mnt) || 0) > 0 && !depositShownReturned(o),
           creditAsk: canCreditOrder() && st === 'draft' && (Number(o.paid_mnt) || 0) <= 0 && !!(o.items && o.items.length),
           editable: appEditable,
+          prepSheet: !!(next && next.key === 'prepare'),
         }));
         const rows = { pri: [], more: [] };
         const add = (k, html) => { if (html) rows[PRI.has(k) ? 'pri' : 'more'].push(html); };
         add('pay', appCanPay ? `<button class="btn ofb btn-primary" data-bq-pay="${id}">💵 Төлбөр бүртгэх</button>` : '');
         add('advance', advBtn);
+        add('prepsheet', prepSheetAllowed(o) ? `<button class="btn ofb" data-app-prepsheet="${id}" title="Бэлтгэлийн шалгах хуудас — A4 хэвлэх">🖨 Шалгах хуудас</button>` : '');
         add('scan', ['reserved', 'preparation', 'cleaning', 'ready', 'started', 'prepared', 'delivering', 'rented', 'returning'].includes(st) && (o.items && o.items.length) ? `<button class="btn ofb" data-bq-scan="${id}">📷 Скан</button>` : '');
         add('damage', ['rented', 'returning', 'returned', 'stowed', 'stopped', 'archived'].includes(st) && (o.items && o.items.length) && (can('orders.advance') || can('orders.dispatch') || state.isCEO) ? `<button class="btn ofb" data-app-damage="${id}" title="Эвдэрсэн/дутсан бараа, нэгж үнэ → нөхөн төлбөр (барьцаанаас суутгах эсвэл нэмж нэхэх)">⚠ Эвдрэл · нөхөн төлбөр</button>` : '');
         // 🧾 Нөхөн төлбөрийн нэхэмжлэх/мэдэгдэл — ⚠ `_cardMoney` доор тодорхойлогддог тул ЭНД `canSeeOrderMoney()`-г шууд дууд (TDZ)
@@ -47723,6 +47778,8 @@ function orderPrimaryActions(o, ctx) {
   // Төлбөргүй НООРОГ дээр «дараа төлбөр» нь захиралд ГОЛ товч — ажилчид гаргаж
   // чадахгүй гацсан захиалгыг нээх цорын ганц зам (хүсвэл «Бусад» дотор биш).
   if (ctx.creditAsk) out.push('credit');
+  // 🖨 Бэлдэх шат дээр шалгах хуудас ил (2026-12-19, COO) — бусад үед «Бусад» дотор
+  if (ctx.prepSheet) out.push('prepsheet');
   // Буцаалт: илүү төлөлт байвал ШУУД, эсвэл захиалга дууссан байхад барьцаа үлдсэн бол
   if ((Number(ctx.over) || 0) > 0) out.push('refund');
   else if (ctx.depOpen && ORDER_DONE_ST.has(String((o && o.status) || '')) && !depositRefundLock(o)) out.push('refund');

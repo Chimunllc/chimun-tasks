@@ -12030,3 +12030,24 @@ select.no-asar-len {
 .tp-fold-more::after { content: ' ›'; }
 .tp-fold[open] .tp-fold-more::after { content: ' ˅'; }
 .tp-fold[open] > .tp-card { margin: 0; border: 0; border-top: 1px solid var(--border); border-radius: 0 0 var(--r-md) var(--r-md); }
+
+/* ☑ Бэлтгэлийн жагсаалт + дагалдах хэрэгслийн дүрэм (2026-12-19, COO) */
+.pc-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+.pc-cnt { font-weight:700; font-size: var(--fs-md); color: var(--warn); margin-right:auto; }
+.pc-cnt.ok { color: var(--ok); }
+.pc-list { display:flex; flex-direction:column; border:1px solid var(--border); border-radius: var(--r-md); overflow:hidden; }
+.pc-row { display:flex; align-items:center; gap:10px; min-height:44px; padding:6px 10px; border-top:1px solid var(--border); cursor:pointer; background: var(--panel); }
+.pc-row:first-child { border-top:0; }
+.modal .pc-row input { width:20px; height:20px; flex:none; margin:0; padding:0; accent-color: var(--ok); }
+.pc-row .pc-nm { flex:1; min-width:0; font-weight:600; }
+.pc-row .pc-q { color: var(--muted); font-size: var(--fs-sm); }
+.pc-row.pc-acc { padding-left:34px; background: var(--panel-hover); }
+.pc-row.pc-acc .pc-nm { font-weight:400; color: var(--text-soft); }
+.pc-row:has(input:checked) .pc-nm { color: var(--ok); }
+.sm-check { font-size: var(--fs-xs); color: var(--warn); margin-top:2px; }
+.sm-check.ok { color: var(--muted); }
+.pa-list { display:flex; flex-direction:column; gap:8px; margin:8px 0; }
+.pa-row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:8px; border:1px solid var(--border); border-radius: var(--r-md); }
+.modal .pa-row .pa-m { flex:1 1 120px; width:auto; } .modal .pa-row .pa-a { flex:2 1 180px; width:auto; } .modal .pa-row .pa-per { width:auto; }
+.modal .pa-row .pa-min input, .modal .pa-row .pa-n { width:64px; }
+.pa-row .pa-min { display:flex; align-items:center; gap:4px; font-size: var(--fs-sm); color: var(--muted); }

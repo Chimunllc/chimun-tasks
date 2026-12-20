@@ -11997,6 +11997,12 @@ select.no-asar-len {
 .ordv-chip-n { font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; opacity: .8; }
 .order-card .order-head-l .br-dlv { margin-left: var(--space-1); }
 .ocard-sub { margin-top: calc(-1 * var(--space-1)); }
+.ocard-addr { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); margin-top: calc(-1 * var(--space-1)); }
+.ocard-addr .order-meta { margin: 0; }
+.ocard-addr .order-meta::before { content: '📍 '; }
+.ocard-map:first-child::before { content: '📍 '; }
+.ocard-map { font-size: var(--fs-sm); font-weight: 600; color: var(--ord-primary); }
+.oi-noamt .oi-amt { display: none; }
 .order-card > .order-period { font-size: var(--fs-md); margin: var(--space-2) 0; }
 .ocm { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin: var(--space-2) 0; }
 .ocm-c { padding: var(--space-2) 10px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; min-width: 0; }

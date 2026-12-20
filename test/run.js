@@ -10442,12 +10442,16 @@ need(['orderCustType']);
       const more = h.slice(h.indexOf('<details class="ocard-more"'), h.indexOf('</div></details>') + 16);
       ok(/class="ocm"/.test(top) && /Төлсөн/.test(top) && /Барьцаа/.test(top) && /Борлуулалт/.test(top), 'карт: 3 нүдтэй мөнгөний мөр ил');
       ok(/br-dlv br-dlv-pick/.test(top) && /Ирж авна/.test(top), 'карт: авах хэлбэр жагсаалттай ижил шошготой');
-      ok(/ШИЙЛЭГБАТ ХХК/.test(top) && /class="order-meta ocard-sub">[^<]*Гэрээ ME-2026-0353/.test(top) && (top.slice(0, top.indexOf('class="order-period"')).match(/ШИЙЛЭГБАТ ХХК/g) || []).length === 1, 'карт: байгууллага (нэрэнд гараагүй бол) · гэрээ нэг мөрөнд, давхардахгүй');
+      // 2026-12-20 (ҮАХ захирал): «Гэрээ ME-…» картын ил хэсгээс хасагдаж «Дэлгэрэнгүй» дотор орсон.
+      ok(/ШИЙЛЭГБАТ ХХК/.test(top) && (top.slice(0, top.indexOf('class="order-period"')).match(/ШИЙЛЭГБАТ ХХК/g) || []).length === 1, 'карт: байгууллага (нэрэнд гараагүй бол) нэг мөрөнд, давхардахгүй');
+      ok(!/Гэрээ ME-2026-0353/.test(top), 'карт: гэрээний дугаар ил хэсэгт ГАРАХГҮЙ (ажилчдад төвөгтэй)');
+      ok(/Гэрээ ME-2026-0353/.test(more), 'карт: гэрээний дугаар «Дэлгэрэнгүй» дотор (устаагүй)');
       ok(/12\/10 18:00 → 12\/13 18:00/.test(top) || /2026-12-10 18:00 → 2026-12-13 18:00/.test(top), 'карт: огнооны мөр');
       ok(!/u@example\.com/.test(top) && /u@example\.com/.test(more), 'карт: имэйл «Дэлгэрэнгүй» дотор');
       ok(!/📥 Ирсэн/.test(top) && /📥 Ирсэн/.test(more), 'карт: «Ирсэн … хоногийн өмнө» «Дэлгэрэнгүй» дотор');
       ok(/9907/.test(more), 'карт: viber «Дэлгэрэнгүй» дотор (устаагүй)');
       ok(/class="order-items-det"/.test(h) && /class="order-foot"/.test(h), 'карт: бараа, товчны эгнээ хэвээр');
+      ok(/<details class="order-items-det"[^>]* open>/.test(h), 'карт: бараа дарахгүйгээр ил (анхнаасаа нээлттэй)');
       ok(!/style="/.test(h.replace(/<img[^>]*>/g, '').replace(/<span class="bq-badge"[^>]*>\s*<span[^>]*><\/span>[^<]*<\/span>/g, '')), 'дизайн: шинэ карт (bqStatusBadge-ээс бусад) inline style-гүй');
     }
   }
@@ -27002,9 +27006,10 @@ async function swFetchTests() {
   ok(/ open>$/.test(det), '⛔ карт: нээлттэй гэж санасан жагсаалт ҮНЭХЭЭР `open` атрибуттай — ' + det);
   ok(!/open"/.test(det) && !/""/.test(det), 'карт: details тагт илүү хашилт байхгүй');
   eq((html.match(/oi-amt">([^<]*)</) || [])[1], F.fmtMoney(330000), '⛔ карт: барааны мөрийн дүн түрээсийн хоногийг тооцно');
-  runIn('state.ordersItemsOpen = new Set();');
+  runIn("state.ordersItemsClosed = new Set(['77']);");   // 2026-12-20: анхнаасаа нээлттэй, хураасныг л санана
   const det2 = (card(ord).match(/<details class="order-items-det"[^>]*>/) || [])[0] || '';
   ok(!/\bopen/.test(det2), 'карт: хаалттай үед `open` атрибут гарахгүй');
+  runIn('state.ordersItemsClosed = new Set();');
   vm.runInContext('state.ordersItemsOpen = __oc[0]; state.products = __oc[1];', Object.assign(sandbox, { __oc: save }));
 }
 
@@ -27123,6 +27128,10 @@ async function swFetchTests() {
   ok(at > 0, 'scan: картын барааны хэсэг олдов');
   const seg = src.slice(at, at + 1600);
   ok(/orderItemRowHtml\(orderItemView\(o, it\)\)/.test(seg), 'scan: картын барааны мөр ганц view-model-оос зурагдана');
+  // 2026-12-20 (ҮАХ захирал): картын мөнгө/e-barimt зөвхөн менежер (≥55) ба түүнээс дээш
+  ok(/const _mgrMoney = canSeeOrderMoney\(\) && orderCardMgr\(\);/.test(src) && /const _cardMoney = _mgrMoney;/.test(src), 'scan: картын мөнгө = мөнгө харах эрх БА менежер түвшин');
+  ok(/lv >= 55/.test(src.slice(src.indexOf('function orderCardMgr('), src.indexOf('function canSeeOrderMoney('))), 'scan: orderCardMgr — түвшин 55-аас дээш');
+  ok(/oi-noamt/.test(seg), 'scan: менежерээс доош ажилтанд барааны үнэ нуугдана');
   const ivSrc = src.slice(src.indexOf('function orderItemView('), src.indexOf('function orderItemThumb('));
   ok(/orderLineAmount\(o, it\)/.test(ivSrc), '⛔ scan: картын барааны мөр `orderLineAmount`-оор бодогдоно');
   ok(!/\(Number\(it\.qty\) \|\| 0\) \* \(Number\(it\.price\) \|\| 0\)/.test(seg), '⛔ scan: картын мөрөнд гар тооцоо (тоо × үнэ) байхгүй');

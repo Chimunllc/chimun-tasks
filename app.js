@@ -12537,8 +12537,8 @@ function attachOrdersHandlers() {
     if (d.open) state.ordersMoreOpen.add(d.dataset.moreOid); else state.ordersMoreOpen.delete(d.dataset.moreOid);
   }));
   document.querySelectorAll('details.order-items-det[data-items-oid]').forEach(d => d.addEventListener('toggle', () => {
-    state.ordersItemsOpen = state.ordersItemsOpen instanceof Set ? state.ordersItemsOpen : new Set();
-    if (d.open) state.ordersItemsOpen.add(d.dataset.itemsOid); else state.ordersItemsOpen.delete(d.dataset.itemsOid);
+    state.ordersItemsClosed = state.ordersItemsClosed instanceof Set ? state.ordersItemsClosed : new Set();
+    if (d.open) state.ordersItemsClosed.delete(d.dataset.itemsOid); else state.ordersItemsClosed.add(d.dataset.itemsOid);
   }));
   // Хайлт — state.ordersSearch-д хадгалж дахин рендэрлэнэ. Рендэрийн үеийн `q` нь e.hay-г шүүдэг. (Өмнө нь .orders-wrap .order-card-ыг нуудаг байсан —
   // энэ нь read-only ажилтны харагдац бөгөөд менежерийн .olist-row мөрд огт нөлөөлдөггүй байв.)
@@ -24619,6 +24619,14 @@ function cmpMatchForStmt(memo, amount, date) {
 // Захиалгын МӨНГӨН дүн харах эрх. Агуулах/цэвэрлэгч/жолооч зэрэг гүйцэтгэгч
 // ажилтанд захиалгын дүн, төлбөрийн байдал ХАРАГДАХГҮЙ — тэдэнд зөвхөн юу, хэзээ,
 // хаана хийх нь хэрэгтэй. Санхүүгийн нууцлал.
+// 📱 Захиалгын КАРТ дээрх мөнгө (нийт дүн, Төлсөн/Барьцаа/Борлуулалт, барааны үнэ) ба e-barimt/буцаалтын хайрцаг —
+//   зөвхөн менежер (түвшин ≥55) ба түүнээс дээш (2026-12-20, ҮАХ захирал: «ажилтан бүр захиалгын мөнгийг мэдэх шаардлагагүй»).
+//   Эрхийн дүрэм БИШ — зөвхөн картын харагдац. «💵 Төлбөр бүртгэх» товч `orders.pay` эрхээрээ хэвээр ажиллана.
+function orderCardMgr() {
+  if (state.isCEO) return true;
+  const lv = Number((findMember(state.me) || {}).level) || 0;
+  return lv >= 55 || (typeof taskIsMgmt === 'function' && taskIsMgmt(state.me));
+}
 function canSeeOrderMoney() {
   return state.isCEO
     || (typeof canSeeAllFinance === 'function' && canSeeAllFinance())
@@ -40655,8 +40663,8 @@ function bqOrderCard(o) {
   // Байгууллагын нэр толгойд гарсан бол энд ДАВТАХГҮЙ (нэг мэдээлэл хоёр газар = нүд төөрнө)
   const _ciCo = (_ci.company && _ci.company !== orderCustName(o)) ? _ci.company : '';
   // 🏢 Байгууллагын нэр картын 3-р мөрөнд (Гэрээний дугаартай хамт) — энд зөвхөн РД, холбоо барих, байршил
-  const ciHtml = (isApp && (_ci.reg || _ciContact || _ci.maps))
-    ? `<div class="order-meta order-ci">${_ci.reg ? `РД ${escapeHtml(_ci.reg)}` : ''}${_ciContact ? `${_ci.reg ? '<br>' : ''}💬 ${escapeHtml(_ciContact)}` : ''}${_ci.maps ? `<br>📍 <a href="${escapeHtml(mapsHref(_ci.maps))}" target="_blank" rel="noopener">Google Maps байршил</a>` : ''}</div>`
+  const ciHtml = (isApp && (_ci.reg || _ciContact))
+    ? `<div class="order-meta order-ci">${_ci.reg ? `РД ${escapeHtml(_ci.reg)}` : ''}${_ciContact ? `${_ci.reg ? '<br>' : ''}💬 ${escapeHtml(_ciContact)}` : ''}</div>`
     : '';
   const canScan = !isApp && activeSt && N(o.item_count) > 0;   // гаргах/буцаахад бараа скан
   const appBal = orderOwed(o);
@@ -40750,8 +40758,10 @@ function bqOrderCard(o) {
     ${canCancel ? `<button class="btn ofb" data-bq-cancel="${id}">${orderCloseLabel(o)}</button>` : ''}
   </div>` : '');
   // Бараа: app бол inline (o.items), түүхэн бол lazy toggle + баримт
+  // 2026-12-20: бараа ДАРАХГҮЙГЭЭР ил (нээлттэй) — хэрэглэгч хураасныг л `ordersItemsClosed`-д санана.
+  const _mgrMoney = canSeeOrderMoney() && orderCardMgr();
   const itemsSection = isApp
-    ? ((o.items && o.items.length) ? `<details class="order-items-det" data-items-oid="${id}"${(state.ordersItemsOpen instanceof Set && state.ordersItemsOpen.has(String(o.id))) ? ' open' : ''}><summary class="order-items-toggle">▸ ${o.items.length} бараа</summary><div class="order-items-list">${o.items.map(it => orderItemRowHtml(orderItemView(o, it))).join('')}${Number(o.deposit_mnt) ? `<div class="order-meta oi-dep">Барьцаа: ${fmtMoney(o.deposit_mnt)}</div>` : ''}</div></details>` : '')
+    ? ((o.items && o.items.length) ? `<details class="order-items-det" data-items-oid="${id}"${(state.ordersItemsClosed instanceof Set && state.ordersItemsClosed.has(String(o.id))) ? '' : ' open'}><summary class="order-items-toggle">${o.items.length} бараа</summary><div class="order-items-list${_mgrMoney ? '' : ' oi-noamt'}">${o.items.map(it => orderItemRowHtml(orderItemView(o, it))).join('')}${_mgrMoney && Number(o.deposit_mnt) ? `<div class="order-meta oi-dep">Барьцаа: ${fmtMoney(o.deposit_mnt)}</div>` : ''}</div></details>` : '')
     : `<button class="order-items-toggle bqa-items-toggle" data-oid="${id}"><span class="oit-caret">▸</span> ${N(o.item_count)} бараа</button>
     <div class="order-items-box bq-order-items" hidden></div>
     <button class="order-items-toggle bqa-docs-toggle" data-oid="${id}"><span class="oit-caret">▸</span> 📄 Баримт</button>
@@ -40768,7 +40778,7 @@ function bqOrderCard(o) {
   // ⚠ ЭНЭ МӨР ДООШ БҮҮ ЗӨӨ — доорх `_depAccts` үүнийг ашигладаг. Зөөвөл
   // «Cannot access '_cardMoney' before initialization» гээд БҮХ захиалгын
   // дэлгэц хоосон болно (2026-09-10-нд яг ингэж эвдэрсэн).
-  const _cardMoney = canSeeOrderMoney();   // гүйцэтгэгч ажилтанд мөнгөн дүн харагдахгүй
+  const _cardMoney = _mgrMoney;   // гүйцэтгэгч ба менежерээс доош ажилтанд мөнгөн дүн харагдахгүй (2026-12-20)
   // ⭐ Барьцаа буцаах ДАНС — орлогын PDF-ээс уншсан шилжүүлэгчийн данс (`paid_ref`).
   // Барьцаа нь ирсэн данс руугаа буцах ёстой; ажилтан данс хайж явахгүйн тулд картад шууд.
   // Зөвхөн БУЦААГААГҮЙ барьцаанд харагдана (буцаасны дараа хэрэггүй, картыг чихэхгүй).
@@ -40801,7 +40811,12 @@ function bqOrderCard(o) {
   // Ил: дугаар·төлөв·авах хэлбэр·дүн → нэр·утас → байгууллага·гэрээ → огноо → 3 нүдтэй мөнгө → сүүлийн шат.
   // Бусад БҮХ мэдээлэл «Дэлгэрэнгүй» дотор — юу ч устаагүй, товч/handler хэвээр.
   const _ymd = (d) => !d ? '—' : (d.slice(0, 4) === todayStr().slice(0, 4) ? d.slice(5).replace('-', '/') : d);
-  const _subLine = [_ciCo, isApp && o.contract_no ? 'Гэрээ ' + o.contract_no : ''].filter(Boolean);
+  // 2026-12-20 (ҮАХ захирал): «Гэрээ ME-…» картаас хасаж «Дэлгэрэнгүй» дотор (хайлтаар олдсоор).
+  const _subLine = [_ciCo].filter(Boolean);
+  // 📍 Хаяг + газрын зураг — утасны ДООР ил (ажилтан хаашаа явахаа шууд харна)
+  const _addrLine = (addr || (isApp && _ci.maps))
+    ? `<div class="ocard-addr">${addr ? `<div class="order-meta">${escapeHtml(addr)}</div>` : ''}${isApp && _ci.maps ? `<a class="ocard-map" href="${escapeHtml(mapsHref(_ci.maps))}" target="_blank" rel="noopener">Газрын зураг</a>` : ''}</div>`
+    : '';
   const _rev = _cardMoney && total > 0 ? orderRevenue(o, 'accrual') : 0;
   // 2026-12-15 (CEO): барьцаанаас суутгасан бол нүдэнд ҮЛДЭГДЭЛ (буцаах хайрцагтай ижил), доор нь «−N суутгасан»
   const _depDed = _dep > 0 && isApp && !_depRet ? (orderDeductions(o).plan || 0) : 0;
@@ -40820,6 +40835,7 @@ function bqOrderCard(o) {
   return `<div class="order-card bq-order" data-oid="${id}">
     <div class="order-head"><div class="order-head-l"><span class="order-no">#${o.number ?? '—'}</span><span class="order-st">${bqStatusBadge(st)}</span>${delivBadge}${_noStage}${dispatchChipHtml(o)}${credBadge}</div>${_cardMoney ? `<div class="order-total" title="Нийт авах төлбөр${_depIn > 0 ? ` — барьцаа ${escapeHtml(fmtMoney(_depIn))} багтсан` : ''}">${fmtMoney(billed)}</div>` : ''}</div>
     <div class="order-cust"><b>${escapeHtml(orderCustName(o) || 'Нэргүй')}</b>${_custPerson ? ` · <span class="order-rep">👤 ${escapeHtml(_custPerson)}</span>` : ''}${o.phone ? ` · <a href="tel:${escapeHtml(o.phone)}">${escapeHtml(o.phone)}</a>` : ''}</div>
+    ${_addrLine}
     ${_subLine.length ? `<div class="order-meta ocard-sub">${_subLine.map(escapeHtml).join(' · ')}</div>` : ''}
     <div class="order-period">${_ymd(start)}${_sh}${stop ? ' → ' + _ymd(stop) + _eh : ''}${_days ? ` · <b>${_days} хоног</b>` : ''}</div>
     ${moneyStrip}
@@ -40831,7 +40847,7 @@ function bqOrderCard(o) {
     <details class="ocard-more" data-more-oid="${id}"${_moreOpen ? ' open' : ''}><summary class="ocard-more-s">Дэлгэрэнгүй</summary><div class="ocard-more-b">
     ${o.email ? `<div class="order-meta">${escapeHtml(o.email)}</div>` : ''}
     ${_revHtml}
-    ${addr ? `<div class="order-meta">${escapeHtml(addr)}</div>` : ''}
+    ${isApp && o.contract_no ? `<div class="order-meta">Гэрээ ${escapeHtml(o.contract_no)}</div>` : ''}
     ${ciHtml}
     ${delivMeta}
     ${offMeta}

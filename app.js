@@ -12366,6 +12366,7 @@ function attachOrdersHandlers() {
   document.querySelectorAll('[data-app-contract]').forEach(b => b.addEventListener('click', () => openMeventContract(b.dataset.appContract)));
   document.querySelectorAll('[data-app-prepsheet]').forEach(b => b.addEventListener('click', () => openPrepSheet(b.dataset.appPrepsheet)));
   document.querySelectorAll('[data-app-prepshort]').forEach(b => b.addEventListener('click', () => openPrepShortModal(b.dataset.appPrepshort)));
+  document.querySelectorAll('[data-app-setuprate]').forEach(b => b.addEventListener('click', () => openSetupRateModal(b.dataset.appSetuprate)));
   document.querySelectorAll('[data-app-quote]').forEach(b => b.addEventListener('click', () => openOrderQuote(b.dataset.appQuote)));
   document.querySelectorAll('[data-app-invoice]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); issueInvoice(b.dataset.appInvoice, b); }));
   document.querySelectorAll('[data-app-claim-invoice]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); issueClaimInvoice(b.dataset.appClaimInvoice, b); }));
@@ -17201,6 +17202,8 @@ function stageBadShare(o, key, late) {
     if (ps) return ps.why === 'prepfail' ? ps : { ...ps, share: Math.min(1, ps.share + (def ? def.share : 0)), def };
     return def;
   }
+  // ⭐ СУУРИЛУУЛАЛТЫН ҮНЭЛГЭЭ (2026-12-20, COO) — алдаа/гомдол = хасах оноо (хоцролт дээр гарсан бол 100% хэвээр)
+  if (key === 'setup') return setupRateShare(o);
   return null;
 }
 /* Нэг дамжлагын оноо: нийт · сайн · муу (хасах). ГАНЦ бодолт — бонусын нэгтгэл
@@ -17218,8 +17221,12 @@ function stageEntryPts(o, key, e, ctx) {
   if (e.skipped && on) return null;
   const late = on ? ctx.lateOf(o) : null;
   const bad = on ? stageBadShare(o, key, late) : null;
-  const good = pts * (1 - (bad ? bad.share : 0));
-  return { pts, good, badPts: pts - good, bad, late };
+  /* ⭐ Маш сайн суурилуулалт = НЭМЭЛТ оноо (2026-12-20, COO). Зөвхөн хасалтгүй үед —
+     хоцорсон/алдаатай ажилд нэмэлт өгөхгүй. Дарсан хүн ба туслагчдад ижил жингээр. */
+  const bonusPts = (on && !bad && key === 'setup') ? pts * setupRateBonus(o) : 0;
+  const badPts = pts * (bad ? bad.share : 0);
+  const good = pts - badPts + bonusPts;
+  return { pts, good, badPts, bad, late, bonusPts };
 }
 function stagePtsCtx() {
   const pen = stagePenaltyCfg(), memo = new Map();
@@ -17231,6 +17238,13 @@ function stagePtsCtx() {
 // Хасах онооны ШАЛТГААН — ажилтан «аан, ийм алдаа хийсэн юм байна» гэж ойлгох үгээр.
 function stagePenReason(bad, key) {
   if (!bad) return '';
+  if (bad.why === 'setupfail' || bad.why === 'setupmiss') {
+    const r = bad.rec || {};
+    const what = [(Array.isArray(r.items) && r.items.length) ? r.items.join(', ') : '', r.note || ''].filter(Boolean).join(' — ');
+    const who = r.by ? (memberName(r.by) || r.by) : '';
+    return (bad.why === 'setupfail' ? 'Захиалагч гомдол гаргасан / дахин очиж зассан' : `Суурилуулалтад алдаа гарсан, засагдсан (${bad.tot}-аас ${bad.n} шалгуур)`)
+      + (what ? `: ${what}` : '') + (who ? ` · ${who} тэмдэглэв` : '');
+  }
   if (bad.why === 'prepfail' || bad.why === 'prepmiss') {
     const r = bad.rec || {};
     const what = (Array.isArray(r.items) && r.items.length) ? r.items.join(', ') : (r.note || '');
@@ -37515,13 +37529,15 @@ function stageMetaHtml(o) {
     const _sgn = n => n > 0 ? '+' + n : n < 0 ? '−' + Math.abs(n) : '0';
     const _ptsTag = _sp ? (_sp.badPts > 0
         ? `<span class="sm-pts bad">${_sgn(_r1(_sp.good - _sp.badPts))} оноо</span>`
-        : `<span class="sm-pts">+${_r1(_sp.pts)} оноо</span>`) : '';
+        : `<span class="sm-pts">+${_r1(_sp.pts + (_sp.bonusPts || 0))} оноо</span>`) : '';
+    const _bonHtml = (_sp && _sp.bonusPts > 0)
+      ? `<div class="sm-check ok">⭐ Маш сайн суурилуулалт — <b>+${_r1(_sp.bonusPts)}</b> нэмэлт оноо${(() => { const r = setupRateOf(o); return r && r.note ? ': ' + escapeHtml(r.note) : ''; })()}</div>` : '';
     const _penHtml = (_sp && _sp.badPts > 0)
       ? `<div class="sm-pen">⚠ ${escapeHtml(stagePenReason(_sp.bad ? { ..._sp.bad, late: _sp.late } : null, k))}. ${_sp.bad && _sp.bad.why === 'late' ? 'Цагтаа' : 'Алдаагүй'} бол <b>+${_r1(_sp.pts)} оноо</b> авах байсан.</div>` : '';
     // ☑ Бэлтгэлийн жагсаалт — хэдийг чеклэсэн, юуг чеклээгүй (нярав ачихдаа харна)
     const _ck = (k === 'prepare' && e.check && Number(e.check.n) > 0)
       ? `<div class="sm-check${(e.check.miss || []).length ? '' : ' ok'}">☑ ${Number(e.check.ok) || 0}/${Number(e.check.n)} чеклэсэн${(e.check.miss || []).length ? ` · чеклээгүй: ${escapeHtml(e.check.miss.join(', '))}` : ''}</div>` : '';
-    return `<div class="sm-row">${_ph}<div class="sm-body">${_head}${_ptsTag}${_penHtml}${_cmt}${_cond}${_def}${_ck}${_clHtml}${_clBtn}</div></div>`;
+    return `<div class="sm-row">${_ph}<div class="sm-body">${_head}${_ptsTag}${_penHtml}${_bonHtml}${_cmt}${_cond}${_def}${_ck}${_clHtml}${_clBtn}</div></div>`;
   }).join('')}</div>`;
 }
 // ⛔ ЗУРАГ ХАРАХ ГАЗАР ГАНЦ — #lightbox (2026-09-19).
@@ -37849,6 +37865,126 @@ async function openPrepShortModal(oid) {
       people.forEach(k => { if (k !== String(state.me)) pushBroadcast(k, { kind: 'orders', title: `⚠ #${o.number} бэлтгэл дутуу — оноо хасагдлаа`, body: why, url: './' }); });
       showToast('⚠ Бэлтгэл дутуу тэмдэглэгдлээ — бэлдсэн хүмүүст мэдэгдэв', 'success', 3500);
     } else showToast('Хасалт цуцлагдлаа', 'success', 2500);
+    render();
+  };
+}
+/* ─── ⭐ СУУРИЛУУЛАЛТЫН ҮНЭЛГЭЭ (2026-12-20, COO) ─────────────────────────
+   «Суурилуулалт стандартын дагуу зөв байх ёстой. Захиалагчаас гомдол, санал,
+   суурилуулалтын алдаа гарвал оноог бүрэн өгөхгүй, бүр хасдаг байх. Гүйцэтгэл
+   сайн бол нэмэлт оноо.» Шийдвэр (COO):
+     · үнэлэх = зөвхөн менежер ба түүнээс дээш (`prepAccCanEdit`);
+     · алдаа засагдсан = зөрсөн стандарт шалгуур ÷ шалгуурын тоо (бэлтгэлтэй адил);
+     · гомдол / дахин очсон = 100% → оноо огт өгөхгүй, бүр хасна;
+     · маш сайн (захиалагч магтсан) = +10% нэмэлт оноо (`SETUP_RATE_BONUS`).
+   Үнэлээгүй / «стандартын дагуу» = одоогийнхтой яг адил бүтэн оноо.
+   Бичлэг `stage_meta.setupRate` = [{by, at, lvl:'great'|'ok'|'miss'|'fail'|'none', items, n, tot, note}]
+   — ТҮҮХ үлдэнэ, хамгийн сүүлийнх нь хүчинтэй. Массив тул бонусын давталт дамжлага гэж уншихгүй. */
+const SETUP_RATE_BONUS = 0.1;
+const SETUP_RATE_CRIT = ['Байршил, чиглэл захиалгын дагуу', 'Тэгш, бат бэх бэхэлсэн', 'Аюулгүй (утас, гадас, бэхэлгээ)', 'Цэвэрхэн, хог үлдээгээгүй', 'Захиалагчид хүлээлгэж, тайлбарласан'];
+const SETUP_RATE_ST = new Set(['rented', 'teardown', 'returning', 'returned', 'stowed', 'stopped', 'archived']);
+function setupRateOf(o) {
+  const a = o && o.stage_meta && o.stage_meta.setupRate;
+  if (!Array.isArray(a) || !a.length) return null;
+  const r = a[a.length - 1];
+  return (r && ['great', 'ok', 'miss', 'fail'].indexOf(r.lvl) >= 0) ? r : null;
+}
+function setupRateShare(o) {
+  const r = setupRateOf(o);
+  if (!r) return null;
+  if (r.lvl === 'fail') return { share: 1, why: 'setupfail', rec: r };
+  if (r.lvl !== 'miss') return null;
+  const tot = Math.max(1, Math.floor(Number(r.tot) || 0)), n = Math.min(tot, Math.max(1, Math.floor(Number(r.n) || 0)));
+  return { share: Math.min(1, n / tot), why: 'setupmiss', n, tot, rec: r };
+}
+function setupRateBonus(o) {
+  const r = setupRateOf(o);
+  return (r && r.lvl === 'great') ? SETUP_RATE_BONUS : 0;
+}
+function setupRateCan(o) {
+  const p = o && o.stage_meta && o.stage_meta.setup;
+  if (!p || typeof p !== 'object' || !p.by || p.skipped) return false;
+  if (!SETUP_RATE_ST.has(String((o && o.status) || ''))) return false;
+  // ⛔ Хаагдсан сарын суурилуулалтад үнэлгээ нэмэхгүй — олгосон цалин чимээгүй өөрчлөгдөнө
+  const ym = String(p.at || '').slice(0, 7);
+  if (ym && monthLocked(ym)) return false;
+  return prepAccCanEdit();
+}
+async function openSetupRateModal(oid) {
+  const o = (state.appOrders || []).find(x => String(x.id) === String(oid));
+  if (!o || !setupRateCan(o)) { showToast('Энэ захиалгын суурилуулалтыг үнэлэх боломжгүй', 'warn', 3000); return; }
+  const se = o.stage_meta.setup;
+  const cur = setupRateOf(o);
+  const people = [se.by, ...(Array.isArray(se.helpers) ? se.helpers : [])].filter(Boolean).map(String).filter((k, i, a) => a.indexOf(k) === i);
+  const names = people.map(k => memberName(k) || k).join(', ');
+  const pts = stagePtsForQty(orderItemQty(o), stagePtBands()) * stageWeight('setup');
+  const r1 = n => Math.round(n * 10) / 10;
+  const curTxt = !cur ? '' : cur.lvl === 'great' ? `⭐ Маш сайн (+${Math.round(SETUP_RATE_BONUS * 100)}%)${cur.note ? ': ' + cur.note : ''}`
+    : cur.lvl === 'ok' ? '✅ Стандартын дагуу' : stagePenReason(setupRateShare(o), 'setup');
+  const opt = (v, t, d, cls, chk) => `<label class="ps-opt${cls ? ' ' + cls : ''}"><input type="radio" class="ui-raw" name="sr-lv" value="${v}"${chk ? ' checked' : ''}><span><b>${t}</b><small>${d}</small></span></label>`;
+  const modal = document.createElement('div');
+  modal.className = 'modal-bg open'; modal.style.zIndex = '9500';
+  modal.innerHTML = `<div class="modal sa-modal">
+    <div class="modal-head"><b>⭐ Суурилуулалтын үнэлгээ · #${escapeHtml(String(o.number ?? ''))}</b><button class="btn modal-x" data-sr-x>✕</button></div>
+    <div class="sa-sec-hint">Суурилуулсан: <b>${escapeHtml(names)}</b>${se.at ? ' · ' + escapeHtml(_stageTimeFmt(se.at)) : ''}</div>
+    ${cur ? `<div class="sm-pen">Өмнө тэмдэглэсэн: ${escapeHtml(curTxt)}</div>` : ''}
+    <div class="sa-sec"><div class="sa-sec-h"><span class="sa-sec-n">1</span><span class="sa-sec-t">Суурилуулалт ямар байсан бэ? <span class="sa-req">*</span></span></div>
+      <div class="ps-lv">
+      ${opt('great', '⭐ Маш сайн — захиалагч магтсан', `+${Math.round(SETUP_RATE_BONUS * 100)}% нэмэлт оноо`, '', false)}
+      ${opt('ok', '✅ Стандартын дагуу, гомдолгүй', 'Оноо бүтэн олгоно', '', true)}
+      ${opt('miss', '⚠ Алдаа гарсан, газар дээр нь засагдсан', 'Зөрсөн шалгуурын хувиар хасна', '', false)}
+      ${opt('fail', '❌ Захиалагч гомдол гаргасан / дахин очиж зассан', 'Суурилуулалтын оноо огт өгөхгүй, бүр хасна', 'ps-opt-fail', false)}
+      ${cur ? opt('none', 'Үнэлгээг цуцлах', 'Өмнөх тэмдэглэлийг буруу гэж үзнэ', '', false) : ''}</div></div>
+    <div class="sa-sec" id="sr-crit-sec"><div class="sa-sec-h"><span class="sa-sec-n">2</span><span class="sa-sec-t">Аль стандарт зөрсөн бэ?</span></div>
+      <div class="pc-list ps-list">${SETUP_RATE_CRIT.map((x, i) => `<div class="pc-row" data-srr="${i}"><input type="checkbox" class="ui-raw" data-sr="${i}" aria-label="${escapeHtml(x)}"><span class="pc-nm">${escapeHtml(x)}</span></div>`).join('')}</div></div>
+    <div class="sa-sec"><div class="sa-sec-h"><span class="sa-sec-n">3</span><span class="sa-sec-t">📝 Юу болсон бэ?</span></div>
+      <textarea id="sr-note" class="ui-raw sa-note" rows="2" placeholder="Жиш. Майхан хазайсан, захиалагч утасдаж гомдол гаргасан"></textarea></div>
+    <div class="ps-calc" id="sr-calc"></div>
+    <div class="modal-foot modal-foot-r"><button class="btn" data-sr-x>Болих</button><button class="btn btn-primary" id="sr-save">Хадгалах</button></div>
+  </div>`;
+  document.body.appendChild(modal);
+  const $ = q => modal.querySelector(q);
+  const boxes = [...modal.querySelectorAll('[data-sr]')];
+  const lv = () => (modal.querySelector('input[name="sr-lv"]:checked') || {}).value || 'ok';
+  const paint = () => {
+    const k = boxes.filter(b => b.checked).length, l = lv();
+    $('#sr-crit-sec').style.display = l === 'miss' ? '' : 'none';
+    const share = l === 'fail' ? 1 : l === 'miss' ? Math.min(1, Math.max(1, k) / SETUP_RATE_CRIT.length) : 0;
+    $('#sr-calc').textContent = l === 'none' ? 'Үнэлгээ цуцлагдаж, суурилуулалтын оноо бүтэн олгогдоно.'
+      : l === 'great' ? `Суурилуулалтын оноо ${r1(pts)} дээр +${r1(pts * SETUP_RATE_BONUS)} нэмэлт оноо (${names}-д хуваагдана).`
+      : l === 'ok' ? `Суурилуулалтын оноо ${r1(pts)} бүтэн олгогдоно.`
+      : `Суурилуулалтын оноо ${r1(pts)}-аас ${r1(pts * share)} нь хасах оноо болно (${names}-д хуваагдана).`;
+    $('#sr-save').disabled = l === 'miss' && !k;
+  };
+  boxes.forEach(b => { b.onchange = paint; });
+  modal.querySelectorAll('[data-srr]').forEach(r => { r.onclick = (ev) => { if (ev.target && ev.target.matches('input')) return; const b = boxes[+r.dataset.srr]; if (b) { b.checked = !b.checked; paint(); } }; });
+  modal.querySelectorAll('input[name="sr-lv"]').forEach(x => { x.onchange = paint; });
+  modal.querySelectorAll('[data-sr-x]').forEach(b => { b.onclick = () => modal.remove(); });
+  paint();
+  $('#sr-save').onclick = async () => {
+    const l = lv(), note = $('#sr-note').value.trim().slice(0, 300);
+    if (l === 'fail' && !note) { showToast('Ямар гомдол гарсныг бичнэ үү', 'warn', 3000); return; }
+    const items = l === 'miss' ? boxes.map((b, i) => b.checked ? SETUP_RATE_CRIT[i] : null).filter(Boolean) : [];
+    const rec = { by: state.me || '', at: new Date().toISOString(), lvl: l, items, n: Math.max(1, items.length), tot: SETUP_RATE_CRIT.length, note };
+    $('#sr-save').disabled = true;
+    let baseSm = o.stage_meta;
+    try {   // бусдын хадгалсныг дарахгүйн тулд серверийн хамгийн сүүлийн stage_meta дээр нэмнэ
+      const gr = await fetchWithTimeout(`${DB_URL}/rest/v1/app_orders?id=eq.${encodeURIComponent(o.id)}&select=stage_meta`,
+        { headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() } }, 8000);
+      if (gr.ok) { const rr = await gr.json(); if (rr && rr[0] && rr[0].stage_meta != null) baseSm = rr[0].stage_meta; }
+    } catch (_) { /* сүлжээ унавал санах ойн утгаар */ }
+    const sm = (baseSm && typeof baseSm === 'object' && !Array.isArray(baseSm)) ? { ...baseSm } : {};
+    sm.setupRate = [...(Array.isArray(sm.setupRate) ? sm.setupRate : []), rec].slice(-20);
+    try { await patchOrderFields(o, { stage_meta: sm }); o.stage_meta = sm; }
+    catch (e) { showToast('⚠ Хадгалагдсангүй: ' + (e && e.message || e), 'error', 5000); $('#sr-save').disabled = false; return; }
+    modal.remove();
+    if (l === 'miss' || l === 'fail') {
+      const why = stagePenReason(setupRateShare(o), 'setup');
+      people.forEach(k => { if (k !== String(state.me)) pushBroadcast(k, { kind: 'orders', title: `⚠ #${o.number} суурилуулалт — оноо хасагдлаа`, body: why, url: './' }); });
+      showToast('⚠ Суурилуулалтын алдаа тэмдэглэгдлээ — суурилуулсан хүмүүст мэдэгдэв', 'success', 3500);
+    } else if (l === 'great') {
+      people.forEach(k => { if (k !== String(state.me)) pushBroadcast(k, { kind: 'orders', title: `⭐ #${o.number} маш сайн суурилуулалт — нэмэлт оноо`, body: note || `+${Math.round(SETUP_RATE_BONUS * 100)}% нэмэлт оноо`, url: './' }); });
+      showToast('⭐ Нэмэлт оноо олгогдлоо — суурилуулсан хүмүүст мэдэгдэв', 'success', 3500);
+    } else showToast(l === 'none' ? 'Үнэлгээ цуцлагдлаа' : '✅ Үнэлгээ хадгалагдлаа', 'success', 2500);
     render();
   };
 }
@@ -40723,6 +40859,7 @@ function bqOrderCard(o) {
         add('advance', advBtn);
         add('prepsheet', prepSheetAllowed(o) ? `<button class="btn ofb" data-app-prepsheet="${id}" title="Бэлтгэлийн шалгах хуудас — A4 хэвлэх">🖨 Шалгах хуудас</button>` : '');
         add('prepshort', prepShortCan(o) ? `<button class="btn ofb ofb-danger" data-app-prepshort="${id}" title="Бэлтгэл дутуу байсныг тэмдэглэх — бэлдсэн хүмүүсээс оноо хасагдана">⚠ Бэлтгэл дутуу${prepShortOf(o) ? ' ✎' : ''}</button>` : '');
+        add('setuprate', setupRateCan(o) ? `<button class="btn ofb" data-app-setuprate="${id}" title="Суурилуулалтыг үнэлэх — гомдол/алдаа гарвал суурилуулсан хүмүүсээс оноо хасна, маш сайн бол нэмэлт оноо">⭐ Суурилуулалт үнэлэх${setupRateOf(o) ? ' ✎' : ''}</button>` : '');
         add('scan', ['reserved', 'preparation', 'cleaning', 'ready', 'started', 'prepared', 'delivering', 'rented', 'returning'].includes(st) && (o.items && o.items.length) ? `<button class="btn ofb" data-bq-scan="${id}">📷 Скан</button>` : '');
         add('damage', ['rented', 'returning', 'returned', 'stowed', 'stopped', 'archived'].includes(st) && (o.items && o.items.length) && (can('orders.advance') || can('orders.dispatch') || state.isCEO) ? `<button class="btn ofb" data-app-damage="${id}" title="Эвдэрсэн/дутсан бараа, нэгж үнэ → нөхөн төлбөр (барьцаанаас суутгах эсвэл нэмж нэхэх)">⚠ Эвдрэл · нөхөн төлбөр</button>` : '');
         // 🧾 Нөхөн төлбөрийн нэхэмжлэх/мэдэгдэл — ⚠ `_cardMoney` доор тодорхойлогддог тул ЭНД `canSeeOrderMoney()`-г шууд дууд (TDZ)

@@ -11539,12 +11539,15 @@ const ORDER_TIME_GROUPS = [
   // Эможигүй (2026-12-10) — өнгө нь гарчгийн CSS цэг (.og-dot) дээр, класс нь бүлгээр.
   // 2026-12-15 (CEO, утас): Өнөөдөр ХАМГИЙН ДЭЭР → Маргааш → огноо бүр (ойр нь эхэнд) → хэтэрсэн/анхаарах.
   // «3 хоногт / Энэ 7 хоногт / Дараа» гарчгийг хасав — оронд нь огноо («12/18, Пүрэв»), өдөр бүр нэг бүлэг.
+  // 2026-12-20 (COO): хугацаа хэтэрсэн нь ХАМГИЙН ДЭЭР (өмнө доор байсан тул 30-тай хуудасны 2-р хуудсанд
+  //   орж огт харагдахгүй байв). Улаан биш: Ирээгүй = хүрэн шар, Аваагүй = хөх; улаан зөвхөн Анхаарах.
+  ['att',      '⚠ Анхаарах',       'og-att'],
+  ['over',     'Ирээгүй · хугацаа хэтэрсэн', 'og-over'],
+  ['notpick',  'Аваагүй · эхлэх өдөр өнгөрсөн', 'og-notpick'],
   ['today',    'Өнөөдөр',          'og-today'],
   ['tomorrow', 'Маргааш',          'og-soon'],
   ['date',     '',                 ''],   // түлхүүр нь 'd:YYYY-MM-DD' (orderGroupInfo)
-  ['over',     'Хугацаа хэтэрсэн', 'og-over'],
-  // 2026-12-15 (CEO): буцах өдрөөс 7+ хоног хэтэрсэн түрээс — «Хугацаа хэтэрсэн»-ээс тусдаа (ж: №1650)
-  ['att',      '⚠ Анхаарах · буцаж ирээгүй', 'og-att'],
+  ['odraft',   'Хугацаа өнгөрсөн ноорог', 'og-closed'],
   ['none',     'Огноогүй',         ''],
   ['closed',   'Дууссан · архив',  'og-closed'],
 ];
@@ -11554,7 +11557,21 @@ ORDER_TIME_GROUPS.forEach(([k, label, cls], i) => { _OTG[k] = { i, label, cls };
 const _OTG_CLOSED = new Set(['done', 'archived', 'canceled', 'deleted']);
 // Буцаж ирээгүй түрээс: rented, буцах өдрөөс ORDER_ATT_DAYS-аас ОЛОН хоног өнгөрсөн
 const ORDER_ATT_DAYS = 7;
+// Гараар «Анхаарах руу» шилжүүлсэн — ⟦ATN|хэн|огноо|шалтгаан⟧ (cleanAppNote нуудаг). Мөнгөнд оролцохгүй.
+const _ATN_RE = /⟦ATN\|([^|⟧]*)\|([^|⟧]*)\|([^⟧]*)⟧/;
+function orderAttnOf(note) { const m = String(note || '').match(_ATN_RE); return m ? { by: m[1], date: m[2], reason: m[3].trim() } : null; }
+function setOrderAttn(note, by, date, reason) {
+  const base = String(note || '').replace(_ATN_RE, '').trim();
+  const r = String(reason || '').replace(/[⟦⟧|]/g, ' ').replace(/\s+/g, ' ').trim();
+  return (base ? base + ' ' : '') + `⟦ATN|${by}|${date}|${r}⟧`;
+}
+function clearOrderAttn(note) { return String(note || '').replace(_ATN_RE, '').replace(/\s{2,}/g, ' ').trim(); }
+// Гарсан (агуулахаас явсан) шатууд — эдгээрт хугацаа = БУЦАХ өдөр (stops_at)
+const ORDER_OUT_ST = new Set(['delivering', 'installing', 'started', 'rented', 'teardown', 'returning']);
+// Хараахан гараагүй (баталгаажсан) шатууд — хугацаа = ЭХЛЭХ өдөр (starts_at)
+const ORDER_PREOUT_ST = new Set(['reserved', 'preparation', 'prepared', 'cleaning', 'ready']);
 function orderIsAttention(o, todayStr) {
+  if (o && ORDER_OUT_ST.has(String(o.status || '')) && orderAttnOf(o.note)) return true;   // гараар шилжүүлсэн
   if (String((o && o.status) || '') !== 'rented') return false;
   const d = String(o.stops_at || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !todayStr) return false;
@@ -11563,7 +11580,15 @@ function orderIsAttention(o, todayStr) {
 function orderTimeGroup(o, todayStr) {
   if (_OTG_CLOSED.has(bucketOf(o.status))) return 'closed';
   if (orderIsAttention(o, todayStr)) return 'att';
+  const st = String(o.status || '');
+  // Гарсан захиалга: буцах өдөр өнгөрсөн → «Ирээгүй»; эс бөгөөс буцах өдрөөр бүлэглэнэ
+  if (ORDER_OUT_ST.has(st)) {
+    const e = String(o.stops_at || '').slice(0, 10);
+    if (e && todayStr && e < String(todayStr).slice(0, 10)) return 'over';
+    if (e) { const k2 = timeGroupKey({ status: 'rented', stops_at: e }, todayStr); return (k2 === 'd3' || k2 === 'week' || k2 === 'later') ? 'd:' + e : k2; }
+  }
   const k = timeGroupKey(o, todayStr);
+  if (k === 'over') return ORDER_PREOUT_ST.has(st) ? 'notpick' : st === 'draft' ? 'odraft' : 'over';
   return (k === 'd3' || k === 'week' || k === 'later') ? 'd:' + orderKeyDate(o) : k;
 }
 // Бүлгийн мэдээлэл: { i: дараалал, label, cls }. Огнооны бүлэг ('d:2026-12-18') → «12/18, Пүрэв».
@@ -11636,7 +11661,7 @@ function orderListHtml(shown, todayStr, cap, grouped, headHtml, from) {
 //    дуусаагүй ажил (цуцлах хүсэлт, буцаалт, e-barimt, дутуу төлбөр) нүднээс алга болно.
 // Борлуулалтын тооцоо ӨМНӨХТЭЙ ЯГ ИЖИЛ (orderRevenue accrual, ноорог/цуцалсан ороогүй) — зөвхөн хугацаа өөрчлөгдөнө.
 const ORDER_PERIOD_KEYS = ['this', 'prev', 'year', 'all'];
-const ORDER_PERIOD_FREE_TABS = new Set(['cxreq', 'rfq', 'ebq', 'unpaid', 'unsent', 'today', 'tomorrow', 'week', 'att']);
+const ORDER_PERIOD_FREE_TABS = new Set(['cxreq', 'rfq', 'ebq', 'unpaid', 'unsent', 'today', 'tomorrow', 'week', 'att', 'late']);
 function orderPrevYm(m) {
   const y = Number(String(m).slice(0, 4)), mo = Number(String(m).slice(5, 7));
   return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
@@ -12019,7 +12044,8 @@ function renderOrders() {
     if (f === 'cxreq') return orderHasOpenCancelReq(e.o);   // ⏳ шийдвэр хүлээж буй цуцлах хүсэлт
     if (f === 'rfq') return orderRefundDue(e.o).total > 0;   // ↩ буцаах ёстой мөнгө (барьцаа/цуцлалт/илүү төлөлт)
     if (f === 'ebq') return orderNeedsEbarimt(e.o, ebarimtMatchedNos());   // 🧾 e-barimt шивээгүй байгууллага
-    if (f === 'att') return orderIsAttention(e.o, todayStr);   // ⚠ буцаж ирээгүй (7+ хоног)
+    if (f === 'att') return orderIsAttention(e.o, todayStr);   // ⚠ буцаж ирээгүй (7+ хоног) эсвэл гараар шилжүүлсэн
+    if (f === 'late') return ['over', 'notpick'].includes(orderTimeGroup(e.o, todayStr));   // ирээгүй + аваагүй
     // Захиалсан (утасны шар чип, 2026-12-15) — баталгаажсан, хараахан ГАРААГҮЙ
     if (f === 'booked') return ['reserved', 'preparation', 'prepared', 'cleaning', 'ready'].includes(String(e.o.status));
     const b = bucketOf(e.o.status);
@@ -12051,6 +12077,7 @@ function renderOrders() {
   if (!_staffOnly && (_cxN > 0 || canApproveCancel())) _TABS.push({ key: 'cxreq', label: 'Цуцлах хүсэлт', grp: 'money', hot: _cxN > 0 && canApproveCancel() });
   // 🚚 Хүргэлттэй / Ирж авна — «Цуцлах хүсэлт»-ийн хажууд (гүйцэтгэгчид ч хэрэгтэй: жолооч, нярав)
   _TABS.push({ key: 'dlv', label: 'Хүргэлттэй', grp: 'dlv' }, { key: 'pick', label: 'Ирж авна', grp: 'dlv' });
+  _TABS.push({ key: 'late', label: 'Хугацаа хэтэрсэн', grp: 'other', cls: 'ordv-tab-late' });
   _TABS.push({ key: 'att', label: '⚠ Анхаарах', grp: 'other', warn: true });
   // ↩ Буцаалт · барьцаа / 🧾 e-barimt — мөнгө харах эрхтэй хүнд. Хийгдмэгц (буцаан олгох бүртгэх,
   // ДДТД шивэх, «буцаахгүй») тухайн захиалга эндээс өөрөө хасагдана.
@@ -12094,7 +12121,7 @@ function renderOrders() {
   // бусад таб → сонгосон хугацаа + «Хугацаа хэтэрсэн» (хугацаанаас гадна ч). Тойм карт → ЗӨВХӨН хугацаа.
   const baseAll = combined.filter(e => (!q || e.hay.includes(q)) && (!payF || payOf(e) === payF) && depMatch(e) && custMatch(e));
   // ⚠ Хайлт бичсэн үед хугацаа ҮЙЛЧЛЭХГҮЙ — хуучин захиалгыг дугаар/нэрээр нь хайхад олдох ёстой.
-  const basePer = q ? baseAll : baseAll.filter(e => orderInPeriod(e, _pr) || ['over', 'att'].includes(orderTimeGroup(e.o, todayStr)));
+  const basePer = q ? baseAll : baseAll.filter(e => orderInPeriod(e, _pr) || ['over', 'notpick', 'att'].includes(orderTimeGroup(e.o, todayStr)));
   const baseOf = (k) => ORDER_PERIOD_FREE_TABS.has(k) ? baseAll : basePer;
   const _nOf = (k) => baseOf(k).filter(e => matchFilter(e, k)).length;
   // «Өнөөдөр» доторх дэд шүүлт (2026-12-11): Бүгд · Өнөөдөр гарах (эхлэх өдөр) · Өнөөдөр буцаж ирэх (дуусах өдөр)
@@ -12148,7 +12175,7 @@ function renderOrders() {
       const ia = orderGroupInfo(ga).i, ib = orderGroupInfo(gb).i;
       if (ia !== ib) return ia - ib;
       // Хэтэрсэн / дууссан / огноогүй — сүүлийн үе эхэнд. Ирээдүй — ойрын өдөр, тэр өдөртөө эрт ЦАГ эхэнд.
-      const desc = ga === 'over' || ga === 'att' || ga === 'closed' || ga === 'none';
+      const desc = ga === 'over' || ga === 'notpick' || ga === 'att' || ga === 'odraft' || ga === 'closed' || ga === 'none';
       if (desc) return orderKeyDate(b.o).localeCompare(orderKeyDate(a.o)) || (Number(b.o.number) || 0) - (Number(a.o.number) || 0);
       return orderKeyAt(a.o).localeCompare(orderKeyAt(b.o)) || (Number(b.o.number) || 0) - (Number(a.o.number) || 0);
     },
@@ -12418,6 +12445,9 @@ function attachOrdersHandlers() {
   }));
   document.querySelectorAll('[data-bq-cancel]').forEach(b => b.addEventListener('click', () => cancelOrderWithReason(b.dataset.bqCancel)));
   document.querySelectorAll('[data-cx-request]').forEach(b => b.addEventListener('click', () => requestOrderCancel(b.dataset.cxRequest)));
+  document.querySelectorAll('[data-app-attn]').forEach(b => b.addEventListener('click', () => moveOrderToAttn(b.dataset.appAttn)));
+  document.querySelectorAll('[data-app-attn-off]').forEach(b => b.addEventListener('click', () => clearOrderAttnUi(b.dataset.appAttnOff)));
+  document.querySelectorAll('[data-app-loss-close]').forEach(b => b.addEventListener('click', () => closeOrderAsLoss(b.dataset.appLossClose)));
   document.querySelectorAll('[data-cx-approve]').forEach(b => b.addEventListener('click', () => approveOrderCancel(b.dataset.cxApprove)));
   document.querySelectorAll('[data-cx-reject]').forEach(b => b.addEventListener('click', () => rejectOrderCancel(b.dataset.cxReject)));
 
@@ -39174,6 +39204,36 @@ async function patchOrderNote(oid, note) {
   const r = await fetchWithTimeout(`${DB_URL}/rest/v1/${table}?id=eq.${encodeURIComponent(oid)}`, { method: 'PATCH', headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer(), 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify({ note, updated_at: new Date().toISOString() }) }, 15000);
   if (!r.ok) throw new Error('HTTP ' + r.status);
 }
+// ⚠ Ирээгүй захиалгыг «Анхаарах» руу шилжүүлэх (2026-12-20, COO). Зөвхөн note токен — мөнгө, төлөв хөдлөхгүй.
+const ORDER_ATTN_REASONS = ['Бараа алга болсон', 'Эвдэрсэн', 'Харилцагч холбогдохгүй'];
+async function moveOrderToAttn(oid) {
+  if (!can('orders.advance')) { showToast('Танд энэ эрх олгогдоогүй', 'warn', 3000); return; }
+  const o = (state.appOrders || []).find(x => String(x.id) === String(oid)); if (!o) return;
+  const r = await showPrompt(`#${o.number ?? ''} — бараа ирээгүй. Анхаарах руу шилжүүлэх шалтгаан:\n\n${ORDER_ATTN_REASONS.map((x, i) => `${i + 1}. ${x}`).join('\n')}\n\nДугаар (1–3) эсвэл өөрөө бичнэ үү:`,
+    { title: '⚠ Анхаарах руу', okText: 'Шилжүүлэх', placeholder: '1, 2, 3 эсвэл шалтгаан' });
+  if (r == null) return;
+  const t = String(r).trim(); if (!t) { showToast('Шалтгаанаа бичнэ үү', 'warn', 2500); return; }
+  const reason = /^[1-3]$/.test(t) ? ORDER_ATTN_REASONS[Number(t) - 1] : t;
+  try { await patchOrderNoteFresh(oid, n => setOrderAttn(n, state.me, todayStr(), reason)); render(); showToast('Анхаарах руу шилжүүллээ', 'success', 2500); }
+  catch (e) { showToast('Хадгалах алдаа: ' + e.message, 'error', 4500); }
+}
+async function clearOrderAttnUi(oid) {
+  if (!can('orders.advance')) { showToast('Танд энэ эрх олгогдоогүй', 'warn', 3000); return; }
+  try { await patchOrderNoteFresh(oid, n => clearOrderAttn(n)); render(); showToast('Анхаарахаас гаргалаа', 'success', 2500); }
+  catch (e) { showToast('Хадгалах алдаа: ' + e.message, 'error', 4500); }
+}
+// 🗄 Алдагдлаар хаах — шалтгаантай архивлана (мөнгө хөдлөхгүй; нөхөн төлбөр «⚠ Эвдрэл» цонхоор). Менежер+.
+async function closeOrderAsLoss(oid) {
+  if (!orderCardMgr()) { showToast('Зөвхөн менежер болон түүнээс дээш', 'warn', 3000); return; }
+  const o = (state.appOrders || []).find(x => String(x.id) === String(oid)); if (!o) return;
+  const r = await showPrompt(`#${o.number ?? ''} — алдагдлаар хаах уу? Захиалга архивлагдаж жагсаалтаас гарна. Мөнгө, барьцаа хөдлөхгүй.\n\nНөхөн төлбөр авах бол ЭХЛЭЭД «⚠ Эвдрэл · нөхөн төлбөр»-өөр бүртгэнэ үү.\n\nШалтгаан:`,
+    { title: '🗄 Алдагдлаар хаах', okText: 'Хаах', placeholder: 'Ж: бараа алга болсон, нөхөн төлбөр авсан', defaultValue: (orderAttnOf(o.note) || {}).reason || '' });
+  if (r == null) return;
+  if (!String(r).trim()) { showToast('Шалтгаанаа бичнэ үү', 'warn', 2500); return; }
+  try { await patchOrderNoteFresh(oid, n => setOrderAttn(n, state.me, todayStr(), 'Алдагдлаар хаасан: ' + String(r).trim())); }
+  catch (e) { showToast('Хадгалах алдаа: ' + e.message, 'error', 4500); return; }
+  bqUpdateStatus(oid, 'archived', { toast: 'Алдагдлаар хаалаа' });
+}
 // Менежер — цуцлах хүсэлт илгээх (заавал шалтгаантай, CEO батална)
 async function requestOrderCancel(oid) {
   const o = (state.appOrders || []).find(x => String(x.id) === String(oid)) || (state.bqOrders || []).find(x => String(x.id) === String(oid));
@@ -40852,6 +40912,7 @@ function bqOrderCard(o) {
           editable: appEditable,
           prepSheet: !!(next && next.key === 'prepare'),
           prepShort: st === 'ready' && prepShortCan(o),
+          late: orderTimeGroup(o, todayStr()) === 'over', att: orderTimeGroup(o, todayStr()) === 'att',
         }));
         const rows = { pri: [], more: [] };
         const add = (k, html) => { if (html) rows[PRI.has(k) ? 'pri' : 'more'].push(html); };
@@ -40875,6 +40936,13 @@ function bqOrderCard(o) {
         add('cmp', st !== 'draft' && st !== 'canceled' && (can('orders.pay') || state.isCEO) ? `<button class="btn ofb" data-app-cmp="${id}">↩️ Буулгалт</button>` : '');
         add('credit', (canCreditOrder() && (Number(o.paid_mnt) || 0) <= 0 && st !== 'canceled' && st !== 'deleted' && (o.items && o.items.length))
           ? `<button class="btn ofb ord-btn-s${_cred ? '' : (st === 'draft' ? ' btn-primary' : '')}" data-app-credit="${id}" title="${_cred ? 'Төлөх огноог сунгана (зөвшөөрлийг устгах боломжгүй)' : 'Төлбөр ороогүй ч гаргахыг зөвшөөрнө — буцаах боломжгүй'}">💳 ${_cred ? 'Хугацаа сунгах' : 'Дараа төлбөрөөр зөвшөөрөх'}</button>` : '');
+        // ⚠ Анхаарах руу / Алдагдлаар хаах (2026-12-20, COO) — гарсан захиалга буцах өдрөө хэтэрсэн бол
+        {
+          const _tg = orderTimeGroup(o, todayStr()), _atn = orderAttnOf(o.note);
+          if (_tg === 'over' && ORDER_OUT_ST.has(st) && can('orders.advance')) add('attn', `<button class="btn ofb" data-app-attn="${id}" title="Бараа ирээгүй — шалтгаантай Анхаарах руу шилжүүлнэ">⚠ Анхаарах руу</button>`);
+          if (_atn && ORDER_OUT_ST.has(st) && can('orders.advance')) add('attnOff', `<button class="btn ofb" data-app-attn-off="${id}">Анхаарахаас гаргах</button>`);
+          if (_tg === 'att' && orderCardMgr()) add('lossClose', `<button class="btn ofb ofb-danger" data-app-loss-close="${id}" title="Бараа ирэхгүй — шалтгаантай архивлана. Мөнгө хөдлөхгүй">🗄 Алдагдлаар хаах</button>`);
+        }
         add('note', `<button class="btn ofb" data-app-note="${id}" title="Захиалганд чөлөөт тэмдэглэл нэмэх">📝 Тэмдэглэл${orderNotesOf(o).length ? ` (${orderNotesOf(o).length})` : ''}</button>`);
         add('contract', st !== 'canceled' && (o.items && o.items.length) ? `<button class="btn ofb" data-app-contract="${id}">📜 Гэрээ</button>` : '');
         add('edit', appEditable ? `<button class="btn ofb" data-app-edit="${id}">✎ Засах</button>` : '');
@@ -40884,7 +40952,9 @@ function bqOrderCard(o) {
         //   хор хөнөөлгүй, батлах цонхтой тул ил товч (2026-12-15 CEO: ганц захиалга сэргээх).
         //   Цуцлах ХҮСЭЛТ шийдвэр хүлээж байвал «Батлах / Татгалзах» мөн ил (2026-12-17, №1725 — «Бусад» дотор нуугдахгүй).
         if (st === 'canceled' || st === 'deleted' || cancelReqOf(o.note)) { if (cxHtml) rows.pri.push(cxHtml); } else add('cancel', cxHtml);
-        return `<div class="order-foot">${rows.pri.join('')}${rows.more.length
+        const _atnI = orderAttnOf(o.note);
+        const _atnHtml = _atnI ? `<div class="order-meta ord-attn">⚠ ${escapeHtml(_atnI.reason)}${_atnI.by ? ' · ' + escapeHtml(memberName(_atnI.by) || _atnI.by) : ''}${_atnI.date ? ' · ' + escapeHtml(_atnI.date) : ''}</div>` : '';
+        return `${_atnHtml}<div class="order-foot">${rows.pri.join('')}${rows.more.length
           ? `<details class="ord-more"><summary class="ord-more-s">⋯ Бусад (${rows.more.length})</summary><div class="ord-more-row">${rows.more.join('')}</div></details>`
           : ''}</div>`;
       })()
@@ -48224,6 +48294,9 @@ function orderPrimaryActions(o, ctx) {
   if ((Number(ctx.over) || 0) > 0) out.push('refund');
   else if (ctx.depOpen && ORDER_DONE_ST.has(String((o && o.status) || '')) && !depositRefundLock(o)) out.push('refund');
   if (ctx.editable) out.push('edit');
+  // Хугацаа хэтэрсэн / Анхаарах (2026-12-20, COO): хаах товчнууд ил
+  if (ctx.late) out.push('attn');
+  if (ctx.att) out.push('damage', 'lossClose');
   return out;
 }
 function orderDiscountReason(o) {

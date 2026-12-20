@@ -8148,6 +8148,26 @@ need(['orderCustType']);
     runIn('state.products = ' + JSON.stringify(prods) + ';');
   }
   eq((src.match(/applyCampBundleDays\(items\); renderItems\(\)/g) || []).length, 5, 'scan: майхан+аяны дүрэм зөвхөн захиалгын цонхонд мөр нэмэх/хасах 5 газарт (нээхэд дуудахгүй — хуучин дүн өөрчлөгдөхгүй)');
+  // 5g3) НЭГ УДААГИЙН ҮЙЛЧИЛГЭЭ — газ цэнэглэх хоногоор үржихгүй (2026-12-20, COO)
+  {
+    const gas = comp('M-1016', '15к  Газ боллон / цэнэглэх /', 92500, 100, { category: 'Үйлчилгээ' });
+    const bed = comp('C-BED2', 'Аяны ор Б', 27500, 100, { category: 'Аяны хэрэгсэл' });
+    runIn('state.products = ' + JSON.stringify(prods.concat([gas, bed])) + ';');
+    const gi = F.orderItemFromProduct(byS('M-1016'), 1);
+    eq([gi.price, gi.once, 'once' in F.orderItemFromProduct(byS('C-BED2'), 1)], [92500, 1, false], 'нэг удаа: газ цэнэглэх мөрд once тавигдана, бусад бараанд үгүй');
+    eq([1, 3, 7].map(d => F.itemRentLine(gi, d)), [92500, 92500, 92500], 'нэг удаа: хоногоос үл хамааран нэг удаа');
+    eq(F.itemRentLine({ ...gi, qty: 2 }, 3), 185000, 'нэг удаа: тоо ширхгээр үржинэ');
+    eq(F.itemRentLine({ price: 92500, qty: 1 }, 3), 277500, 'нэг удаа: once-гүй хуучин мөр ӨМНӨХ ШИГ');
+    const its = [{ sku: 'M-328', name: 'Өвлийн майхан багц', qty: 1, price: 390000, bdays: 3 }, gi, F.orderItemFromProduct(byS('C-BED2'), 1)];
+    eq(F.itemsBundleSubtotal(its, 3), 390000 + 92500, 'нэг удаа: тогтмол дүнд орно (авто хямдралаас гарна)');
+    eq(F.itemsRentSubtotal(its, 3), 390000 + 92500 + 27500 * 3, 'нэг удаа: нийт түрээс');
+    eq(F.bundleDaysLabel(gi), 'нэг удаагийн', 'нэг удаа: шошго');
+    eq(F.itemGrossPerDay(gi, 3), 92500 / 3, 'нэг удаа: орлогын жин мөрийн дүнгээр');
+    ok(F.invoiceLines({ starts_at: '2026-12-01', stops_at: '2026-12-04', items: [gi] })[0].name.includes('нэг удаагийн'), 'нэг удаа: нэхэмжлэхийн мөр');
+    eq(F.productIsOnce(byS('M-328')), false, 'нэг удаа: багц хэзээ ч биш');
+    runIn('state.products = ' + JSON.stringify(prods) + ';');
+  }
+  ok(/const perDay = items\.reduce\(\(s, it\) => itemFixedLine\(it\) \? s :/.test(src), 'scan: захиалгын цонхны өдрийн дүнд нэг удаагийн мөр орохгүй');
   // 5h) «ХАМТ АВДАГ» НЭМЭЛТ — ДҮРЭМ DB-Д (2026-10-24): апп `app_config['mevent_cross_sell']`-ийг зөвхөн уншиж санал болгоно
   {
     const T = comp('X-T', 'Ширээ', 27500, 50), C = comp('X-C', 'Сандал', 6600, 500), K = comp('X-K', 'Бүтээлэг', 8800, 100);

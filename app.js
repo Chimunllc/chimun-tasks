@@ -7898,6 +7898,14 @@ function rentalDiscount(days) {
    ⚠ mevent.mn сайт өөр репо — багцын хоногийг `public_catalog`-оор уншиж тэнд тусад нь шинэчилнэ. */
 const BUNDLE_DAYS_MAX = 30;
 function itemBundleDays(it) { const n = Math.floor(Number(it && it.bdays) || 0); return n >= 2 ? Math.min(n, BUNDLE_DAYS_MAX) : 0; }
+/* ─── НЭГ УДААГИЙН ҮЙЛЧИЛГЭЭ (2026-12-20, COO: «газ цэнэглэх үйлчилгээг нэг удаагийн болго») ───────────────
+   Газ цэнэглэх г.м. бараа хоногоор ҮРЖИХГҮЙ: мөрийн дүн = үнэ × тоо. Мөрд `once: 1` хадгална (`orderItemFromProduct` тавина) —
+   барааны одоогийн нэрээс биш, тиймээс хуучин захиалгын дүн өөрчлөгдөхгүй. Тогтмол дүнгийн хэсэгт орно (олон хоногийн
+   авто хямдралд хамаарахгүй), шошго «нэг удаагийн». */
+const ONCE_NAME_RE = /цэнэглэ/i;
+function productIsOnce(p) { return !!p && !isPackage(p) && ONCE_NAME_RE.test(String(p.name || '')); }
+function itemOnce(it) { return !!(it && it.once); }
+function itemFixedLine(it) { return !!(itemBundleDays(it) || itemOnce(it)); }   // хоногоор үржихгүй мөр (багц/нэмэлт/нэг удаагийн)
 function productBundleDays(p) {
   if (!p || p.type !== 'package') return 0;
   const n = Math.floor(Number(p.bundle_days) || 0);
@@ -7907,16 +7915,17 @@ function productBundleDays(p) {
 function itemRentLine(it, days) {
   const price = Number(it && (it.price != null ? it.price : it.unit_price)) || 0;
   const q = Number(it && (it.qty != null ? it.qty : it.quantity)) || 0;
+  if (itemOnce(it)) return price * q;   // нэг удаагийн үйлчилгээ — хоногоос үл хамаарна
   const n = itemBundleDays(it);
   return n ? Math.round(price * q * Math.max(1, (Number(days) || 1) / n)) : price * q * (Number(days) || 0);
 }
 // Мөрийн шошго: багц бол «3 хоногийн багц», багцын нэмэлт (энгийн бараа, N хоногийн үнэтэй) бол «3 хоногийн үнэ».
-function bundleDaysLabel(it) { const n = itemBundleDays(it); return n ? n + ' хоногийн ' + (isPackage(productOf(it)) ? 'багц' : 'үнэ') : ''; }
+function bundleDaysLabel(it) { if (itemOnce(it)) return 'нэг удаагийн'; const n = itemBundleDays(it); return n ? n + ' хоногийн ' + (isPackage(productOf(it)) ? 'багц' : 'үнэ') : ''; }
 function itemsRentSubtotal(items, days) { return (items || []).reduce((s, it) => s + itemRentLine(it, days), 0); }
-function itemsBundleSubtotal(items, days) { return (items || []).reduce((s, it) => itemBundleDays(it) ? s + itemRentLine(it, days) : s, 0); }
+function itemsBundleSubtotal(items, days) { return (items || []).reduce((s, it) => itemFixedLine(it) ? s + itemRentLine(it, days) : s, 0); }
 // Орлогыг мөрд хуваарилах жин (өдрийн үнийн суурьтай): багц бус мөр = qty × price (хуучин шигээ), багц = мөрийн дүн ÷ хоног.
 function itemGrossPerDay(it, days) {
-  return itemBundleDays(it) ? itemRentLine(it, days) / Math.max(1, Number(days) || 1) : (Number(it && it.qty) || 0) * (Number(it && it.price) || 0);
+  return itemFixedLine(it) ? itemRentLine(it, days) / Math.max(1, Number(days) || 1) : (Number(it && it.qty) || 0) * (Number(it && it.price) || 0);
 }
 /* ЗАХИАЛГЫН МӨРИЙН ХОНОГ = ГАНЦ ДҮРЭМ (2026-11-02). Хоёр өөр дүрэм, амьд датаар батлагдсан:
    · source='app' / сайт → мөрийн `price` нь каталогийн ӨДРИЙН үнэ → хоногоор үржүүлнэ.
@@ -7956,6 +7965,7 @@ function orderItemView(o, it) {
     amount: orderLineAmount(o, it),
     photo: orderItemPhoto(it),
     bundleDays: itemBundleDays(it),
+    once: itemOnce(it),
     parts: pk ? pk.parts.map(x => { const cp = productBySku(x.sku); return { name: x.name, qty: x.qty * qty, photo: cp ? String(cp.photo || '').replace(/^data:.*/i, '') : '' }; }) : [],
   };
 }
@@ -7971,7 +7981,7 @@ function prodThumb(x, cls) {
 }
 function orderItemRowHtml(v) {
   return `<div class="oi-row oi-line${v.parts.length ? ' oi-pkg' : ''}">${orderItemThumb(v.photo)}
-    <div class="oi-mid"><div class="oi-nm">${escapeHtml(v.name)}</div>${v.parts.length && v.bundleDays ? `<div class="oi-bd">${v.bundleDays} хоногийн үнэ</div>` : ''}</div>
+    <div class="oi-mid"><div class="oi-nm">${escapeHtml(v.name)}</div>${v.parts.length && v.bundleDays ? `<div class="oi-bd">${v.bundleDays} хоногийн үнэ</div>` : ''}${v.once ? `<div class="oi-bd">нэг удаагийн</div>` : ''}</div>
     <span class="oi-qty" title="Тоо ширхэг">${v.qty}<small>ш</small></span>
     <span class="oi-amt">${fmtMoney(v.amount)}</span>
     ${v.parts.length ? `<div class="oi-parts">${v.parts.map(x =>
@@ -26703,7 +26713,7 @@ function invoiceLines(o) {
   const qty = it => Number(it && (it.qty != null ? it.qty : it.quantity)) || 0;
   const price = it => Number(it && (it.price != null ? it.price : it.unit_price)) || 0;
   return ((o && o.items) || []).map(it => ({
-    name: String((it && it.name) || '') + (itemBundleDays(it) ? ` (${bundleDaysLabel(it)})` : ''),
+    name: String((it && it.name) || '') + (itemFixedLine(it) ? ` (${bundleDaysLabel(it)})` : ''),
     qty: qty(it), days,
     price: price(it),
     total: Number(it && it.total) || itemRentLine(it, days),   // багц = N хоногийн тогтмол дүн (qty × хоног × үнэ БИШ)
@@ -27356,12 +27366,12 @@ function meventContractHtml(o, opts) {
   // ⚠ Зөвхөн ХАРУУЛАХ багана — «Нийт» ба доорх дүнгүүд lineOf/orderMoneyBreakdown-оос, өөрчлөгдөхгүй.
   const unitOf = (it, line) => {
     const p = uPrice(it), q = qty(it);
-    if (!itemBundleDays(it) && p > 0 && itemRentLine(it, days) === line) return p;
+    if (!itemFixedLine(it) && p > 0 && itemRentLine(it, days) === line) return p;
     return q > 0 && days > 0 ? Math.round(line / q / days) : p;
   };
   const itemRows = items.length ? items.map((it, i) => {
     const line = lineOf(it);
-    return `<tr><td class="ctr">${i + 1}</td><td>${escapeHtml(it.name || '')}${itemBundleDays(it) ? ` <span class="muted">(${bundleDaysLabel(it)})</span>` : ''}</td><td class="ctr">${qty(it)} ш</td><td class="ctr">${days} хоног</td><td class="rt">${fmtMoney(unitOf(it, line))}</td><td class="rt">${fmtMoney(line)}</td></tr>`;
+    return `<tr><td class="ctr">${i + 1}</td><td>${escapeHtml(it.name || '')}${itemFixedLine(it) ? ` <span class="muted">(${bundleDaysLabel(it)})</span>` : ''}</td><td class="ctr">${qty(it)} ш</td><td class="ctr">${days} хоног</td><td class="rt">${fmtMoney(unitOf(it, line))}</td><td class="rt">${fmtMoney(line)}</td></tr>`;
   }).join('') : `<tr><td colspan="6" class="ctr muted">(Захиалгад бараа оруулаагүй)</td></tr>`;
   // Нөхөн төлбөрийн үнэлгээ — products.market_value-аас. Заалт 6.1 ҮҮНИЙГ иш татна.
   // Үнэлгээгүй бараа мөрөнд «—» гарна: юу дутуу байгаа нь гэрээнээс шууд харагдана.
@@ -40245,6 +40255,7 @@ function openNewOrder(editOrder) {
       <div class="no-item-mid"><div class="no-item-nm">${escapeHtml(it.name || '')}${_asar ? ` <span class="no-item-mod">📐 ${escapeHtml(asarSizeLabel(it.sku, qty))} · ${qty} модуль</span>` : ''}</div>
         ${_pkI && _pkI.parts.length ? `<div class="no-item-sub" title="${escapeHtml(_pkI.parts.map(x => (x.qty * qty) + '× ' + x.name).join(' · '))}">📦 ${itemBundleDays(it) ? `<b>${itemBundleDays(it)} хоногийн үнэ</b> · ` : ''}${escapeHtml(_pkI.parts.map(x => (x.qty * qty) + '× ' + x.name).join(' · '))}</div>` : ''}
         ${!_pkI && itemBundleDays(it) ? `<div class="no-item-sub">🏷 <b>${itemBundleDays(it)} хоногийн үнэ</b> · багцын нэмэлт</div>` : ''}
+        ${!_pkI && itemOnce(it) ? `<div class="no-item-sub">🔂 <b>нэг удаагийн</b> · хоногоор үржихгүй</div>` : ''}
         <div class="no-item-ctl">${qtyCtl}<span>×</span><input type="text" inputmode="numeric" class="money-input no-price ui-raw" value="${moneyFmtInput(it.price || 0)}" data-ip="${i}"${_locked ? ' disabled' : ''} aria-label="Нэгж үнэ">${warn}</div></div>
       <b class="no-item-amt" data-iamt="${i}">${fmtMoney(qty * (Number(it.price) || 0))}</b>
       ${_locked ? '' : `<button type="button" data-irm="${i}" class="btn" style="padding:2px 7px;font-size:var(--fs-lg);color:var(--danger);" aria-label="Хасах">✕</button>`}
@@ -40351,7 +40362,7 @@ function openNewOrder(editOrder) {
     const days = currentDays();
     // Багцын мөр «N хоногийн үнэ» (тогтмол) — өдрийн дүнд ОРОХГҮЙ, хоногоор үржихгүй, авто хямдралд хамаарахгүй.
     const _bundleSub = itemsBundleSubtotal(items, days);
-    const perDay = items.reduce((s, it) => itemBundleDays(it) ? s : s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
+    const perDay = items.reduce((s, it) => itemFixedLine(it) ? s : s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
     const subtotal = perDay * days + _bundleSub;   // түрээс = өдрийн дүн × хоног + багцын тогтмол дүн
     const _autoBase = subtotal - _bundleSub;      // авто хоногийн хямдралын ҮНДЭС
     const dval = moneyVal($('#no-discval')); const dtype = $('#no-disctype').value;
@@ -40682,7 +40693,7 @@ function openNewOrder(editOrder) {
 // энэ захиалгын дүн өөрчлөгдөхгүй — `itemRentLine`).
 function orderItemFromProduct(p, qty) {
   const bd = productBundleDays(p);
-  return { sku: p.sku || p.name, name: p.name, qty, price: Number(p.price) || 0, deposit: Number(p.deposit) || 0, setup: Number(p.setup_fee) || 0, photo: p.photo || '', ...(bd ? { bdays: bd } : {}) };
+  return { sku: p.sku || p.name, name: p.name, qty, price: Number(p.price) || 0, deposit: Number(p.deposit) || 0, setup: Number(p.setup_fee) || 0, photo: p.photo || '', ...(bd ? { bdays: bd } : {}), ...(productIsOnce(p) ? { once: 1 } : {}) };
 }
 const PICK_PKG_CHIP = '__pkg';   // ангилалтай мөргөлдөхгүй тусгай түлхүүр
 function openOrderProductPicker(opt) {
@@ -41622,14 +41633,14 @@ async function buildOrderQuote(o, lang) {
   const itemRows0 = await Promise.all(items.map(async (it) => {
     const prod = productOf(it) || {};
     return {
-      qty: Number(it.qty) || 1, price: Number(it.price) || 0, bd: itemBundleDays(it),
+      qty: Number(it.qty) || 1, price: Number(it.price) || 0, bd: itemBundleDays(it), once: itemOnce(it) ? 1 : 0,
       name: it.name || '', nameEn: enProdName(prod, it.name || ''),
       th: prod.photo ? await quoteThumbUrl(prod.photo) : '',
     };
   }));
   const itemRowsFor = (en) => itemRows0.map((r, i) => {
     const pic = r.th ? `<img class="it-th" src="${escapeHtml(r.th)}" alt="">` : '<span class="it-th it-th-x"></span>';
-    return `<tr><td class="ctr">${i + 1}</td><td><div class="it-wrap">${pic}<span>${escapeHtml(en ? r.nameEn : r.name)}</span></div></td><td class="ctr">${r.qty}</td><td class="ctr">${days}</td><td class="rt">${fmtMoney(r.price)}${r.bd ? `<br><small>${en ? r.bd + '-day price' : r.bd + ' хоногийн үнэ'}</small>` : ''}</td><td class="rt">${fmtMoney(itemRentLine({ price: r.price, qty: r.qty, bdays: r.bd }, days))}</td></tr>`;
+    return `<tr><td class="ctr">${i + 1}</td><td><div class="it-wrap">${pic}<span>${escapeHtml(en ? r.nameEn : r.name)}</span></div></td><td class="ctr">${r.qty}</td><td class="ctr">${days}</td><td class="rt">${fmtMoney(r.price)}${r.bd ? `<br><small>${en ? r.bd + '-day price' : r.bd + ' хоногийн үнэ'}</small>` : ''}${r.once ? `<br><small>${en ? 'one-time' : 'нэг удаагийн'}</small>` : ''}</td><td class="rt">${fmtMoney(itemRentLine({ price: r.price, qty: r.qty, bdays: r.bd, once: r.once }, days))}</td></tr>`;
   }).join('');
   // ⭐ Мөнгөний задаргаа — ГАНЦ эх сурвалж orderMoneyBreakdown (гэрээ/картатай ЯГ ижил тоо).
   const _B = orderMoneyBreakdown(o);

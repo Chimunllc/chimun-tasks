@@ -19924,6 +19924,43 @@ async function swFetchTests() {
       eq(F.stageBadShare(psO('fail', 1, 10), 'clean', null), null, 'бэлтгэл дутуу: цэвэрлэгээнд хамаарахгүй');
       eq(F.stageBadShare(psO('miss', 30, 10), 'prepare', null).share, 1, 'бэлтгэл дутуу: хувь 100%-аас хэтрэхгүй');
     }
+    // ── ⭐ СУУРИЛУУЛАЛТЫН ҮНЭЛГЭЭ (2026-12-20, COO): алдаа = хувиар, гомдол = 100%, маш сайн = +10% ──
+    {
+      const srO = (lvl, n, tot) => ({ number: 8, starts_at: '2026-10-10', note: '⟦RT|9|18⟧ ⟦DLV|pickup|0|0⟧', items: [{ qty: 30 }], stage_meta: {
+        setup: { by: 'S', helpers: ['H1'], at: '2026-10-10T02:00:00Z' },
+        setupRate: lvl ? [{ by: 'M', at: '2026-10-10T05:00:00Z', lvl, items: ['Тэгш, бат бэх бэхэлсэн'], n, tot, note: 'x' }] : [] } });
+      const all = r => ['S', 'H1'].reduce((t, k) => t + ((r[k] && r[k].ledPts) || 0) + ((r[k] && r[k].helperPts) || 0), 0);
+      const pen = r => ['S', 'H1'].reduce((t, k) => t + ((r[k] && r[k].penPts) || 0), 0);
+      const r10 = v => Math.round(v * 10) / 10;
+      const full = r10(all(stagePayByPerson([srO(null)], '2026-10')));
+      ok(full > 0, 'суурилуулалт: үнэлээгүй бол бүтэн оноо');
+      eq(r10(all(stagePayByPerson([srO('ok', 1, 5)], '2026-10'))), full, 'суурилуулалт: стандартын дагуу = бүтэн оноо, нэмэлтгүй');
+      eq(r10(pen(stagePayByPerson([srO('ok', 1, 5)], '2026-10'))), 0, 'суурилуулалт: стандартын дагуу = хасалтгүй');
+      const m = stagePayByPerson([srO('miss', 2, 5)], '2026-10');
+      eq(r10(pen(m)), r10(full * 0.4), 'суурилуулалт: 5-аас 2 шалгуур зөрсөн → 40% хасах оноо');
+      ok(m.H1.penPts > 0 && m.S.penPts > m.H1.penPts, 'суурилуулалт: туслагч ч хувиа үүрнэ, ахлах их');
+      const f = stagePayByPerson([srO('fail', 1, 5)], '2026-10');
+      eq(r10(all(f)), 0, '⛔ гомдол: суурилуулалтын оноо огт өгөхгүй');
+      eq(r10(pen(f)), full, '⛔ гомдол: бүтэн оноо хасах оноо болно');
+      const g = stagePayByPerson([srO('great', 1, 5)], '2026-10');
+      eq(r10(all(g)), r10(full * 1.1), '⭐ маш сайн: +10% нэмэлт оноо');
+      eq(r10(pen(g)), 0, '⭐ маш сайн: хасалтгүй');
+      const nn = srO('fail', 1, 5); nn.stage_meta.setupRate.push({ by: 'M', at: '2026-10-11T00:00:00Z', lvl: 'none' });
+      eq(r10(all(stagePayByPerson([nn], '2026-10'))), full, 'суурилуулалт: сүүлд цуцалсан бол бүтэн оноо');
+      eq(F.stageBadShare(srO('fail', 1, 5), 'deliver', null), null, 'суурилуулалт: хүргэлтэд хамаарахгүй');
+      eq(F.stageBadShare(srO('miss', 9, 5), 'setup', null).share, 1, 'суурилуулалт: хувь 100%-аас хэтрэхгүй');
+      ok(/гомдол/.test(F.stagePenReason(F.stageBadShare(srO('fail', 1, 5), 'setup', null), 'setup')), 'шалтгаан: гомдол гарсан');
+      ok(/5-аас 2/.test(F.stagePenReason(F.stageBadShare(srO('miss', 2, 5), 'setup', null), 'setup')), 'шалтгаан: зөрсөн шалгуурын тоо');
+      const SRC = vm.runInContext('setupRateCan', sandbox);
+      ok(!SRC({ status: 'rented', stage_meta: {} }), 'суурилуулалт үнэлэх: суурилуулаагүй бол товч гарахгүй');
+      ok(!SRC({ status: 'installing', stage_meta: { setup: { by: 'S', at: '2026-12-19T00:00:00Z' } } }), 'суурилуулалт үнэлэх: суурилуулж дуусаагүй бол гарахгүй');
+      ok(!SRC({ status: 'rented', stage_meta: { setup: { by: 'S', skipped: true } } }), 'суурилуулалт үнэлэх: алгассан шатанд гарахгүй');
+      const sr = src.slice(src.indexOf('async function openSetupRateModal'), src.indexOf('async function openSetupRateModal') + 9000);
+      ok(/sm\.setupRate = \[\.\.\.\(Array\.isArray\(sm\.setupRate\)/.test(sr), 'scan: суурилуулалтын үнэлгээний түүх хадгалагдана');
+      ok(/rest\/v1\/app_orders\?id=eq\./.test(sr), 'scan: серверийн сүүлийн stage_meta дээр нэмнэ');
+      const sc = src.slice(src.indexOf('function setupRateCan'), src.indexOf('function setupRateCan') + 800);
+      ok(/monthLocked\(ym\)/.test(sc) && /prepAccCanEdit\(\)/.test(sc), '⛔ scan: хаагдсан сард үнэлэхгүй, зөвхөн менежер+');
+    }
     // Хамтрагч ч хувиа үүрнэ (сан шиг)
     const hl = lateO('2026-10-03', '2026-10-02'); hl.stage_meta.deliver.helpers = ['H'];
     const rh = stagePayByPerson([hl], '2026-10');

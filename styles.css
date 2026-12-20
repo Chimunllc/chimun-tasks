@@ -5289,9 +5289,15 @@ body:not(.view-task) #new-task-btn { display: none; }
 .ogroup { display: flex; align-items: center; gap: var(--space-2); position: sticky; top: 0; z-index: 3; background: var(--bg); padding: var(--space-2) 2px; font-size: var(--fs-md); font-weight: 700; color: var(--text); }
 .otable + .ogroup { margin-top: var(--space-4); }
 .og-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted-soft); flex: 0 0 auto; }
-.og-over .og-dot, .og-today .og-dot { background: var(--danger); }
-.og-att { color: var(--warn-ink); }
-.og-att .og-dot { background: var(--warn); }
+.og-today .og-dot { background: var(--danger); }
+/* 2026-12-20 (COO): хугацаа хэтэрсэн — улаан биш. Ирээгүй = хүрэн шар, Аваагүй = хөх, Анхаарах = улаан */
+.og-over { color: var(--warn-ink); }
+.og-over .og-dot { background: var(--warn); }
+.og-notpick { color: var(--info); }
+.og-notpick .og-dot { background: var(--info); }
+.og-att { color: var(--danger); }
+.og-att .og-dot { background: var(--danger); }
+.ord-attn { color: var(--danger); font-weight: 600; }
 .og-soon .og-dot { background: var(--warn); }
 .og-sub { font-weight: 400; color: var(--muted); }
 .og-closed { color: var(--muted); }

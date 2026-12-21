@@ -5172,6 +5172,9 @@ summary.order-items-toggle { cursor: pointer; }
 .okpis .okpi-warn { cursor: pointer; background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: color-mix(in srgb, var(--warn) 40%, var(--border)); }
 .okpi-warn .okpi-l, .okpi-warn .okpi-s, .okpi-warn .okpi-v { color: var(--warn-ink); }
 .okpis .okpi-warn:hover { border-color: var(--warn); }
+/* «Буцаалт · барьцаа» таб: буцаах барьцааны карт (2026-12-21) — шар өнгөөр тодруулна, дарагдахгүй */
+.okpis .okpi-rfq-dep { background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: color-mix(in srgb, var(--warn) 40%, var(--border)); }
+.okpi-rfq-dep .okpi-v { color: var(--warn-ink); font-weight: 800; }
 /* ── ХУГАЦААНЫ ЧИП (2026-12-14, Алхам 1) — тойм картын дээр. Утсанд нуугдаж, хайлтын мөрийн «12-р сар ▾» (.operiod-m) орлоно ── */
 .operiod { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 .operiod-c { display: inline-flex; align-items: center; gap: 4px; font-family: inherit; font-size: var(--fs-md); font-weight: 500; color: var(--text-soft); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-full); padding: 6px var(--space-3); min-height: var(--tap-sm); cursor: pointer; white-space: nowrap; }

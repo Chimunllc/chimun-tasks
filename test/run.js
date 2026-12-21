@@ -3649,6 +3649,35 @@ function finish() {
     ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt, ordersFiltOpen: saved.fo,
     ordersPay: savedF.pay, ordersDep: savedF.dep, ordersCust: savedF.cust, ordersTodaySub: savedF.sub });
 }
+// 34н0) «Буцаалт · барьцаа» таб: тойм картууд борлуулалт биш, буцаах барьцааг харуулна (2026-12-21, ҮАХ захирал)
+{
+  const st = vm.runInContext('state', sandbox);
+  const RO = vm.runInContext('renderOrders', sandbox);
+  const DUE = vm.runInContext('orderRefundDue', sandbox), FM = vm.runInContext('fmtMoney', sandbox);
+  const saved = { ceo: st.isCEO, me: st.me, mp: st.memberPerms, ao: st.appOrders, bo: st.bqOrders, o: st.orders, f: st.ordersFilter, q: st.ordersSearch,
+    pg: st.ordersPage, cal: st.ordersCal, per: st.ordersPeriod, sel: st.ordersSelected, srt: st.ordersSort, fo: st.ordersFiltOpen,
+    pay: st.ordersPay, dep: st.ordersDep, cust: st.ordersCust };
+  const pad = n => String(n).padStart(2, '0');
+  const day = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
+  const mk = (n, status, paid, dep) => ({ id: 'rq_' + n, number: n, status, _app: true, customer: 'Б' + n, total_mnt: 200000, paid_mnt: paid, deposit_mnt: dep,
+    starts_at: day(-3) + 'T10:00:00', stops_at: day(-2) + 'T18:00:00', created_at: day(-6), items: [{ name: 'Майхан', qty: 1, price: 150000 }] });
+  st.appOrders = [mk(1, 'canceled', 200000, 50000), mk(2, 'canceled', 120000, 30000), mk(3, 'canceled', 100000, 0), mk(4, 'reserved', 0, 0)];
+  Object.assign(st, { bqOrders: [], orders: [], isCEO: true, me: 'CEO1', memberPerms: {}, ordersSearch: '', ordersPage: 1, ordersCal: false, ordersSort: 'smart',
+    ordersSelected: new Set(), ordersPeriod: 'all', ordersFiltOpen: false, ordersFilter: 'rfq', ordersPay: '', ordersDep: '', ordersCust: '' });
+  const h = String(RO());
+  const due = st.appOrders.map(o => DUE(o)), depN = due.filter(r => r.dep > 0).length;
+  const depSum = due.reduce((s, r) => s + r.dep, 0), restSum = due.reduce((s, r) => s + r.rest, 0);
+  ok(depN === 2 && restSum > 0, 'буцаалт тойм: туршилтын өгөгдөл (2 барьцаатай, бусад буцаалттай)');
+  ok(h.includes('<span class="okpi-l">Барьцаа буцаах</span><b class="okpi-v">' + depN + ' захиалга</b>'), 'буцаалт тойм: барьцаа буцаах захиалгын тоо');
+  ok(h.includes('<span class="okpi-l">Буцаах барьцааны нийт дүн</span><b class="okpi-v">' + FM(depSum) + '</b>'), 'буцаалт тойм: буцаах барьцааны нийт дүн');
+  ok(h.includes('<span class="okpi-l">Бусад буцаах мөнгө</span><b class="okpi-v">' + FM(restSum) + '</b>'), 'буцаалт тойм: бусад буцаах мөнгө (цуцлалт, илүү төлөлт)');
+  ok(!/okpi-rev|osum-rev|sum-pipeline/.test(h), 'буцаалт тойм: борлуулалт, ноорог карт гарахгүй');
+  st.ordersFilter = 'all';
+  ok(/okpi-rev/.test(String(RO())) , 'буцаалт тойм: бусад табад борлуулалт карт хэвээр');
+  Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, appOrders: saved.ao, bqOrders: saved.bo, orders: saved.o, ordersFilter: saved.f,
+    ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt, ordersFiltOpen: saved.fo,
+    ordersPay: saved.pay, ordersDep: saved.dep, ordersCust: saved.cust });
+}
 // 34н) Захиалгын хуудас цэвэрлэх (2026-12-17, CEO): толгой нэг удаа · авах хэлбэр нэрний ард дүрс · 0 бүлэг бүдэг · «Архив →» · тайлбар
 {
   const st = vm.runInContext('state', sandbox);

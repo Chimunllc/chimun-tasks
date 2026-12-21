@@ -17851,11 +17851,28 @@ async function staffLoansFetch() {
   const v = rows[0] ? rows[0].value : null;
   return (v && Array.isArray(v.loans)) ? v.loans : [];
 }
+/* 🔒 ӨӨРИЙН ЗЭЭЛ (2026-12-21): цалин харах/засах эрхгүй ажилтан БҮТЭН жагсаалт биш, зөвхөн өөрийнхөө зээлийг
+   `rpc/my_staff_loans`-аар (утсыг серверт ТОКЕНООС) авна — `db/staff_loans.sql`. Сервер дээр SQL хараахан
+   ажиллаагүй (404) бол хуучин `app_config` уншилт руу буцна — эвдрэхгүй. */
+function staffLoansSeeAll() { return !!(staffLoanEditable() || (typeof canSeeSalary === 'function' && canSeeSalary())); }
+async function staffLoansFetchMine() {
+  const r = await fetchWithTimeout(`${DB_URL}/rest/v1/rpc/my_staff_loans`, {
+    method: 'POST', headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer(), 'Content-Type': 'application/json' },
+    body: '{}', cache: 'no-store',
+  }, 15000);
+  if (r.status === 404) return staffLoansFetch();   // SQL серверт хараахан ажиллаагүй
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const v = await r.json();
+  return Array.isArray(v) ? v : [];
+}
 function ensureStaffLoans() {
-  if (state.staffLoans !== undefined) return;
+  const all = staffLoansSeeAll();
+  // Эрх хожуу ачаалагдсан бол (эхлээд «өөрийнх», дараа нь самбар) бүтэн жагсаалтыг дахин татна.
+  if (state.staffLoans !== undefined && !(all && state.staffLoansScope === 'mine' && state.staffLoans !== null)) return;
   state.staffLoans = null;
+  state.staffLoansScope = all ? 'all' : 'mine';
   if (!DB_ANON_KEY) { state.staffLoans = []; return; }
-  staffLoansFetch().then(list => { state.staffLoans = list; state.staffLoansErr = ''; })
+  (all ? staffLoansFetch() : staffLoansFetchMine()).then(list => { state.staffLoans = list; state.staffLoansErr = ''; })
     .catch(e => { state.staffLoans = []; state.staffLoansErr = e.message || 'алдаа'; })
     .then(() => { if (typeof render === 'function') render(); });
 }

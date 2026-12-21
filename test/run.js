@@ -21204,6 +21204,24 @@ async function swFetchTests() {
   ok(/staffLoansErr/.test(up) && /staffLoansFetch\(\)/.test(up), 'scan: зээл хадгалахын өмнө дахин уншина, ачаалаагүй бол хадгалахгүй');
 }
 
+// ═══ 🚪 АЖЛААС ГАРСАН САР = ЭЦСИЙН САР (2026-12-21) ═══════════════════════
+{
+  const { payLeftFinalToday, monthPayBreakdown } = F;
+  const L = { status: 'гарсан', left_at: '2026-12-15' };
+  eq(payLeftFinalToday(L, '2026-12'), '2027-01-01', 'гарсан: гарсан сар дууссан гэж бодогдоно');
+  eq(payLeftFinalToday(L, '2026-11'), undefined, 'гарсан: өмнөх сар хэвийн');
+  eq(payLeftFinalToday({ status: 'идэвхтэй', left_at: '2026-12-15' }, '2026-12'), undefined, 'гарсан: идэвхтэй бол хэвийн');
+  eq(payLeftFinalToday({ status: 'гарсан' }, '2026-12'), undefined, 'гарсан: огноогүй бол хэвийн');
+  // 2,000,000₮, норм 184ц, 69ц53м ажилласан → цагаар 759,601₮
+  const fin = monthPayBreakdown(2000000, false, 4193, 11040, 0, undefined, '2026-12', payLeftFinalToday(L, '2026-12'), 0, 11040, {});
+  eq(fin.total, 759601, 'гарсан: эцсийн сарын цалин ажилласан цагаар');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  const rs = src.slice(src.indexOf('function renderSalary'), src.indexOf('function attachSalaryHandlers'));
+  ok(/payLeftFinalToday\(r\.m, ym\)/.test(rs), 'scan: самбар гарсан сарыг эцсийн сараар бодно');
+  const am = src.slice(src.indexOf('function renderAttendanceMonth('), src.indexOf('function renderAttendanceMonth(') + 12000);
+  ok(/payLeftFinalToday\(r\.mem, month\)/.test(am), 'scan: ирцийн хүснэгт ижил');
+}
+
 // ═══ SCAN: цалингийн самбар хүнийг чимээгүй АЛГАСАХГҮЙ ═══════════════════
 {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');

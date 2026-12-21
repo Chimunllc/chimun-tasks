@@ -17832,7 +17832,17 @@ function staffLoanDeduct(key, ym, loans) {
     .filter(x => x.plan.started && (x.plan.cur > 0 || x.plan.before < x.plan.total));
   return { amount: items.reduce((s, x) => s + x.plan.cur, 0), items };
 }
-function staffLoanEditable() { return !!(state.isCEO || (typeof isFinanceAccountant === 'function' && isFinanceAccountant())); }
+// Засах эрх = CEO, нягтлан ЭСВЭЛ суурь цалин засах эрхтэй (`salary.edit`) хүн (2026-12-21, COO).
+function staffLoanEditable() { return !!(state.isCEO || (typeof isFinanceAccountant === 'function' && isFinanceAccountant()) || (typeof can === 'function' && can('salary.edit'))); }
+/* 🚪 АЖЛААС ГАРСАН САР = ЭЦСИЙН САР (2026-12-21, COO). Ажилтны картад `left_at` бүртгэлтэй, «гарсан» төлөвтэй хүний
+   гарсан сар (ба түүнээс хойш) ДУУССАН сар гэж бодогдоно — нормоос дутуу цаг сар дуусахыг хүлээхгүй, тэр даруй
+   ажилласан цагаар хасагдана. Эс бөгөөс явж буй сард БҮТЭН сарын цалин харагдаж, гарсан хүнд илүү олгох эрсдэлтэй.
+   Буцаах утга = `monthPayBreakdown`-ийн `today` (дараа сарын 1) эсвэл undefined (хэвийн). ЦЭВЭР. */
+function payLeftFinalToday(m, ym) {
+  const la = String((m && m.left_at) || '').slice(0, 7);
+  if (String((m && m.status) || '') !== 'гарсан' || !/^\d{4}-\d{2}$/.test(la) || !/^\d{4}-\d{2}$/.test(String(ym || '')) || la > String(ym)) return undefined;
+  return nextMonthStr(ym) + '-01';
+}
 async function staffLoansFetch() {
   const r = await fetchWithTimeout(`${DB_URL}/rest/v1/app_config?key=eq.staff_loans&select=value`,
     { headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() }, cache: 'no-store' }, 15000);
@@ -17851,7 +17861,7 @@ function ensureStaffLoans() {
 }
 // Хадгалахын өмнө ДАХИН уншина — өөр хүний саяхны засварыг дарахгүй (нэг мөрийг л солино).
 async function staffLoanUpsert(loan) {
-  if (!staffLoanEditable()) throw new Error('Зөвхөн CEO, нягтлан засна');
+  if (!staffLoanEditable()) throw new Error('Зөвхөн цалин засах эрхтэй хүн засна');
   if (state.staffLoansErr) throw new Error('Зээлийн жагсаалт ачаалагдаагүй — хуудсаа шинэчилнэ үү');
   const cur = await staffLoansFetch();
   const next = cur.filter(l => l && l.id !== loan.id).concat([loan]);
@@ -17883,11 +17893,11 @@ function staffLoansSectionHtml(ym) {
     ${loans.length ? `<div class="ln-wrap"><table class="ln-t"><tr><th>Ажилтан</th><th>Нийт зээл</th><th>${escapeHtml(ym)} суутгал</th><th>Суутгасан</th><th>Явц</th><th>Үлдэгдэл</th>${edit ? '<th></th>' : ''}</tr>${tr}
       <tr class="ln-sum"><td>Нийт</td><td>${fmtMoney(sum.total)}</td><td>${fmtMoney(sum.cur)}</td><td>${fmtMoney(sum.through)}</td><td></td><td>${fmtMoney(sum.left)}</td>${edit ? '<td></td>' : ''}</tr></table></div>` : '<div class="pb-dim">Бүртгэсэн зээл алга.</div>'}
     ${edit ? `<div class="ln-acts"><button class="btn" data-loan-add>＋ Зээл бүртгэх</button></div>` : ''}
-    <div class="pb-dim ln-hint">Сар бүр «сард суутгах» дүнгээр цалингаас автоматаар хасагдана. Аль нэг сард өөр дүн суутгавал тухайн сард нь засна. Үлдэгдэл 0 болмогц суутгал өөрөө зогсоно. Зөвхөн CEO, нягтлан засна.</div>
+    <div class="pb-dim ln-hint">Сар бүр «сард суутгах» дүнгээр цалингаас автоматаар хасагдана. Аль нэг сард өөр дүн суутгавал тухайн сард нь засна. Үлдэгдэл 0 болмогц суутгал өөрөө зогсоно. Зөвхөн цалин засах эрхтэй хүн засна.</div>
   </details>`;
 }
 function openStaffLoanModal(id, ym) {
-  if (!staffLoanEditable()) { showToast('Зөвхөн CEO, нягтлан засна', 'warn', 3000); return; }
+  if (!staffLoanEditable()) { showToast('Зөвхөн цалин засах эрхтэй хүн засна', 'warn', 3000); return; }
   if (state.staffLoansErr) { showToast('Зээлийн жагсаалт ачаалагдаагүй — хуудсаа шинэчилнэ үү', 'warn', 4000); return; }
   const old = id ? staffLoansAll().find(l => l && l.id === id) : null;
   if (id && !old) { showToast('Зээл олдсонгүй', 'warn', 2500); return; }
@@ -18032,7 +18042,7 @@ function renderAttendanceMonth(month) {
     const otTag = otMins ? ` · <span class="att-mo-ot">+${attHM(otMins)} илүү</span>` : '';
     const pbase = payVis ? (Number((state.salaries || {})[r.k]) || 0) : 0;
     const ex = pbase ? payExtras(r.k, month, state.attMonthRecs, pbase) : null;   // торгууль + захиалгын бонус
-    const pb = pbase ? monthPayBreakdown(pbase, salaryDeductOn(r.k), r.mins, r.mn.norm, db.amount, undefined, month, undefined, (sp && sp.total) || 0, r.mn.full, ex) : null;
+    const pb = pbase ? monthPayBreakdown(pbase, salaryDeductOn(r.k), r.mins, r.mn.norm, db.amount, undefined, month, payLeftFinalToday(r.mem, month), (sp && sp.total) || 0, r.mn.full, ex) : null;
     const rPaid = pb ? salaryPaidFor(r.k, month) : 0;
     const rCarry = pb ? payrollCarryIn(r.k, month) : { amount: 0 };
     const rLoan = pb ? staffLoanDeduct(r.k, month).amount : 0;   // 🏦 зээлийн суутгал — самбартай ижил
@@ -23442,7 +23452,8 @@ function renderSalary() {
     // ⛔ Ирц ачаалагдаагүй / тэр сард огт бүртгэлгүй = цаг МЭДЭГДЭХГҮЙ (null) — 0 биш
     const mn = memberNorm(r.k, ym);
     const ex = histOnly ? payExtras(r.k, ym, undefined, 0) : payExtras(r.k, ym, attReady ? state.attMonthRecs : undefined, r.amount);   // торгууль + захиалгын бонус
-    const b = monthPayBreakdown(r.amount, salaryDeductOn(r.k), (attReady && attMins[r.k]) ? w.mins : null, mn.norm, db.amount, undefined, ym, undefined, ((spAll[r.k] || {}).total) || 0, mn.full, ex);
+    // 🚪 Гарсан сар = эцсийн сар → ажилласан цагаар тэр даруй (`payLeftFinalToday`)
+    const b = monthPayBreakdown(r.amount, salaryDeductOn(r.k), (attReady && attMins[r.k]) ? w.mins : null, mn.norm, db.amount, undefined, ym, histOnly ? undefined : payLeftFinalToday(r.m, ym), ((spAll[r.k] || {}).total) || 0, mn.full, ex);
     // ↪ Өмнөх сарын илүү олголт — энэ сарын олгохоос хасагдана (түүх сард шилжүүлэлтгүй)
     const carry = payrollHistOnly(ym) ? { amount: 0, ready: true, from: '' } : payrollCarryIn(r.k, ym);
     // 🏦 Зээлийн суутгал — «Нийт олгох»-оос хасаж «Гарт олгох» (net) болно. Түүх сард бодолтгүй.
@@ -23562,7 +23573,7 @@ function renderSalary() {
     const sum = `<summary class="pb-sum">
       <span class="pb-sum-n"><b>${escapeHtml(m.name || '?')}</b><span class="pb-role">${escapeHtml(m.role || '')}</span></span>
       <span class="pb-sum-h">${hrs}</span>
-      ${c.loan.amount ? `<span class="pb-chip pb-st-loan">🏦 зээл −${fmtMoney(c.loan.amount)}</span>` : ''}<span class="pb-chip ${st[0]}">${st[1]}</span>
+      ${(!histOnly && payLeftFinalToday(m, ym) && String(m.left_at || '').slice(0, 7) === ym) ? `<span class="pb-chip pb-st-over">🚪 гарсан ${escapeHtml(String(m.left_at).slice(5, 10))} · эцсийн сар</span>` : ''}${c.loan.amount ? `<span class="pb-chip pb-st-loan">🏦 зээл −${fmtMoney(c.loan.amount)}</span>` : ''}<span class="pb-chip ${st[0]}">${st[1]}</span>
       <span class="pb-sum-v">${fmtMoney(histOnly ? paid : b.total)}</span></summary>`;
 
     const line = (lbl, val, cls) => `<div class="pay-row${cls ? ' ' + cls : ''}"><span class="pay-lbl">${lbl}</span><span class="pay-val">${val}</span></div>`;
@@ -23626,7 +23637,7 @@ function renderSalary() {
       ? `<div class="pb-body">${money}</div>`
       : `<div class="pb-body">
         <div class="pb-top">
-          <div class="pb-who">${bankLine}${noOut}${attDisciplineDetailHtml(c.ex)}${attLeavePayNoteHtml(c.ex, b, ym, c.amount)}${histN ? `<button class="btn pb-hist" data-sal-hist="${escapeHtml(k)}">📜 Бүх олголт (${histN})</button>` : ''}</div>
+          <div class="pb-who">${bankLine}${(payLeftFinalToday(m, ym) && String(m.left_at || '').slice(0, 7) === ym) ? `<div class="pb-noout-l">🚪 ${escapeHtml(String(m.left_at).slice(0, 10))}-нд ажлаас гарсан — ${escapeHtml(ym)} бол эцсийн сар. ${w.days} өдөр ирсэн, цалин ажилласан цагаар бодогдлоо.</div>` : ''}${noOut}${attDisciplineDetailHtml(c.ex)}${attLeavePayNoteHtml(c.ex, b, ym, c.amount, payLeftFinalToday(m, ym))}${histN ? `<button class="btn pb-hist" data-sal-hist="${escapeHtml(k)}">📜 Бүх олголт (${histN})</button>` : ''}</div>
           <div class="pb-base"><div class="pb-base-r"><span class="pb-dim">Суурь цалин</span>${baseCell}</div>${dedChk ? `<div class="pb-ded-l">${dedChk}</div>` : ''}</div>
         </div>
         ${money}${spLine}

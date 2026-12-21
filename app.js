@@ -18271,7 +18271,11 @@ function myPayCardHtml(me) {
   ensureAttDiscipline();
   const mn = memberNorm(key, month);   // норм = бүтэн хуанлийн норм
   const ex = payExtras(key, month, recs, base);   // торгууль + захиалгын бонус (өөрийн ирцээр)
-  const b = monthPayBreakdown(base, salaryDeductOn(key), w.days ? w.mins : null, mn.norm, db.amount, undefined, month, undefined, stagePayFor(key, month).total, mn.full, ex);
+  const bGross = monthPayBreakdown(base, salaryDeductOn(key), w.days ? w.mins : null, mn.norm, db.amount, undefined, month, undefined, stagePayFor(key, month).total, mn.full, ex);
+  /* 🏦 ӨӨРИЙН ЗЭЭЛИЙН СУУТГАЛ (2026-12-21, CEO): самбар/шилжүүлэлттэй ИЖИЛ `staffLoanDeduct` — гарт очих дүнгээс хасна.
+     Түүх сард (гараар олгосон) бодолт хийхгүй. */
+  const myLoan = payrollHistOnly(month) ? { amount: 0, items: [] } : staffLoanDeduct(key, month);
+  const b = myLoan.amount ? { ...bGross, total: Math.max(0, bGross.total - myLoan.amount) } : bGross;   // 🏦 зээл хассан гарт очих
   const normH = Math.round(mn.norm / 60);
   const paid = salaryPaidFor(key, month);
   const row = (lbl, val, cls) => `<div class="pay-row${cls ? ' ' + cls : ''}"><span class="pay-lbl">${lbl}</span><span class="pay-val">${val}</span></div>`;
@@ -18310,7 +18314,12 @@ function myPayCardHtml(me) {
     ? row(`🚗 Хүргэлт · ${db.count} удаа`, `+${fmtMoney(b.delivery)}`, 'pay-plus')
     : '';
   const obRow = b.orderBonus > 0 ? row(`🧾 Захиалгын бонус · ${ex.orderN} захиалга`, `+${fmtMoney(b.orderBonus)}`, 'pay-plus') : '';
-  const penRow = b.penalty > 0 ? row(`⚠ Торгууль · ${attDisciplineSummary(ex.disc)}`, `−${fmtMoney(b.penalty)}`, 'pay-minus') : '';
+  // 🏦 Зээлийн суутгал = торгуулийн адил нийлбэрээс ӨМНӨХ хасах мөр (нийлбэр = зээл хассан гарт очих).
+  const loanRows = myLoan.amount
+    ? row('Нийт бодогдсон', fmtMoney(bGross.total), 'pay-sub')
+      + myLoan.items.filter(x => x.plan.cur > 0).map(x => row(`🏦 Зээлийн суутгал · ${x.plan.n}-р төлөлт`, `−${fmtMoney(x.plan.cur)}`, 'pay-minus')).join('')
+    : '';
+  const penRow = (b.penalty > 0 ? row(`⚠ Торгууль · ${attDisciplineSummary(ex.disc)}`, `−${fmtMoney(b.penalty)}`, 'pay-minus') : '') + loanRows;
   const sp = stagePayFor(key, month);
   /* ⛔ Бонус нь НИЙЛБЭРЭЭС ӨМНӨХ мөр — тэмдэглэл болгож доор нь тавибал
      мөрүүд нийлбэртэйгээ таарахгүй харагдана (2026-10-05, CEO барив). */
@@ -18359,16 +18368,36 @@ function myPayCardHtml(me) {
       ${row('Нийт гарт очих', `<b>${fmtMoney(b.total)}</b>`, 'pay-sum')}
       ${paidRow}
     </div>
+    ${myLoanBoxHtml(myLoan, month)}
     ${row('Ажилласан', `<b>${attHM(w.mins)}</b> / ${normH}ц · ${w.days} өдөр`, 'pay-worked')}
     ${attDisciplineDetailHtml(ex)}${attLeavePayNoteHtml(ex, b, month, base)}${attPayExtrasWarnHtml(ex)}${attCallinsWarnHtml()}${attLeavesWarnHtml()}${noOutNote}${spNote}
     <div class="pay-fine">Илүү цаг = сарын нийт цаг − ${normH}ц норм, цагийн хөлс ${fmtMoney(b.hourly)}${b.otRate !== 1 ? ` × ${b.otRate}` : ''}. ${payProrateFrom()}-аас эхлэн ${normH}ц-д хүрээгүй бол суурь цалин ажилласан цагаар бодогдоно. ${lunchNote()} Нэмэгдэлд суутгал тооцохгүй.${payRulesText() ? ' ' + escapeHtml(payRulesText()) : ''}</div>
   </div>`;
+}
+// 🏦 «Миний зээл» — ажилтан өөрийн зээлийн нийт, суутгасан, үлдэгдэл, дараагийн суутгалыг харна (2026-12-21, CEO).
+function myLoanBoxHtml(myLoan, month) {
+  if (!myLoan || !myLoan.items || !myLoan.items.length) return '';
+  return myLoan.items.map(({ loan, plan }) => {
+    const pct = plan.total ? Math.round(plan.through / plan.total * 100) : 0;
+    const next = plan.left > 0 ? staffLoanPlan(loan, nextMonthStr(month)).cur : 0;
+    const tail = plan.left > 0
+      ? `<div class="pay-loan-s">${next > 0 ? `${escapeHtml(nextMonthStr(month))} сард <b>${fmtMoney(next)}</b> суутгана` : 'Дараагийн сард суутгалгүй'}${plan.monthly > 0 ? ` · ойролцоогоор ${Math.ceil(plan.left / plan.monthly)} сар үлдсэн` : ''}</div>`
+      : `<div class="pay-loan-s pay-loan-done">✓ Зээл дууссан</div>`;
+    return `<div class="pay-loan-box">
+      <div class="pay-loan-t">🏦 Миний зээл</div>
+      <div class="pay-loan-s">Нийт <b>${fmtMoney(plan.total)}</b> · суутгасан ${fmtMoney(plan.through)} (${plan.n} сар)</div>
+      <progress class="ln-bar pay-loan-bar" max="100" value="${pct}"></progress>
+      <div class="pay-loan-left">Үлдэгдэл <b>${fmtMoney(plan.left)}</b></div>
+      ${tail}
+    </div>`;
+  }).join('');
 }
 function renderMyAttend() {
   ensurePayrollCfg();   // «Миний цалин» карт түүх сарыг зөв таних
   ensureAttDiscipline(); // хуваарь (торгуулийн эх үүсвэр) + ердийн ажил эхлэх цаг — норм/цалинд нөлөөлөхгүй
   const me = findMember(state.me) || {};
   if (!state._myProfileLoaded) loadMyProfile();   // данс TEAM-д байхгүй — өөрийн токеноор татна
+  ensureStaffLoans();   // 🏦 өөрийн зээлийн суутгал
   if (state.attRequests === undefined) { state.attRequests = null; loadAttRequests().then(() => render()); }
   if (state.appOrders === undefined) { state.appOrders = []; setTimeout(loadAppOrders, 0); }   // жолооны нэмэгдэлд stage_meta
   // Цалингийн карт: суурь цалин + олголт (RLS нь ӨӨРИЙН мөрийг л өгнө) + сонгосон сарын ирц.

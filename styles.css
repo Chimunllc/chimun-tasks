@@ -9999,6 +9999,12 @@ select.no-asar-len {
 .ln-bar::-webkit-progress-bar { background: var(--panel-hover); border-radius: 4px; }
 .ln-bar::-webkit-progress-value { background: var(--primary); border-radius: 4px; }
 .ln-bar::-moz-progress-bar { background: var(--primary); border-radius: 4px; }
+.pay-loan-box { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--r-md); background: var(--primary-soft); }
+.pay-loan-t { font-weight: 700; margin-bottom: var(--space-1); }
+.pay-loan-s { font-size: var(--fs-sm); color: var(--muted); }
+.pay-loan-left { font-size: var(--fs-sm); margin-top: var(--space-1); }
+.pay-loan-box .pay-loan-bar { display: block; width: 100%; margin-top: var(--space-1); }
+.pay-loan-done { color: var(--primary); font-weight: 600; }
 .ln-acts { margin-top: var(--space-2); display: flex; gap: var(--space-2); }
 .ln-hint { margin-top: var(--space-2); font-size: var(--fs-xs); }
 .ln-row { display: flex; gap: var(--space-2); }

@@ -21160,6 +21160,50 @@ async function swFetchTests() {
   eq(Object.keys(am).length, 2, 'ирц: зөвхөн бичлэгтэй хүн');
 }
 
+// ═══ 🏦 АЖИЛЧДЫН ЗЭЭЛ — сар бүрийн суутгал, үлдэгдэл (2026-12-21) ═══════════
+{
+  const { staffLoanPlan, staffLoanDeduct } = F;
+  // 6 сая, сард 600 мян, 7 сараас → 11 сар = 5 дахь төлөлт, үлдэгдэл 3 сая
+  const A = { id: 'a', person_key: '88000001', total: 6000000, monthly: 600000, start: '2026-07', months: {} };
+  const pa = staffLoanPlan(A, '2026-11');
+  eq([pa.cur, pa.before, pa.left, pa.n], [600000, 2400000, 3000000, 5], 'зээл: 4 удаа суутгасны дараа 5 дахь нь, үлдэгдэл 3 сая');
+  eq(staffLoanPlan(A, '2026-06').cur, 0, 'зээл: эхлэхээс өмнөх сард суутгахгүй');
+  eq(staffLoanPlan(A, '2026-06').started, false, 'зээл: эхлээгүй');
+  const pEnd = staffLoanPlan(A, '2027-04');
+  eq([pEnd.cur, pEnd.left, pEnd.n], [600000, 0, 10], 'зээл: 10 дахь төлөлтөөр дуусна');
+  eq(staffLoanPlan(A, '2027-05').cur, 0, 'зээл: үлдэгдэл 0 болмогц суутгал зогсоно');
+  // 3 сая, 11 сард 900 мян, дараа нь сард 500 мян
+  const B = { id: 'b', person_key: '88000002', total: 3000000, monthly: 500000, start: '2026-11', months: { '2026-11': 900000 } };
+  eq([staffLoanPlan(B, '2026-11').cur, staffLoanPlan(B, '2026-11').left], [900000, 2100000], 'зээл: тухайн сард өөр дүн суутгана');
+  eq([staffLoanPlan(B, '2026-12').cur, staffLoanPlan(B, '2026-12').left], [500000, 1600000], 'зээл: дараагийн сард сар бүрийн дүнгээр');
+  const pB = staffLoanPlan(B, '2027-04');
+  eq([pB.cur, pB.left], [100000, 0], 'зээл: сүүлийн төлөлт үлдэгдлээс хэтрэхгүй');
+  // 1 сая, 11 сард 139,414, дараа сард үлдэгдлийг бүгдийг
+  const C = { id: 'c', person_key: '88000003', total: 1000000, monthly: 860586, start: '2026-11', months: { '2026-11': 139414 } };
+  eq([staffLoanPlan(C, '2026-11').left, staffLoanPlan(C, '2026-12').cur, staffLoanPlan(C, '2026-12').left], [860586, 860586, 0], 'зээл: үлдэгдлийг нэг сард бүгдийг');
+  // 0 = тэр сард суутгахгүй (алгасах)
+  const D = { id: 'd', person_key: '88000001', total: 1000000, monthly: 200000, start: '2026-11', months: { '2026-12': 0 } };
+  eq([staffLoanPlan(D, '2026-12').cur, staffLoanPlan(D, '2027-01').left], [0, 600000], 'зээл: 0 бичсэн сард алгасна');
+  // Хүн бүрээр нийлбэр
+  const all = [A, B, C, D];
+  eq(staffLoanDeduct('88000001', '2026-11', all).amount, 800000, 'зээл: нэг хүний хоёр зээл нийлнэ');
+  eq(staffLoanDeduct('88000009', '2026-11', all).amount, 0, 'зээл: зээлгүй хүнд 0');
+  eq(staffLoanDeduct('88000003', '2027-01', all).items.length, 0, 'зээл: дууссан зээл картад гарахгүй');
+  eq(staffLoanPlan({ total: 500000, monthly: 100000, start: 'буруу' }, '2026-11').cur, 0, 'зээл: буруу сар — суутгахгүй');
+
+  // SCAN: самбар, шилжүүлэлт, ирцийн хүснэгт гурвуулаа зээлийн суутгалыг ижил тооцно
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  const rs = src.slice(src.indexOf('function renderSalary'), src.indexOf('function attachSalaryHandlers'));
+  ok(/staffLoanDeduct\(r\.k, ym\)/.test(rs) && /ensureStaffLoans\(\)/.test(rs), 'scan: самбар зээлийн суутгалтай');
+  ok(/hourlyLeft = !histOnly && !!r\.left && !r\.hasAtt/.test(rs), 'scan: гарсан, ирцгүй хүн сарын цалинд тооцогдохгүй');
+  const ci = src.slice(src.indexOf('function salaryCarryIn('), src.indexOf('function salaryCarryIn(') + 2500);
+  ok(/staffLoanDeduct\(key, m\)/.test(ci), 'scan: шилжүүлэлт зээл хассан дүнгээр');
+  const am = src.slice(src.indexOf('function renderAttendanceMonth('), src.indexOf('function renderAttendanceMonth(') + 12000);
+  ok(/staffLoanDeduct\(r\.k, month\)/.test(am), 'scan: ирцийн хүснэгт зээлийн суутгалтай');
+  const up = src.slice(src.indexOf('async function staffLoanUpsert'), src.indexOf('async function staffLoanUpsert') + 800);
+  ok(/staffLoansErr/.test(up) && /staffLoansFetch\(\)/.test(up), 'scan: зээл хадгалахын өмнө дахин уншина, ачаалаагүй бол хадгалахгүй');
+}
+
 // ═══ SCAN: цалингийн самбар хүнийг чимээгүй АЛГАСАХГҮЙ ═══════════════════
 {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');

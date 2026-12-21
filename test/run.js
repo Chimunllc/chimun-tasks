@@ -21208,6 +21208,57 @@ async function swFetchTests() {
   ok(/ensureStaffLoans\(\)/.test(ma), 'scan: «Миний ирц» зээлийн жагсаалтыг ачаална');
 }
 
+// ═══ 🔒 ЗЭЭЛ: ажилтан ЗӨВХӨН өөрийнхийг (серверийн хязгаарлалт, 2026-12-21) ═══
+{
+  const fs = require('fs'), path = require('path');
+  const sql = fs.readFileSync(path.join(__dirname, '..', 'db', 'staff_loans.sql'), 'utf8');
+  const rls = fs.readFileSync(path.join(__dirname, '..', 'db', 'rls.sql'), 'utf8');
+  for (const [nm, t] of [['staff_loans.sql', sql], ['rls.sql', rls]]) {
+    ok(/create policy app_config_loans_sel on public\.app_config as restrictive for select/.test(t), `зээл/${nm}: унших RESTRICTIVE бодлого`);
+    ok(/as restrictive for insert[\s\S]{0,120}sec\.loans_write\(\)/.test(t) && /as restrictive for update[\s\S]{0,200}sec\.loans_write\(\)/.test(t), `зээл/${nm}: бичих = цалин засах эрх`);
+    ok(/sec\.can\('salary'\)/.test(t) && /sec\.can\('salary\.edit'\)/.test(t), `зээл/${nm}: эрх = app canSeeSalary / staffLoanEditable-тэй ижил`);
+    ok(/function public\.my_staff_loans\(\)/.test(t) && /= sec\.phone\(\)/.test(t), `⛔ зээл/${nm}: my_staff_loans параметргүй, утсыг токеноос`);
+    ok(/revoke all on function public\.my_staff_loans\(\) from public, anon/.test(t), `⛔ зээл/${nm}: anon дуудаж чадахгүй`);
+    const pols = t.match(/create policy (app_config_loans_\w+)/g) || [];
+    ok(pols.length === 3 && pols.every(x => t.indexOf('drop policy if exists ' + x.split(' ')[2]) > -1), `зээл/${nm}: идемпотент (drop policy if exists)`);
+  }
+  ok(/notify pgrst, 'reload schema'/.test(sql), 'зээл: staff_loans.sql schema reload-той');
+
+  // Апп: эрхгүй хүн rpc/my_staff_loans, SQL ажиллаагүй (404) бол app_config руу буцна
+  const st = vm.runInContext('state', sandbox);
+  const origFetch = sandbox.fetch, origSee = sandbox.staffLoansSeeAll, origRender = sandbox.render;
+  const run = async () => {
+    const urls = [];
+    let rpcStatus = 200;
+    sandbox.render = () => {};
+    sandbox.fetch = (url, opt) => {
+      urls.push([String(url), (opt && opt.method) || 'GET']);
+      if (/rpc\/my_staff_loans/.test(String(url))) return Promise.resolve({ ok: rpcStatus === 200, status: rpcStatus, json: () => Promise.resolve(rpcStatus === 200 ? [{ id: 'm1', person_key: '88000001', total: 100 }] : { code: 'PGRST202' }) });
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([{ value: { loans: [{ id: 'a1' }, { id: 'a2' }] } }]) });
+    };
+    let v = await sandbox.staffLoansFetchMine();
+    eq(v.map(x => x.id), ['m1'], 'зээл: эрхгүй хүн өөрийн зээлээ RPC-ээр авна');
+    ok(urls[0][1] === 'POST' && urls.every(u => !/app_config/.test(u[0])), '⛔ зээл: RPC ажилласан үед бүтэн жагсаалт (app_config) ТАТАХГҮЙ');
+    urls.length = 0; rpcStatus = 404;
+    v = await sandbox.staffLoansFetchMine();
+    eq(v.map(x => x.id), ['a1', 'a2'], 'зээл: SQL серверт ажиллаагүй (404) үед хуучин уншилт руу буцна');
+    if (vm.runInContext('DB_ANON_KEY', sandbox)) {
+      const keepL = st.staffLoans, keepS = st.staffLoansScope;
+      urls.length = 0; rpcStatus = 200;
+      sandbox.staffLoansSeeAll = () => false; st.staffLoans = undefined;
+      sandbox.ensureStaffLoans(); await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+      ok(urls.some(u => /rpc\/my_staff_loans/.test(u[0])) && st.staffLoansScope === 'mine', 'зээл: ensureStaffLoans эрхгүйд RPC');
+      urls.length = 0; sandbox.staffLoansSeeAll = () => true;
+      sandbox.ensureStaffLoans(); await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+      ok(urls.some(u => /app_config\?key=eq\.staff_loans/.test(u[0])) && st.staffLoansScope === 'all' && st.staffLoans.length === 2, 'зээл: эрх хожуу ачаалагдвал бүтэн жагсаалтыг ДАХИН татна');
+      st.staffLoans = keepL; st.staffLoansScope = keepS;
+    }
+  };
+  (globalThis.__lateSeq = globalThis.__lateSeq || []).push(() => run()
+    .catch(e => ok(false, 'зээл: асинх тест — ' + e.message))
+    .finally(() => { sandbox.fetch = origFetch; sandbox.staffLoansSeeAll = origSee; sandbox.render = origRender; }));
+}
+
 // ═══ 🚪 АЖЛААС ГАРСАН САР = ЭЦСИЙН САР (2026-12-21) ═══════════════════════
 {
   const { payLeftFinalToday, monthPayBreakdown } = F;

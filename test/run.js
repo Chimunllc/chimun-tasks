@@ -21202,6 +21202,10 @@ async function swFetchTests() {
   ok(/staffLoanDeduct\(r\.k, month\)/.test(am), 'scan: ирцийн хүснэгт зээлийн суутгалтай');
   const up = src.slice(src.indexOf('async function staffLoanUpsert'), src.indexOf('async function staffLoanUpsert') + 800);
   ok(/staffLoansErr/.test(up) && /staffLoansFetch\(\)/.test(up), 'scan: зээл хадгалахын өмнө дахин уншина, ачаалаагүй бол хадгалахгүй');
+  const mp = src.slice(src.indexOf('function myPayCardHtml('), src.indexOf('function renderMyAttend('));
+  ok(/staffLoanDeduct\(key, month\)/.test(mp), 'scan: ажилтны өөрийн цалингийн карт зээлийн суутгалтай');
+  const ma = src.slice(src.indexOf('function renderMyAttend('), src.indexOf('function renderMyAttend(') + 600);
+  ok(/ensureStaffLoans\(\)/.test(ma), 'scan: «Миний ирц» зээлийн жагсаалтыг ачаална');
 }
 
 // ═══ 🚪 АЖЛААС ГАРСАН САР = ЭЦСИЙН САР (2026-12-21) ═══════════════════════
@@ -26125,6 +26129,21 @@ async function swFetchTests() {
     run(`state.me = '${K2}'; state.myPayRecs = { '${SEP}': state.attMonthRecs.filter(r => r.member_key === '${K2}') };`);
     const cardK2 = run(`myPayCardHtml(findMember('${K2}'))`);
     ok(/⚠ Торгууль · тасалсан 1/.test(cardK2) && /−45,455/.test(cardK2) && /Нормоос 8ц( 0м)? дутуу/.test(cardK2), '⛔ карт: хуваарьт өдөр ирээгүй ажилтан — 8ц дутуу хасагдсан (1×) БА −45,455₮ торгууль (0.5×) = нийт 1.5 өдөр');
+    // 🏦 Ажилтны өөрийн карт: зээлийн суутгал гарт очихоос хасагдана, «Миний зээл» үлдэгдэл харагдана (2026-12-21)
+    {
+      const keepLoans = st.staffLoans;
+      const totOf = h => Number((h.match(/class="pay-total">([\d,]+)/) || [])[1].replace(/,/g, ''));
+      run(`state.staffLoans = [{ id: 'tl1', person_key: personKey(findMember('${K2}')), total: 1000000, monthly: 300000, start: '2026-08' }];`);
+      const cardL = run(`myPayCardHtml(findMember('${K2}'))`);
+      ok(/🏦 Зээлийн суутгал · 2-р төлөлт/.test(cardL) && /−300,000/.test(cardL), 'карт: зээлийн суутгалын мөр (2-р төлөлт, −300,000)');
+      eq(totOf(cardL), totOf(cardK2) - 300000, '⛔ карт: гарт очих = бодогдсон − зээлийн суутгал');
+      ok(cardL.indexOf('🏦 Зээлийн суутгал') < cardL.indexOf('Нийт гарт очих'), 'карт: зээлийн мөр нийлбэрээс ӨМНӨ');
+      ok(/Миний зээл/.test(cardL) && /Үлдэгдэл <b>400,000/.test(cardL) && /2026-10 сард <b>300,000₮?<\/b> суутгана/.test(cardL) && /2 сар үлдсэн/.test(cardL), 'карт: «Миний зээл» — үлдэгдэл 400,000, дараа сард 300,000, ~2 сар');
+      ok(!/style="/.test(cardL.replace(/<img[^>]*>/g, '')), 'дизайн: зээлийн хайрцаг inline style-гүй');
+      run(`state.staffLoans = [{ id: 'tl2', person_key: personKey(findMember('${K2}')), total: 600000, monthly: 300000, start: '2026-08' }];`);
+      ok(/✓ Зээл дууссан/.test(run(`myPayCardHtml(findMember('${K2}'))`)), 'карт: сүүлийн суутгалын сард «✓ Зээл дууссан»');
+      st.staffLoans = keepLoans;
+    }
     // ⛔ НЭГ ЦАГИЙН ҮНЭ ИЛ (CEO 2026-12-05): «Нэг цагийн үнэ · суурь ÷ норм» мөр + дутуу/илүү цаг «N × үнэ» — самбар, карт хоёулаа
     {
       const sal = run(`(state.salaries || {})['${K2}']`), hr = Math.round(sal / 176);

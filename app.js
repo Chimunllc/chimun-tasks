@@ -12238,7 +12238,18 @@ function renderOrders() {
   }
   const _ls = leadStats(_sumE.map(e => e.o));
   const _kpi = (cls, label, big, small, title) => `<div class="okpi${cls ? ' ' + cls : ''}"${title ? ` title="${escapeHtml(title)}"` : ''}><span class="okpi-l">${label}</span><b class="okpi-v">${big}</b><span class="okpi-s">${small}</span></div>`;
-  const kpis = `<div class="okpis" aria-label="Тойм">${_kpi('okpi-n', `Захиалга · ${escapeHtml(_kAll ? _pr.tag : _kLbl)}`, saleN.toLocaleString('mn-MN') + _cmpN,
+  // 2026-12-21 (ҮАХ захирал): «Буцаалт · барьцаа» таб → борлуулалт биш, БУЦААХ мөнгийг харуулна
+  //   (барьцаа буцаах захиалгын тоо, буцаах барьцааны нийт дүн, бусад буцаалт). Тоо = orderRefundDue
+  //   (жагсаалтын шүүлттэй ижил). ⛔ Зөвхөн харагдац — мөнгөний тооцоо, Авлага, тайланд нөлөөлөхгүй.
+  const _rfqKpis = () => {
+    let depN = 0, depSum = 0, restN = 0, restSum = 0;
+    shown.forEach(e => { const r = orderRefundDue(e.o); if (r.dep > 0) { depN++; depSum += r.dep; } if (r.rest > 0) { restN++; restSum += r.rest; } });
+    return `<div class="okpis" aria-label="Тойм">${
+      _kpi('okpi-rfq okpi-rfq-dep', 'Барьцаа буцаах', `${depN.toLocaleString('mn-MN')} захиалга`, `жагсаалтад нийт ${shown.length.toLocaleString('mn-MN')} захиалга`, 'Буцааж дуусаагүй барьцаатай захиалгын тоо.')}${
+      _kpi('okpi-rfq okpi-rfq-dep', 'Буцаах барьцааны нийт дүн', fmtMoney(depSum), 'суутгал хассан, буцаах ёстой барьцаа', 'Эвдрэл, дутагдлын суутгал хассан, буцаагаагүй барьцааны нийлбэр.')}${
+      _kpi('okpi-rfq', 'Бусад буцаах мөнгө', fmtMoney(restSum), `цуцлалт, илүү төлөлт · ${restN.toLocaleString('mn-MN')} захиалга`, 'Цуцалсан захиалгын төлсөн мөнгө ба илүү төлөлт (барьцаанаас бусад).')}</div>`;
+  };
+  const kpis = _fk === 'rfq' && _seeMoney ? _rfqKpis() : `<div class="okpis" aria-label="Тойм">${_kpi('okpi-n', `Захиалга · ${escapeHtml(_kAll ? _pr.tag : _kLbl)}`, saleN.toLocaleString('mn-MN') + _cmpN,
       _ls.median == null ? 'баталгаажсан' : `арга хэмжээнээс дунджаар ${_ls.median} хоногийн өмнө захиалдаг`,
       _ls.median == null ? '' : `Захиалга ирсэн өдрөөс арга хэмжээ хүртэлх хоног (медиан). ${_ls.sameDay} нь тэр өдрөө, ${_ls.within2} нь 2 хоногийн дотор, ${_ls.over14} нь 2 долоо хоногоос эрт ирсэн.`)}${
     _seeMoney ? _kpi('okpi-rev', `Борлуулалт · ${escapeHtml(_kAll ? _pr.tag : _kLbl)}`, `<span class="osum-rev">${fmtMoney(sumTotal)}</span>${_cmpS}`, 'ноорог, цуцалсан ороогүй', 'Барьцаа хасагдсан (буцаадаг тул орлого биш).') : ''}${

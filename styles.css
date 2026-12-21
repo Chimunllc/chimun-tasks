@@ -9984,7 +9984,7 @@ select.no-asar-len {
 .pb-st-no { background: var(--panel-hover); color: var(--muted); }
 .pb-st-none { background: transparent; color: var(--muted); }
 /* 🏦 Ажилчдын зээл (2026-12-21) — суутгалын чип, картын мөр, самбарын доорх хүснэгт */
-.pb-st-loan { background: var(--primary-soft, rgba(124,58,237,.1)); color: var(--primary); }
+.pb-st-loan { background: var(--primary-soft); color: var(--primary); }
 .pay-loan .pay-lbl, .pay-loan .pay-val { color: var(--primary); }
 .pb-loans { margin-top: var(--space-3); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: var(--space-2) var(--space-3); }
 .pb-loans > summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
@@ -9995,8 +9995,10 @@ select.no-asar-len {
 .ln-t th:first-child, .ln-t td:first-child { text-align: left; }
 .ln-t .ln-sum td { font-weight: 800; border-bottom: 0; }
 .ln-t .ln-done td { color: var(--muted); }
-.ln-bar { display: inline-block; width: 90px; height: 6px; border-radius: 4px; background: var(--panel-hover); overflow: hidden; vertical-align: middle; }
-.ln-bar i { display: block; height: 100%; background: var(--primary); }
+.ln-bar { display: inline-block; width: 90px; height: 6px; vertical-align: middle; appearance: none; -webkit-appearance: none; border: 0; border-radius: 4px; background: var(--panel-hover); overflow: hidden; }
+.ln-bar::-webkit-progress-bar { background: var(--panel-hover); border-radius: 4px; }
+.ln-bar::-webkit-progress-value { background: var(--primary); border-radius: 4px; }
+.ln-bar::-moz-progress-bar { background: var(--primary); border-radius: 4px; }
 .ln-acts { margin-top: var(--space-2); display: flex; gap: var(--space-2); }
 .ln-hint { margin-top: var(--space-2); font-size: var(--fs-xs); }
 .ln-row { display: flex; gap: var(--space-2); }

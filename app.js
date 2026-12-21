@@ -17867,7 +17867,7 @@ function staffLoansSectionHtml(ym) {
   const rows = loans.map(l => ({ l, p: staffLoanPlan(l, ym) }))
     .sort((a, b) => b.p.left - a.p.left || String(nm(a.l.person_key)).localeCompare(String(nm(b.l.person_key)), 'mn'));
   const sum = rows.reduce((t, x) => ({ total: t.total + x.p.total, cur: t.cur + x.p.cur, through: t.through + x.p.through, left: t.left + x.p.left }), { total: 0, cur: 0, through: 0, left: 0 });
-  const bar = (p) => `<span class="ln-bar"><i style="width:${p.total ? Math.round(p.through / p.total * 100) : 0}%"></i></span>`;
+  const bar = (p) => `<progress class="ln-bar" max="100" value="${p.total ? Math.round(p.through / p.total * 100) : 0}"></progress>`;
   const tr = rows.map(({ l, p }) => `<tr${p.left <= 0 ? ' class="ln-done"' : ''}>
       <td><b>${escapeHtml(nm(l.person_key))}</b>${p.started ? '' : `<div class="pb-dim">${escapeHtml(l.start || '')}-аас эхэлнэ</div>`}</td>
       <td>${fmtMoney(p.total)}</td>

@@ -41877,6 +41877,70 @@ function orderMoneyBreakdown(o) {
   const total = totRaw > 0 ? totRaw : (rentalNet + deposit);
   return { days, subtotal, discount, delivFee, delivLbl, offFee, setupFee, deposit, rentalNet, total };
 }
+/* ҮНИЙН САНАЛЫН БҮЛЭГ (2026-12-22, COO): мөрүүдийг «Тайз · Дэлгэц · Дуу, гэрэл…» гэж бүлэглэж,
+   тайзны каркасын хэсгүүдийг (3м, 2м, булан, хөл) НЭГ мөр болгоно.
+   ⚠ ЗӨВХӨН ХАРУУЛАХ давхарга — захиалгын items, агуулах, гэрээ хэсэг бүрээрээ хэвээр;
+     мөрүүдийн нийлбэр нэгтгэхийн өмнөхтэй ЯГ тэнцэнэ. */
+const QUOTE_SEC_OF_CAT = {
+  'Хөгжим': 'Дуу, гэрэл', 'Хөгжмийн багц': 'Дуу, гэрэл', 'Гэрэлтүүлэг': 'Дуу, гэрэл', 'Тайзны гэрэлтүүлэг': 'Дуу, гэрэл', 'Эффект': 'Дуу, гэрэл',
+  'Майхан': 'Асар, майхан', 'Асар': 'Асар, майхан', 'Татдаг асар': 'Асар, майхан', 'Сүүдрэвч': 'Асар, майхан',
+};
+const QUOTE_SEC_EN = {
+  'Тайз': 'Stage', 'Дэлгэц': 'Screen', 'Дуу, гэрэл': 'Sound & lighting', 'Асар, майхан': 'Tents', 'Бусад': 'Other',
+  'Үйлчилгээ': 'Services', 'Ширээ, сандал, бүтээлэг': 'Tables, chairs & linen', 'Аяны хэрэгсэл': 'Camping gear',
+  'Ресторан хэрэгсэл': 'Catering equipment', 'Засал, тохижилт': 'Decoration', 'Чимэглэлийн гэрэл': 'Decorative lighting',
+  'Хөгжөөнт тоглоом': 'Games', 'Эрчим хүч, цахилгаан': 'Power', 'Халаалт, агааржуулалт': 'Heating & ventilation',
+};
+function quoteIsTruss(r) {
+  const n = String((r && r.name) || '');
+  return /карказ|каркас/i.test(n) && !/асар|асры|майхан|сүүдрэвч|багц/i.test(n) && !r.pkg && !r.bd && !r.once;
+}
+function quoteSectionOf(r) {
+  const n = String((r && r.name) || ''), c = String((r && r.cat) || '').trim();
+  if (quoteIsTruss(r)) return 'Тайз';
+  if (/дэлгэц/i.test(n)) return 'Дэлгэц';
+  if (c) return QUOTE_SEC_OF_CAT[c] || c;
+  if (bqIsService(n)) return 'Үйлчилгээ';
+  const g = (_HIST_CAT_KW.find(kv => kv[0].test(_histNormAgg(n))) || [])[1] || 'Бусад';   // каталогт олдоогүй мөр — нэрээр нь
+  return QUOTE_SEC_OF_CAT[g] || g;
+}
+// Каркасын 2+ мөрийг нэг болгоно: нийт метр + хэсгүүдийн жагсаалт. Нэг төрөл бол хэвээр (тоо ширхэг нь харагдана).
+function quoteMergeTruss(rows) {
+  const parts = rows.filter(quoteIsTruss);
+  if (parts.length < 2) return rows;
+  const byLen = new Map(), other = new Map();
+  parts.forEach(r => {
+    const m = r.name.match(/(\d+(?:[.,]\d+)?)\s*(?:метр|м)(?![а-яёөү²2])/i);
+    if (m) { const l = Number(m[1].replace(',', '.')); byLen.set(l, (byLen.get(l) || 0) + r.qty); return; }
+    const k = r.name.replace(/тайзн?ы?н?\s+|карказ|каркас/gi, ' ').replace(/\s+/g, ' ').trim() || r.name;
+    other.set(k, (other.get(k) || 0) + r.qty);
+  });
+  const lens = [...byLen].sort((a, b) => b[0] - a[0]), oth = [...other];
+  const meters = Math.round(lens.reduce((s, [l, q]) => s + l * q, 0) * 100) / 100;
+  const enPart = k => /шоо/i.test(k) ? 'cube corner' : /дугуй/i.test(k) ? 'round corner' : /хөл/i.test(k) ? 'base' : enText(k);
+  const merged = {
+    qty: 1, price: parts.reduce((s, r) => s + r.price * r.qty, 0), bd: 0, once: 0, cat: 'Тайз',
+    name: 'Тайзны каркас' + (meters ? ` — нийт ${meters} метр` : ''),
+    nameEn: 'Stage truss' + (meters ? ` — ${meters} m total` : ''),
+    sub: [...lens.map(([l, q]) => `${l}м×${q}`), ...oth.map(([k, q]) => `${k} ${q}`)].join(' · '),
+    subEn: [...lens.map(([l, q]) => `${l}m×${q}`), ...oth.map(([k, q]) => `${enPart(k)} ${q}`)].join(' · '),
+    th: (parts.find(r => r.th) || {}).th || '',
+  };
+  const at = rows.indexOf(parts[0]);
+  return rows.flatMap((r, i) => i === at ? [merged] : (quoteIsTruss(r) ? [] : [r]));
+}
+// → [{ name, rows, sum }] — бүлгийн дараалал = захиалгад эхэлж орсон дараалал, «Бусад» хамгийн сүүлд.
+function quoteSections(rows, days) {
+  const secs = new Map();
+  quoteMergeTruss(rows).forEach(r => {
+    const k = quoteSectionOf(r);
+    if (!secs.has(k)) secs.set(k, { name: k, rows: [], sum: 0 });
+    const s = secs.get(k);
+    s.rows.push(r); s.sum += itemRentLine({ price: r.price, qty: r.qty, bdays: r.bd, once: r.once }, days);
+  });
+  const all = [...secs.values()];
+  return [...all.filter(s => s.name !== 'Бусад'), ...all.filter(s => s.name === 'Бусад')];
+}
 async function buildOrderQuote(o, lang) {
   const C = meventLegal(), QP = meventPayFor(o), now = new Date(), valid = new Date(now.getTime() + 14 * 86400000);
   const items = (o.items || []);
@@ -41888,14 +41952,27 @@ async function buildOrderQuote(o, lang) {
     const prod = productOf(it) || {};
     return {
       qty: Number(it.qty) || 1, price: Number(it.price) || 0, bd: itemBundleDays(it), once: itemOnce(it) ? 1 : 0,
-      name: it.name || '', nameEn: enProdName(prod, it.name || ''),
+      name: it.name || '', nameEn: enProdName(prod, it.name || ''), cat: prod.category || '', pkg: isPackage(prod),
       th: prod.photo ? await quoteThumbUrl(prod.photo) : '',
     };
   }));
-  const itemRowsFor = (en) => itemRows0.map((r, i) => {
+  const quoteSecs = quoteSections(itemRows0, days);
+  const itemRowHtml = (r, i, en) => {
+    const sub = en ? r.subEn : r.sub;
     const pic = r.th ? `<img class="it-th" src="${escapeHtml(r.th)}" alt="">` : '<span class="it-th it-th-x"></span>';
-    return `<tr><td class="ctr">${i + 1}</td><td><div class="it-wrap">${pic}<span>${escapeHtml(en ? r.nameEn : r.name)}</span></div></td><td class="ctr">${r.qty}</td><td class="ctr">${days}</td><td class="rt">${fmtMoney(r.price)}${r.bd ? `<br><small>${en ? r.bd + '-day price' : r.bd + ' хоногийн үнэ'}</small>` : ''}${r.once ? `<br><small>${en ? 'one-time' : 'нэг удаагийн'}</small>` : ''}</td><td class="rt">${fmtMoney(itemRentLine({ price: r.price, qty: r.qty, bdays: r.bd, once: r.once }, days))}</td></tr>`;
-  }).join('');
+    return `<tr><td class="ctr">${i + 1}</td><td><div class="it-wrap">${pic}<span>${escapeHtml(en ? r.nameEn : r.name)}${sub ? `<small class="it-sub">${escapeHtml(sub)}</small>` : ''}</span></div></td><td class="ctr">${r.qty}</td><td class="ctr">${days}</td><td class="rt">${fmtMoney(r.price)}${r.bd ? `<br><small>${en ? r.bd + '-day price' : r.bd + ' хоногийн үнэ'}</small>` : ''}${r.once ? `<br><small>${en ? 'one-time' : 'нэг удаагийн'}</small>` : ''}</td><td class="rt">${fmtMoney(itemRentLine({ price: r.price, qty: r.qty, bdays: r.bd, once: r.once }, days))}</td></tr>`;
+  };
+  // Ганц бүлэгтэй бол гарчиг, дэд дүн илүүц; нэг мөртэй бүлэгт дэд дүн давхардана.
+  const itemRowsFor = (en) => {
+    let n = 0;
+    const heads = quoteSecs.length > 1;
+    return quoteSecs.map(s => {
+      const nm = escapeHtml(en ? (QUOTE_SEC_EN[s.name] || enText(s.name)) : s.name);
+      return (heads ? `<tr class="q-sec"><td colspan="6">${nm}</td></tr>` : '')
+        + s.rows.map(r => itemRowHtml(r, n++, en)).join('')
+        + (heads && s.rows.length > 1 ? `<tr class="q-sub"><td colspan="5" class="rt">${nm}${en ? ' subtotal' : ' — дүн'}</td><td class="rt">${fmtMoney(s.sum)}</td></tr>` : '');
+    }).join('');
+  };
   // ⭐ Мөнгөний задаргаа — ГАНЦ эх сурвалж orderMoneyBreakdown (гэрээ/картатай ЯГ ижил тоо).
   const _B = orderMoneyBreakdown(o);
   const subtotal = _B.subtotal, total = _B.total, deposit = _B.deposit, setupFee = _B.setupFee,
@@ -42086,6 +42163,9 @@ ${T.phone}: 7755-1010 &nbsp;·&nbsp; <a href="https://mevent.mn" style="color:#0
   .it-th{width:38px;height:38px;flex:0 0 38px;object-fit:contain;background:#FAF9F5;border:1px solid #E9ECF1;border-radius:6px;padding:2px;display:block}
   .it-th-x{background:#F1F3F6}
   table.items tbody tr:nth-child(even){background:#FAFBFC}
+  .it-sub{display:block;color:#6b7280;font-size:11px;margin-top:2px}
+  table.items tbody tr.q-sec td{background:#F1F3F6;color:#0B1F3A;font-family:'Manrope',Arial,sans-serif;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:6px 12px;break-after:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  table.items tbody tr.q-sub td{background:#fff;color:#0B1F3A;font-weight:700}
   .settle{display:flex;gap:20px;margin-top:16px;align-items:flex-start}
   .settle-info{flex:1.1}
   .settle-tot{flex:1;max-width:330px}

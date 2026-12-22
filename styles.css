@@ -7524,13 +7524,41 @@ details[open] .sc-adv-sum::before { content:'▾ '; }
 /* Засвартай бараа — эвдэрсэн бараа өөрийн дамжлагатай */
 .repair-bar { margin: 8px 0 2px; padding: 9px 12px; background: rgba(220,38,38,.06); border: 1px solid rgba(220,38,38,.25); border-radius: 10px; }
 .repair-bar-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: var(--fs-md); }
-.repair-list { display: flex; flex-direction: column; gap: 6px; margin-top: 9px; }
-.repair-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 9px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; font-size: var(--fs-sm); }
-.repair-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--d); flex: 0 0 auto; }
-.repair-name { font-weight: 600; color: var(--text); }
-.repair-meta { color: var(--muted); flex: 1 1 auto; min-width: 0; }
-.repair-who { color: var(--text); font-weight: 600; white-space: nowrap; }
-@media (max-width: 700px) { .repair-meta { flex-basis: 100%; } }
+/* 🔧 Засвартай бараа (2026-12-22) */
+.rp-wrap { max-width: 1080px; margin: 0 auto; padding: var(--space-2) 0; }
+.rp-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--border); margin-bottom: var(--space-3); scrollbar-width: none; }
+.rp-tab { flex: 0 0 auto; min-height: 44px; padding: 10px var(--space-3); border: none; border-bottom: 2px solid transparent; background: none; color: var(--text-soft); font: inherit; font-size: var(--fs-md); cursor: pointer; white-space: nowrap; }
+.rp-tab.on { color: var(--ord-primary); font-weight: 600; border-bottom-color: var(--ord-primary); }
+.rp-tab-n { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); background: var(--panel-hover); border-radius: var(--r-full); padding: 1px 7px; }
+.rp-kpis { margin-bottom: var(--space-3); }
+.rp-row { display: flex; align-items: center; gap: var(--space-3); padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); margin-bottom: var(--space-2); }
+.rp-mid { flex: 1 1 auto; min-width: 0; }
+.rp-nm { font-weight: 600; color: var(--text); }
+.rp-meta { font-size: var(--fs-sm); color: var(--muted); margin-top: 2px; }
+.rp-tag { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 600; border-radius: var(--r-full); padding: 3px 10px; white-space: nowrap; color: var(--muted); background: var(--panel-hover); }
+.rp-tag.is-wait { color: var(--warn-ink); background: color-mix(in srgb, var(--warn) 18%, var(--panel)); }
+.rp-tag.is-work { color: var(--ord-primary); background: color-mix(in srgb, var(--ord-primary) 12%, var(--panel)); }
+.rp-tag.is-ok { color: var(--ok-ink); background: color-mix(in srgb, var(--ok) 14%, var(--panel)); }
+.rp-tag.is-bad { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--panel)); }
+.rp-pts { flex: 0 0 auto; font-size: var(--fs-sm); font-weight: 700; color: var(--ok-ink); white-space: nowrap; }
+.rp-acts { display: flex; gap: 6px; flex: 0 0 auto; }
+.rp-acts .btn { white-space: nowrap; }
+.modal-bg.rf-bg { z-index: 9600; }
+.rf-qty { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.rf-qty input { width: 76px; min-height: 40px; text-align: center; font-size: var(--fs-md); font-weight: 700; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); }
+.rf-of { color: var(--muted); font-size: var(--fs-sm); }
+.sa-chip-wrap.rf-who { margin-bottom: var(--space-3); max-height: 232px; }
+.rf-who .sa-help-chip { min-height: 40px; color: var(--text); font-family: inherit; }
+.rf-who .sa-help-chip.on { color: #fff; }
+.rf-who .sa-help-chip[hidden] { display: none; }
+.rf-sum { margin-top: var(--space-2); padding: 11px 13px; border-radius: 12px; font-size: var(--fs-sm); color: var(--ok-ink); background: color-mix(in srgb, var(--ok) 12%, var(--panel)); }
+.rf-sum.is-off { color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, var(--panel)); }
+@media (max-width: 860px) {
+  .rp-row { flex-wrap: wrap; }
+  .rp-mid { flex: 1 1 60%; }
+  .rp-acts { width: 100%; }
+  .rp-acts .btn { flex: 1 1 auto; padding-left: 6px; padding-right: 6px; }
+}
 
 /* Буцаан авалтын тоолол */
 .rc-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; max-height: 260px; overflow: auto; }

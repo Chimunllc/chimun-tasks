@@ -22831,7 +22831,7 @@ async function swFetchTests() {
   const NAV_LAYOUT = [
     ['work', ['dashboard', 'mine', 'myattend', 'myexpenses', 'delegated', 'ideas']],
     ['nav-group-sales', ['orders', 'nomaad', 'catering', 'missedcalls', 'customers']],
-    ['nav-group-inventory', ['products', 'ps_stock', 'stockcount', 'purchases', 'writeoff', 'ps_catalog', 'ps_price', 'ps_cost']],
+    ['nav-group-inventory', ['products', 'ps_stock', 'stockcount', 'purchases', 'repairs', 'writeoff', 'ps_catalog', 'ps_price', 'ps_cost']],
     ['nav-group-finance', ['finance', 'receivables', 'vat', 'acct', 'coosalary', 'accounts']],
     ['nav-group-marketing', ['ads', 'marketing']],
     ['nav-group-hr', ['attendance', 'salary', 'performance', 'access']],
@@ -30496,4 +30496,106 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   ok(calls.some(c => /disablePullRequestAutoMerge.*"id":"N2"/.test(c)) && !calls.some(c => /enablePullRequestAutoMerge.*"N2"/.test(c)), 'pr-guard ажиллагаа: мэдрэмтгий PR-д auto-merge унтарна');
   ok(!calls.some(c => /\/pulls\/3\/|issues\/3\//.test(c)), 'pr-guard ажиллагаа: хамтрагч биш хүний PR-д хүрэхгүй');
   ok(calls.filter(c => /^POST \/repos\/o\/r\/issues\/[12]\/comments$/.test(c)).length === 2, 'pr-guard ажиллагаа: PR бүрт тайлбар бичнэ');
+});
+
+// ═══ 🔧 ЗАСВАРТАЙ БАРАА + ЗАСВАРЫН ОНОО (2026-12-22, COO) ═══════════════════
+(globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {
+  const run = (c) => vm.runInContext(c, sandbox), st = run('state');
+  const KEYS = ['repairs', 'products', 'me', 'isCEO', 'memberPerms', 'rolePerms', 'repairTab', 'closedMonths', 'tasks', 'evaluations'];
+  const keep = {}; KEYS.forEach(k => { keep[k] = st[k]; });
+  const fns = ['fetch', 'loadProductsCatalog', 'render', 'showToast', 'loadClosedMonths'], keepF = {}; fns.forEach(k => { keepF[k] = sandbox[k]; });
+  try {
+    // ① Оноо — цэвэр функц
+    const P = run('repairPtsForQty'), BY = run('repairPtsByPerson'), NEXT = run('repairPtsNext');
+    eq([0, 1, 2, 5, 6, 31].map(P), [0, 5, 10, 10, 15, 15], 'засварын оноо: 1ш=5, 2–5ш=10, 6ш+=15');
+    const fx = (id, qty, day, who) => ({ id, qty, status: 'fixed', fixed_by: who[0], fixed_at: day + 'T03:00:00Z', fix_note: `ok ⟦FX|${JSON.stringify(who)}⟧` });
+    eq(BY('2026-12', [fx('a', 2, '2026-12-22', ['A', 'B'])]), { A: { pts: 5, n: 1 }, B: { pts: 5, n: 1 } }, 'засварын оноо: зассан хүмүүст тэнцүү хуваагдана');
+    eq(BY('2026-11', [fx('a', 2, '2026-12-22', ['A'])]), {}, 'засварын оноо: зөвхөн зассан сард');
+    eq(BY('2027-01', [{ ...fx('a', 1, '2026-12-31', ['A']), fixed_at: '2026-12-31T20:00:00Z' }]).A.pts, 5, 'засварын оноо: сар нь УБ цагаар');
+    const one = []; for (let i = 0; i < 12; i++) one.push(fx('r1__p' + i, 1, '2026-12-' + String(10 + i), ['A']));
+    eq(BY('2026-12', one).A.pts, 15, 'засварын оноо: нэг бичлэгийг нэг нэгээр нь дарж оноо үржүүлэхгүй');
+    eq(NEXT({ id: 'r1' }, 3, one.slice(0, 1)), 5, 'засварын оноо: хэсэгчилсэн дараагийн өсөлт');
+    eq(BY('2026-12', [{ id: 'o', qty: 1, status: 'fixed', fixed_by: 'OLD', fixed_at: '2026-12-01T03:00:00Z' }]).OLD.pts, 5, 'засварын оноо: тэмдэггүй бичлэгт fixed_by');
+    eq(BY('2026-12', [{ ...fx('w', 9, '2026-12-22', ['A']), status: 'written_off' }]), {}, 'засварын оноо: засагдаагүйд оноо байхгүй');
+
+    // ② Бонус/цалинд орно, мөрүүд нийлбэртэй таарна
+    const sp = run('stagePayByPerson')([], '2026-12', {}, [fx('a', 1, '2026-12-22', ['A'])]).A, rate = run('stagePointRate')();
+    eq([sp.pts, sp.repFee, sp.total], [5, 5 * rate, 5 * rate], 'засварын оноо: нийт оноо ба бонуст орно');
+    const rows = []; run('stageBonusRowsHtml')(sp, sp.total, (l, v) => { rows.push([l, v]); return ''; }, 'Дамжлага');
+    eq(rows.length, 1, 'засварын оноо: цалинд өөрийн мөртэй'); ok(/Засварын оноо/.test(rows[0][0]) && rows[0][1].includes(run('fmtMoney')(sp.total)), 'засварын оноо: мөрийн дүн = бонус');
+    eq(run('stagePayByPerson')([], '2026-12', {}, []), {}, 'засварын оноо: засвар байхгүй бол өөрчлөлтгүй');
+
+    // ③ БИЧИЛТ — серверт ҮНЭХЭЭР илгээх бие
+    st.isCEO = true; st.me = 'ME'; st.closedMonths = {};
+    const prod = { sku: 'S1', id: 'S1', name: 'Сандал', stock: 50, broken: 4, maintenance: 0, qty_mevent: 30, qty_chimun: 20, qty_nomaad: 0, qty_catering: 0, stock_locked_at: '2026-10-01', stock_opened_at: '2026-10-01', stock_approved_at: '2026-10-01' };
+    let calls, claimEmpty = false, prodFail = false;
+    sandbox.loadProductsCatalog = () => {}; sandbox.render = () => {}; sandbox.showToast = (m) => { calls.push(['toast', String(m)]); };
+    sandbox.loadClosedMonths = async () => ({});
+    sandbox.fetch = async (u, o) => {
+      const url = String(u), method = (o && o.method) || 'GET', body = o && o.body ? JSON.parse(o.body) : null;
+      if (method !== 'GET') calls.push([method, url.replace(/^.*\/rest\/v1\//, ''), body]);
+      const okr = (v) => ({ ok: true, status: 200, json: async () => v, text: async () => '' });
+      if (/\/products\?sku=/.test(url)) return okr([{ stock: 50, broken: 6, maintenance: 0, qty_mevent: 30, qty_chimun: 20, qty_nomaad: 0, qty_catering: 0 }]);
+      if (/\/products\?on_conflict/.test(url) && prodFail) return { ok: false, status: 500, json: async () => ({}), text: async () => 'x' };
+      if (/\/repairs\?id=/.test(url) && /status=in/.test(url)) return okr(claimEmpty ? [] : [{ id: 'x' }]);
+      if (/\/repairs\?select/.test(url)) return okr(st.repairs);
+      return okr([]);
+    };
+    const go = async (rec, fn) => { calls = []; st.products = [{ ...prod }]; st.repairs = [rec]; await fn(); return calls; };
+    const AR = run('advanceRepair'), of = (c, m, re) => c.filter(x => x[0] === m && re.test(x[1]));
+    const R = { id: 'r1', sku: 'S1', product_name: 'Сандал', qty: 3, status: 'pending', order_number: 77, note: '' };
+    let c = await go({ ...R }, () => AR('r1', 'fixed', { photos: ['u'], note: 'хөл', qty: 3, fixers: ['A', 'B'] }));
+    let b = of(c, 'PATCH', /^repairs/)[0];
+    ok(/id=eq\.r1&status=in\.\(pending,in_progress\)&qty=eq\.3/.test(b[1]), 'зассан: зөвхөн хүлээж буй, тоо нь хэвээр мөрийг өөрчилнө (давхар дарахаас)');
+    eq([b[2].status, b[2].fixed_by, b[2].fix_note, b[2].fix_photos], ['fixed', 'A', 'хөл ⟦FX|["A","B"]⟧', ['u']], 'зассан: төлөв, зассан хүмүүс, зураг серверт ҮНЭХЭЭР илгээгдэнэ');
+    b = of(c, 'POST', /^products/)[0][2];
+    eq([b.stock, b.broken], [50, 3], 'зассан: эвдэрсэн тоо СЕРВЕРИЙН сүүлийн утгаас (6) хасагдана, нийт нөөц хэвээр');
+
+    c = await go({ ...R }, () => AR('r1', 'fixed', { photos: ['u'], qty: 1, fixers: ['A'] }));
+    eq(of(c, 'PATCH', /^repairs/)[0][2].qty, 2, 'хэсэгчилсэн: эх бичлэг үлдсэн 2ш-тэйгээ хүлээнэ');
+    b = of(c, 'POST', /^repairs/)[0][2];
+    ok(b.id.startsWith('r1__p') && b.qty === 1 && b.status === 'fixed' && b.fixed_by === 'A', 'хэсэгчилсэн: зассан 1ш өөрийн мөртэй');
+    eq(of(c, 'POST', /^products/)[0][2].broken, 5, 'хэсэгчилсэн: зөвхөн 1ш нөөцөд буцна');
+
+    c = await go({ ...R }, () => AR('r1', 'written_off', { photos: ['u'], note: 'хугарсан', qty: 3 }));
+    b = of(c, 'POST', /^products/)[0][2];
+    eq([b.stock, b.broken, b.qty_mevent, b.qty_chimun], [47, 3, 27, 20], 'засагдахгүй: нийт БА салбарын тоо хамт хасагдана (эцэслэгдсэн бараанд ч)');
+    ok(!/FX/.test(of(c, 'PATCH', /^repairs/)[0][2].fix_note), 'засагдахгүй: оноо авах хүн бичигдэхгүй');
+
+    claimEmpty = true;
+    c = await go({ ...R }, () => AR('r1', 'fixed', { photos: ['u'], qty: 3, fixers: ['A'] }));
+    eq(of(c, 'POST', /^products/).length, 0, 'зассан: өөр хүн түрүүлсэн бол нөөц ХӨДЛӨХГҮЙ');
+    claimEmpty = false; prodFail = true;
+    c = await go({ ...R }, () => AR('r1', 'fixed', { photos: ['u'], qty: 3, fixers: ['A'] }));
+    b = of(c, 'PATCH', /^repairs/);
+    ok(b.length === 2 && b[1][2].status === 'pending' && b[1][2].fixed_at === null, 'зассан: нөөц хадгалагдаагүй бол бичлэг буцаана (үнэгүй оноо үлдэхгүй)');
+    ok(c.some(x => x[0] === 'toast' && /хадгалагдсангүй/.test(x[1])), 'зассан: алдаа ил харагдана');
+    prodFail = false;
+
+    // ④ Тооллогоор орсон, нөөцөөс хасагдаагүй бичлэг
+    const U = { id: 'u1', sku: 'S1', product_name: 'Сандал', qty: 9, status: 'pending', order_number: null, note: 'Эхний үлдэгдэл — тоолоход эвдэрсэн' };
+    const UND = run('repairUndeducted'), V = run('verifyRepairQty');
+    ok(UND(U) && !UND({ ...U, note: U.note + ' ⟦OUT⟧' }) && !UND(R), 'хасагдаагүй: зөвхөн тооллогын, шалгаагүй бичлэг');
+    c = await go({ ...U }, () => V('u1', 7));
+    b = of(c, 'PATCH', /^repairs/)[0][2];
+    ok(b.qty === 7 && b.note.endsWith('⟦OUT⟧'), 'тоог шалгах: бодит тоо + тэмдэг'); eq(of(c, 'POST', /^products/)[0][2].broken, 13, 'тоог шалгах: 7ш нөөцөөс хасагдана');
+    c = await go({ ...U }, () => V('u1', 0));
+    eq([of(c, 'PATCH', /^repairs/)[0][2].status, of(c, 'POST', /^products/).length], ['void', 0], 'тоог шалгах: 0 бол хаагдаж, нөөц хөдлөхгүй');
+    c = await go({ ...U }, () => V('u1', 999));
+    eq(c.filter(x => x[0] !== 'toast').length, 0, 'тоог шалгах: бүтэн нөөцөөс олныг хасахгүй');
+    c = await go({ ...U }, () => AR('u1', 'fixed', { photos: ['u'], qty: 9, fixers: ['A'] }));
+    eq(of(c, 'POST', /^products/).length, 0, 'хасагдаагүй бичлэгийг зассан: бусад эвдрэлийн тоог БУРУУ бууруулахгүй');
+
+    // ⑤ Эрх ба дэлгэц
+    st.products = [{ ...prod }]; st.repairs = [{ ...R }, { ...U }, fx('f', 1, run('todayStr()'), ['A'])]; st.repairTab = 'all';
+    let h = run('renderRepairs')();
+    ok(/data-to="fixed"/.test(h) && /data-rp-verify="u1"/.test(h) && !/data-rp-verify="r1"/.test(h), 'дэлгэц: «Зассан» ба хасагдаагүйд «Тоог шалгах»');
+    ok(!/⟦/.test(h) && !/style="/.test(h.replace(/<img[^>]*>/g, '')), 'дэлгэц: дотоод тэмдэг ба inline style харагдахгүй');
+    ok(/Энэ сард зассан<\/div><div class="wo-kpi-v">1 /.test(h), 'дэлгэц: энэ сард зассан тоо гарна');
+    st.repairTab = 'fixed'; h = run('renderRepairs')(); ok(!/data-to="fixed"/.test(h) && /✓ Зассан/.test(h), 'дэлгэц: зассан бичлэгт товч байхгүй');
+    st.isCEO = false; st.me = 'nobody'; st.memberPerms = {}; st.rolePerms = {};
+    ok(!run('canSeeRepairs()') && !/rp-row/.test(run('renderRepairs')()), 'эрх: энгийн ажилтанд харагдахгүй');
+    c = await go({ ...R }, () => AR('r1', 'fixed', { photos: ['u'], qty: 3, fixers: ['A'] })); eq(c.filter(x => x[0] !== 'toast').length, 0, 'эрх: эрхгүй хүний дарсан нь бичигдэхгүй');
+    st.memberPerms = { nobody: { 'products.stock': true } }; ok(run('canSeeRepairs()'), 'эрх: «Нөөц, эвдрэл» эрхээр нээгдэнэ');
+  } finally { KEYS.forEach(k => { st[k] = keep[k]; }); fns.forEach(k => { sandbox[k] = keepF[k]; }); }
 });

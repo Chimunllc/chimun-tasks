@@ -30462,6 +30462,83 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   ok(/n8n\/live\/<id>\.json/.test(rulesText()) && /server\/Caddyfile/.test(rulesText()), 'Дүрэм: n8n, Caddy-г PR-аар хүргэх замыг баримтжуулсан');
 }
 
+/* 🔔 ХОНХ (2026-12-22): хуучин ажлын «Үнэлгээ өгнө үү» долоо хоног бүр дахин гардаг байв; шинэ захиалга ажилтанд мэдэгдэнэ. */
+(globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {
+  const run = c => vm.runInContext(c, sandbox);
+  run(`globalThis.__bell = { me: state.me, ceo: state.isCEO, n: state.notifications, t: state.tasks, o: state.appOrders, mp: state.memberPerms, rp: state.rolePerms,
+    mb: state.memberBranches, team: TEAM.slice(), pb: pushBroadcast, cs: canSeeOrders, view: state.view, load: loadAppOrders, toast: showToast, money: canSeeOrderMoney, pend: myPendingCardExpenses }`);
+  const DAY = 864e5, iso = ms => new Date(ms).toISOString(), now = Date.now();
+  try {
+    run(`TEAM.splice(0, TEAM.length,
+      { name: 'Би', phone: '99000001', role: 'Захиалгын ажилтан', level: 60, branches: ['m-event'] },
+      { name: 'Нярав', phone: '99000002', role: 'Агуулахын ахлах / Нярав', level: 60, branches: ['m-event'] },
+      { name: 'Цагийн', phone: '99000003', role: 'Цагийн ажилтан', level: 10, branches: ['m-event'], worker_type: 'daily' },
+      { name: 'Гарсан', phone: '99000004', role: 'Агуулахын ажилтан', level: 40, branches: ['m-event'], status: 'гарсан' },
+      { name: 'Кемп', phone: '99000005', role: 'Кемп менежер', level: 60, branches: ['camp'] },
+      { name: 'Хаалттай', phone: '99000006', role: 'Дууны инженер', level: 40, branches: ['m-event'] });
+      state.memberBranches = {}; state.rolePerms = {}; state.memberPerms = { [personKey(TEAM[5])]: { orders: false } };
+      state.me = personKey(TEAM[0]); state.isCEO = false; canSeeOrders = () => true; state.notifications = []; state.tasks = []; state.appOrders = [];
+      myPendingCardExpenses = () => []; globalThis.__bp = []; pushBroadcast = (k, p) => __bp.push([k, p]);`);
+    const me = run('state.me'), other = run('personKey(TEAM[1])');
+    eq(run('newOrderNotifyKeys()'), [me, other], 'хонх: хүлээн авагч = захиалга хардаг үндсэн ажилтан (цагийн, гарсан, өөр салбар, хаалттай ороогүй)');
+
+    // ── үнэлгээ: зөвхөн сүүлийн 7 хоногт дууссан ──
+    const task = (id, d) => ({ id, title: id, status: 'done', createdBy: me, assignee: other, completed_at: now - d * DAY });
+    sandbox.__t = [task('old', 200), task('new', 1)];
+    run('state.tasks = __t; generateNotifications();');
+    const rate = () => run("state.notifications.filter(n => n.id.startsWith('rate-pending-')).map(n => n.id)");
+    eq(rate(), ['rate-pending-new'], 'хонх: 7 хоногоос өмнө дууссан ажлын үнэлгээ сануулахгүй');
+    run("state.notifications.push({ id: 'rate-pending-old', taskId: 'old', ts: Date.now(), read: false }); generateNotifications();");
+    eq(rate(), ['rate-pending-new'], 'хонх: хуримтлагдсан хуучин үнэлгээ цэвэрлэгдэнэ');
+    ok(Math.abs(run("state.notifications.find(n => n.id === 'rate-pending-new').ts") - (now - DAY)) < 60000, 'хонх: үнэлгээний цаг = ажил дууссан цаг (7 хоногийн дараа дахин гарахгүй)');
+
+    // ── өдөр бүрийн давхар мөр, шийдэгдсэн зүйл ──
+    const T = run('todayStr()'), ctx = (tasks, orders) => ({ today: T, now, tasks: new Map(tasks.map(t => [t.id, t])), orders: new Map(orders.map(o => [o.id, o])) });
+    const stale = (n, c) => F.notifStale(n, c);
+    eq(stale({ id: 'overdue-a-2026-01-01', taskId: 'a' }, ctx([], [])), true, 'хонх: өчигдрийн «хоцорсон» мөр хасагдана');
+    eq(stale({ id: `overdue-a-${T}`, taskId: 'a' }, ctx([{ id: 'a', status: 'open' }], [])), false, 'хонх: өнөөдрийн «хоцорсон» үлдэнэ');
+    eq(stale({ id: `overdue-a-${T}`, taskId: 'a' }, ctx([{ id: 'a', status: 'done' }], [])), true, 'хонх: дууссан ажлын сануулга алга болно');
+    eq(stale({ id: 'assigned-zz', taskId: 'zz' }, ctx([], [])), false, 'хонх: ажил ачаалагдаагүй бол мэдэгдлийг хасахгүй');
+    const od = st => ctx([], [{ id: 'ao-1-2', status: st, stops_at: '2026-01-01' }]);
+    eq(stale({ id: `ord-overdue-return-ao-1-2-${T}` }, od('rented')), false, 'хонх: буцаж ирээгүй захиалга үлдэнэ');
+    eq(stale({ id: `ord-overdue-return-ao-1-2-${T}` }, od('returned')), true, 'хонх: бараа ирмэгц алга болно');
+    eq(stale({ id: 'ord-new-ao-1-2' }, od('canceled')), true, 'хонх: цуцалсан захиалгын мэдэгдэл алга болно');
+
+    // ── шинэ захиалга ──
+    const ord = (id, h, x) => Object.assign({ id, number: 100 + h, customer: 'Болд', status: 'draft', source: 'app', created_by: other, created_at: iso(now - h * 36e5), starts_at: '2027-01-05', stops_at: '2027-01-06', items: [{}, {}], total_mnt: 987654, phone: '88112233' }, x);
+    sandbox.__o = [ord('a', 1), ord('b', 50), ord('mine', 1, { created_by: me }), ord('web', 2, { source: 'm-event-website', created_by: 'site' }), ord('del', 1, { status: 'deleted' })];
+    run(`localStorage.removeItem('notif-seen-orders-' + state.me); state.appOrders = __o; state.notifications = []; generateOrderNotifications();`);
+    const ids = () => run("state.notifications.map(n => n.id)");
+    eq(ids(), ['ord-new-a', 'ord-new-web'], 'хонх: анх удаа зөвхөн 24 цагийнх; өөрийн, устгасан захиалга гарахгүй, сайтынх гарна');
+    const row = run("state.notifications[0]");
+    eq([row.msg, row.sub, row.from], ['Шинэ захиалга #101 · Болд', '01/05 – 01/06 · 2 бараа · ирж авна', 'Нярав бүртгэсэн'], 'хонх: шинэ захиалгын бичвэр');
+    run('state.notifications = []; generateOrderNotifications();');
+    eq(ids(), [], 'хонх: үзсэн захиалга дахин «шинэ» болохгүй');
+    sandbox.__o2 = ord('c', 0);
+    run('state.appOrders.push(__o2); generateOrderNotifications();');
+    eq(ids(), ['ord-new-c'], 'хонх: дараа нь үүссэн захиалга гарна');
+    run('notifyNewOrder(__o2)');
+    const push = run('__bp');
+    eq(push.map(x => x[0]), [other], 'push: бүртгэсэн хүнд өөрт нь очихгүй, цагийн ажилтанд очихгүй');
+    eq(push[0][1].url, './#order-100', 'push: дарахад тухайн захиалга');
+    ok(!/987|88112233|₮/.test(JSON.stringify([push, row])), 'push/хонх: мөнгөн дүн, утас орохгүй');
+    eq([F.orderDeepLink('#order-12'), F.orderDeepLink('#order-x'), F.orderDeepLink('#task-1')], ['12', '', ''], 'холбоос: зөвхөн захиалгын дугаар');
+
+    // ── дарахад нээгдэх ──
+    run("globalThis.__bt = []; showToast = m => __bt.push(m); loadAppOrders = async () => {}; canSeeOrderMoney = () => false; state.view = 'mine';");
+    await run("openOrderByNumber('100')");
+    ok(run('state.view') === 'mine' && /баталгаажаагүй/.test(run('__bt[0]')), 'нээх: ноорог захиалгыг дүн хардаггүй ажилтанд тайлбарлана (хоосон жагсаалт биш)');
+    run("canSeeOrderMoney = () => true;"); await run("openOrderByNumber('100')");
+    eq(run('[state.view, state.ordersSearch, state.ordersFilter]'), ['orders', '100', 'all'], 'нээх: захиалга хайлтаар нээгдэнэ');
+  } finally {
+    run(`TEAM.splice(0, TEAM.length, ...__bell.team); state.me = __bell.me; state.isCEO = __bell.ceo; state.notifications = __bell.n; state.tasks = __bell.t; state.appOrders = __bell.o;
+      state.memberPerms = __bell.mp; state.rolePerms = __bell.rp; state.memberBranches = __bell.mb; pushBroadcast = __bell.pb; canSeeOrders = __bell.cs; state.view = __bell.view; state.ordersSearch = '';
+      loadAppOrders = __bell.load; showToast = __bell.toast; canSeeOrderMoney = __bell.money; myPendingCardExpenses = __bell.pend;`);
+  }
+  const ns = src.slice(src.indexOf('await saveAppOrder(ord);'), src.indexOf('await saveAppOrder(ord);') + 400);
+  ok(/if \(!isEdit\) notifyNewOrder\(ord\)/.test(ns), 'push: зөвхөн ШИНЭ захиалга, амжилттай хадгалсны ДАРАА');
+});
+
 /* pr-guard-ийг ҮНЭХЭЭР ажиллуулна (хуурамч GitHub API): энгийн PR → CI зөвшөөрч auto-merge (тэр commit-д);
    мэдрэмтгий PR → auto-merge унтарч CI зөвшөөрөгдөхгүй; хамтрагч биш хүний PR-д хүрэхгүй. */
 (globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {

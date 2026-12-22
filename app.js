@@ -16683,6 +16683,7 @@ function openAttLeaveModal(preKind) {
     const btn = e.currentTarget; btn.disabled = true;
     try {
       const out = await attLeaveSubmit(read());
+      state.myLeaveMonth = null;   // шинэ хүсэлт одоогийн сарын жагсаалтад шууд харагдана
       close();
       showToast(out.late ? 'Хүсэлт илгээгдлээ — хоцорсон тул ҮАЗ тусгайлан шийднэ' : 'Хүсэлт илгээгдлээ — ҮАЗ баталсны дараа бүртгэгдэнэ', 'success', 4500);
       if (typeof render === 'function') render();
@@ -16702,10 +16703,29 @@ function attLeaveNoneText(key) {
   const soon = String(from) > todayStr() ? String(from).slice(5) + ' өдрөөс эхлэн: ' : '';
   return 'Хүсэлт байхгүй. ' + soon + 'Өдөр бүр ажлын өдөр. ' + ask + ' Хүсэлтгүй, ' + ATT_ABSENT_AT + ' хүртэл ирц бүртгүүлээгүй бол «Тасалсан» болно.';
 }
+/* Хүсэлтийг САР САРААР (2026-12-22): өмнөх сарын хариу энэ сард харагдахгүй, ‹ › -аар эргэж үзнэ. ЦЭВЭР.
+   Одоогийн сар = энэ сарынх + ирээдүйнх + ⏳ хүлээгдэж буй БҮГД (сар нь өнгөрсөн ч болих товч нь алга болохгүй).
+   Өмнөх сар = тэр сартай өдөр давхацсан мөр (сар дамнасан хүсэлт хоёр сард хоёуланд нь). `first` = хамгийн эхний хүсэлттэй сар. */
+function attMyLeaveMonthView(rows, month, today) {
+  const cur = String(today).slice(0, 7), ymF = r => String(r.from_day).slice(0, 7), ymT = r => String(r.to_day || r.from_day).slice(0, 7);
+  const list = (rows || []).filter(r => r && r.source === 'request' && r.status !== 'cancelled');
+  const first = list.reduce((m, r) => (ymF(r) < m ? ymF(r) : m), cur);
+  let ym = /^\d{4}-\d{2}$/.test(String(month || '')) ? String(month) : cur;
+  if (ym > cur) ym = cur;
+  if (ym < first) ym = first;
+  const isCur = ym === cur;
+  const shown = list.filter(r => isCur ? (r.status === 'pending' || ymT(r) >= cur) : (ymF(r) <= ym && ymT(r) >= ym))
+    .sort((a, b) => String(b.from_day).localeCompare(String(a.from_day)));
+  return { month: ym, isCur, first, rows: shown, any: list.length > 0 };
+}
 function attMyLeaveCardHtml(myKey) {
   const cfg = attLeaveCfg(); if (!cfg.from) return '';
-  const mine = attLeaveRowsOf(myKey).filter(r => r.source === 'request' && r.status !== 'cancelled')
-    .sort((a, b) => String(b.from_day).localeCompare(String(a.from_day))).slice(0, 6);
+  const v = attMyLeaveMonthView(attLeaveRowsOf(myKey), state.myLeaveMonth, todayStr()), mine = v.rows;
+  const nav = v.first < todayStr().slice(0, 7) ? `<div class="alv-mnav">
+      <button class="btn ui-raw tp-nav" data-alv-mnav="-1" aria-label="Өмнөх сар" title="Өмнөх сар"${v.month <= v.first ? ' disabled' : ''}>‹</button>
+      <b>${escapeHtml(v.month.slice(0, 4))} оны ${Number(v.month.slice(5))}-р сар</b>
+      <button class="btn ui-raw tp-nav" data-alv-mnav="1" aria-label="Дараагийн сар" title="Дараагийн сар"${v.isCur ? ' disabled' : ''}>›</button></div>` : '';
+  const none = !v.isCur ? 'Энэ сард хүсэлт байгаагүй.' : v.any ? attLeaveNoneText(myKey).replace('Хүсэлт байхгүй.', 'Энэ сард хүсэлт байхгүй.') : attLeaveNoneText(myKey);
   const rows = mine.map(r => `<div class="alv-item"><span class="alv-it-t">${escapeHtml(attLeaveRowText(r))}</span>
       <span class="alv-it-s${r.status === 'rejected' ? ' no' : r.status === 'approved' ? ' ok' : ''}">${escapeHtml(attLeaveStatusLabel(r))}</span>${
       (r.status === 'pending') ? `<button class="ui-raw alv-x" data-alv-cancel="${escapeHtml(r.id)}" aria-label="Хүсэлт болих" title="Болих">✕</button>` : ''}</div>`).join('');
@@ -16713,7 +16733,7 @@ function attMyLeaveCardHtml(myKey) {
     <div class="alv-head"><b>🗓 Чөлөө / амралт</b><button class="ui-raw alv-new" id="my-alv-new">➕ Амралт хүсэх</button></div>
     ${attMakeupBalanceHtml(myKey)}
     ${attLeavesWarnHtml()}
-    ${rows || `<div class="alv-none">${escapeHtml(attLeaveNoneText(myKey))}</div>`}
+    ${nav}${rows || `<div class="alv-none">${escapeHtml(none)}</div>`}
   </div>`;
 }
 /* ── ҮАЗ: ХҮЛЭЭГДЭЖ БУЙ ХҮСЭЛТИЙН САМБАР ─────────────────────────────────────────────────────── */
@@ -16772,6 +16792,14 @@ function attachAttLeaveHandlers(root) {
   q('[data-alv-cfg]', b => b.addEventListener('click', openAttLeaveCfgModal));
   q('[data-alv-xls]', b => b.addEventListener('click', () => attLeaveExportExcel(b.dataset.alvXls)));
   q('[data-alv-cell]', b => b.addEventListener('click', () => { const p = String(b.dataset.alvCell).split('|'); openAttCellModal(p[0], p[1]); }));
+  q('[data-alv-mnav]', b => b.addEventListener('click', () => {
+    const me = findMember(state.me) || {}, today = todayStr();
+    const v = attMyLeaveMonthView(attLeaveRowsOf(attMarkKey(personKey(me) || state.me)), state.myLeaveMonth, today);
+    const nx = attMonthShift(v.month, Number(b.dataset.alvMnav), today);
+    if (!nx) return;
+    state.myLeaveMonth = nx.month === today.slice(0, 7) ? null : nx.month;   // null = одоогийн сар (сар солигдоход өөрөө дагана)
+    if (typeof render === 'function') render();
+  }));
   q('#my-alv-new', b => b.addEventListener('click', () => openAttLeaveModal()));
   q('#my-mk-new', b => b.addEventListener('click', openAttMakeupModal));
 }

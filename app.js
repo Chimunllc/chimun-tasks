@@ -1048,25 +1048,139 @@ function updateThemeIcon() {
      - overdue      — миний task хоцорсон
      - due_today    — миний task өнөөдөр дуусах
      - stage_unlock — өмнөх дамжлага дуусаад миний дамжлага идэвхжсэн
-   Дахин давтан гаргахгүйн тулд localStorage-д "seen" set хадгална. */
+     - order        — шинэ захиалга (апп + mevent.mn сайт), үндсэн ажилтанд
+   Дахин давтан гаргахгүйн тулд localStorage-д "seen" set хадгална.
+   ⛔ 7 хоногийн цэвэрлэгээ «seen»-ийг ч мартуулдаг: шалтгаан нь хуучин мэдэгдлийг `ts: Date.now()`-оор үүсгэвэл долоо хоног бүр
+     ДАХИН гарна (2026-12-22: 5–11-р сарын 35 ажлын «Үнэлгээ өгнө үү»). Тиймээс `ts` = болсон цаг, 7 хоногоос хуучныг үүсгэхгүй. */
+const NOTIF_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+/* Хүчингүй болсон мэдэгдэл үү (ЦЭВЭР) — шийдэгдсэн ажил/захиалга, өмнөх өдрийн давхар сануулга.
+   ⚠ Ажил/захиалга олдоогүй бол (дата ачаалагдаж амжаагүй) ХЭВЭЭР үлдээнэ. */
+function notifStale(n, ctx) {
+  const id = String((n && n.id) || '');
+  // Өдөр бүрийн сануулга — зөвхөн өнөөдрийнх (өмнө нь нэг ажил/захиалга өдөр бүр нэг мөр нэмдэг байв)
+  const daily = /^(?:overdue|today|ord-overdue-return)-.+-(\d{4}-\d{2}-\d{2})$/.exec(id);
+  if (daily && daily[1] !== ctx.today) return true;
+  if (id.startsWith('ord-')) {
+    const o = ctx.orders.get(id.startsWith('ord-new-') ? id.slice(8) : id.slice(19, -11));
+    if (!o) return false;
+    const st = String(o.status || '');
+    if (id.startsWith('ord-new-')) return ['deleted', 'canceled', 'cancelled'].includes(st);
+    const stop = String(o.stops_at || '').slice(0, 10);
+    return !ORDER_RET_PENDING.includes(st) || !stop || stop >= ctx.today;
+  }
+  const t = n && n.taskId ? ctx.tasks.get(n.taskId) : null;
+  if (!t) return false;
+  if (t.status === 'deleted') return true;
+  if (id.startsWith('rate-pending-')) return !needsRating(t) || !((taskDoneTs(t) || 0) >= ctx.now - NOTIF_KEEP_MS);
+  if (/^(assigned|overdue|today|unlock)-/.test(id)) return t.status === 'done' || t.status === 'declined';
+  return false;
+}
+function pruneNotifications() {
+  const ctx = { today: todayStr(), now: Date.now(),
+    tasks: new Map((state.tasks || []).map(t => [t.id, t])),
+    orders: new Map((state.appOrders || []).map(o => [String(o.id), o])) };
+  const keep = state.notifications.filter(n => !notifStale(n, ctx));
+  if (keep.length === state.notifications.length) return;
+  state.notifications = keep;
+  saveNotifications();
+  renderNotifications();
+}
+// Түрээслэгдсэн атлаа буцаж ирээгүй захиалгын төлвүүд
+const ORDER_RET_PENDING = ['delivering', 'started', 'rented', 'returning'];
+
+/* 🛒 ШИНЭ ЗАХИАЛГЫН МЭДЭГДЭЛ (2026-12-22, ҮАЗ: «шинэ захиалга үүсэхэд ажилчдад очдог байвал»).
+   Хүлээн авагч = захиалга хардаг ҮНДСЭН ажилтан. ⛔ Цагийн ажилтан, гарсан хүн, эрхийг нь ил хаасан хүн ОРОХГҮЙ. */
+function newOrderNotifyKeys() {
+  const out = [];
+  (TEAM || []).forEach(m => {
+    if ((m.status || 'идэвхтэй') === 'гарсан' || isDailyMember(m) || !_ordersDefaultFor(m)) return;
+    const k = personKey(m); if (!k || out.includes(k)) return;
+    const own = state.memberPerms && state.memberPerms[k], role = state.rolePerms && state.rolePerms[normRole(m.role)];
+    const src = [own, role].find(p => p && Object.prototype.hasOwnProperty.call(p, 'orders'));
+    if (src && !src.orders) return;
+    out.push(k);
+  });
+  return out;
+}
+// Мэдэгдлийн бичвэр (ЦЭВЭР). ⛔ Мөнгөн дүн, утас, хаяг БИЧИХГҮЙ — дүн харах эрхгүй ажилтанд ч очно.
+function newOrderNotifText(o) {
+  const d = v => { const x = String(v || '').slice(0, 10); return x ? x.slice(5, 7) + '/' + x.slice(8, 10) : ''; };
+  const a = d(o.starts_at), b = d(o.stops_at), n = (Array.isArray(o.items) ? o.items : []).length;
+  return {
+    title: `Шинэ захиалга #${o.number ?? ''}`,
+    name: orderCustName(o),
+    info: [a && b && a !== b ? `${a} – ${b}` : (a || b), n ? `${n} бараа` : '', isDeliveryOrder(o) ? 'хүргэлттэй' : 'ирж авна'].filter(Boolean).join(' · '),
+  };
+}
+// Утасны мэдэгдэл — ЗӨВХӨН аппаас ШИНЭ захиалга хадгалагдсаны дараа. Сайтын захиалга аппаар дамждаггүй тул зөвхөн хонхонд гарна.
+function notifyNewOrder(o) {
+  const x = newOrderNotifText(o);
+  newOrderNotifyKeys().forEach(k => {
+    if (samePerson(k, state.me)) return;
+    pushBroadcast(k, { kind: 'orders', title: '🛒 ' + x.title, body: [x.name, x.info].filter(Boolean).join(' · '), url: './#order-' + o.number, id: o.id });
+  });
+}
+/* Хонхонд шинэ захиалга нэмэх (захиалга ачаалагдах бүрд). Үзсэн захиалгын id тусдаа хадгалагдана: жагсаалт 50-аар
+   таслагдсан ч уншсан захиалга дахин «шинэ» болохгүй. Анх удаа зөвхөн сүүлийн 24 цагийнхыг гаргана. */
+function generateOrderNotifications() {
+  if (!state.me || !canSeeOrders() || !newOrderNotifyKeys().some(k => samePerson(k, state.me))) return;
+  const key = `notif-seen-orders-${state.me}`, now = Date.now();
+  let seen = null;
+  try { seen = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { seen = null; }
+  const first = !Array.isArray(seen);
+  const had = new Set(first ? [] : seen.map(String)), have = new Set(state.notifications.map(n => n.id));
+  const recent = (state.appOrders || []).map(o => ({ o, ts: Date.parse(o.created_at || '') }))
+    .filter(x => x.ts >= now - NOTIF_KEEP_MS && !['deleted', 'canceled', 'cancelled'].includes(String(x.o.status || '')));
+  if (!recent.length) return;
+  const fresh = recent.filter(({ o, ts }) => !had.has(String(o.id)) && !have.has('ord-new-' + o.id)
+    && !(o.created_by && samePerson(o.created_by, state.me)) && !(first && ts < now - 24 * 60 * 60 * 1000));
+  cacheSet(key, JSON.stringify([...new Set([...recent.map(x => String(x.o.id)), ...had])].slice(0, 500)));
+  if (!fresh.length) return;
+  state.notifications = fresh.map(({ o, ts }) => {
+    const x = newOrderNotifText(o), web = o.source === 'm-event-website', by = !web && findMember(o.created_by);
+    return { id: 'ord-new-' + o.id, type: web ? 'order_web' : 'order', orderNo: String(o.number ?? ''), msg: x.title + (x.name ? ' · ' + x.name : ''),
+      sub: x.info, from: web ? 'mevent.mn сайтаас' : (by ? by.name + ' бүртгэсэн' : ''), ts: Math.min(ts, now), read: false };
+  }).concat(state.notifications);
+  saveNotifications();
+  renderNotifications();
+}
+// `./#order-<дугаар>` — утасны мэдэгдэл дарахад
+function orderDeepLink(hash) { const m = /^#order-(\d+)$/.exec(String(hash || '')); return m ? m[1] : ''; }
+async function openOrderByNumber(no) {
+  if (!canSeeOrders()) { showToast('Танд захиалга харах эрх алга', 'warn', 3000); return; }
+  const find = () => (state.appOrders || []).find(x => String(x.number) === String(no));
+  let o = find();
+  if (!o) { await loadAppOrders(); o = find(); }
+  if (!o) { showToast(`#${no} захиалга олдсонгүй`, 'warn', 4000); return; }
+  // Ноорог захиалга гүйцэтгэгч ажилтны жагсаалтад харагддаггүй — хоосон хайлт руу оруулахын оронд шалтгааныг хэлнэ
+  if (!canSeeOrderMoney() && !ORDER_STAFF_STATUSES.includes(String(o.status))) {
+    showToast(String(o.status) === 'draft' ? `#${no} баталгаажаагүй байна — баталгаажмагц жагсаалтад гарна` : `#${no} захиалга идэвхгүй болсон`, 'info', 4500);
+    return;
+  }
+  state.view = 'orders'; state.ordersRecon = false; state.ordersCal = false; state.ordersFilter = 'all'; state.ordersSearch = String(no);
+  render();
+}
 function loadNotifications() {
   try {
     const raw = localStorage.getItem('notifications');
     state.notifications = raw ? JSON.parse(raw) : [];
   } catch(e) { state.notifications = []; }
   // 7 хоногоос хуучин мэдэгдлийг автомат цэвэрлэнэ — badge үнэ цэнээ хадгална
-  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const cutoff = Date.now() - NOTIF_KEEP_MS;
   const before = state.notifications.length;
   state.notifications = state.notifications.filter(n => (n.ts || 0) >= cutoff);
   if (state.notifications.length !== before) { cacheSet('notifications', JSON.stringify(state.notifications)); }
 }
 function saveNotifications() {
   // Keep only the most recent 50 to avoid localStorage bloat
+  state.notifications.sort((a, b) => (b.ts || 0) - (a.ts || 0));
   state.notifications = state.notifications.slice(0, 50);
   cacheSet('notifications', JSON.stringify(state.notifications));
 }
 function generateNotifications() {
   if (!state.me) return;
+  pruneNotifications();
+  generateOrderNotifications();
   const today = todayStr();
   const seen = new Set(state.notifications.map(n => n.id));
   const myTasks = state.tasks.filter(t => isTaskParticipant(t, state.me) && t.status !== 'deleted');
@@ -1189,17 +1303,21 @@ function generateNotifications() {
     const pend = myPendingCardExpenses(state.me);
     if (pend.length) {
       const nid = `myexp-pending-${pend.length}`;
+      // Тоо өөрчлөгдөхөд шинэ мөр нэмэгдэнэ — хуучин тоотой мөр үлдэхгүй
+      state.notifications = state.notifications.filter(n => !String(n.id).startsWith('myexp-pending-') || n.id === nid);
       if (!seen.has(nid)) {
         newOnes.push({ id: nid, type: 'assigned', msg: `🧾 Ангилах зардал: ${pend.length} гүйлгээ — «Миний зардал» дээр ангилна уу`, ts: Date.now(), read: false });
       }
     }
   }
 
-  // 5r. ҮНЭЛГЭЭ ХҮЛЭЭЖ БУЙ — миний үүсгэсэн ажил дуусаад оноо өгөөгүй (хаагдаагүй)
+  // 5r. ҮНЭЛГЭЭ ХҮЛЭЭЖ БУЙ — миний үүсгэсэн ажил СҮҮЛИЙН 7 ХОНОГТ дуусаад оноо өгөөгүй. Хуучин нь ажлын жагсаалтад л үлдэнэ.
   state.tasks.filter(t => needsRating(t) && t.createdBy === state.me).forEach(t => {
+    const doneTs = taskDoneTs(t) || 0;
+    if (doneTs < Date.now() - NOTIF_KEEP_MS) return;
     const nid = `rate-pending-${t.id}`;
     if (!seen.has(nid)) {
-      newOnes.push({ id: nid, type: 'assigned', taskId: t.id, msg: `★ Үнэлгээ өгнө үү: ${t.title} (${memberName(t.assignee)})`, ts: Date.now(), read: false });
+      newOnes.push({ id: nid, type: 'assigned', taskId: t.id, msg: `★ Үнэлгээ өгнө үү: ${t.title} (${memberName(t.assignee)})`, ts: Math.min(doneTs, Date.now()), read: false });
     }
   });
 
@@ -1229,14 +1347,13 @@ function generateNotifications() {
   // 7. ЗАХИАЛГА БУЦААХ ХУГАЦАА ХЭТЭРСЭН — түрээслэгдсэн атлаа буцаах огноо өнгөрсөн (бараа буцаж ирээгүй = нөөц алдагдал).
   //    Зөвхөн захиалга удирдагчид (CEO / эвент-захиалгын менежер) идэвхтэй сануулна — самбар нээхийг хүлээхгүй.
   if (typeof canManageOrders === 'function' && canManageOrders()) {
-    const _retPending = ['delivering', 'started', 'rented', 'returning'];
     (state.appOrders || []).forEach(o => {
-      if (!_retPending.includes(String(o.status || ''))) return;
+      if (!ORDER_RET_PENDING.includes(String(o.status || ''))) return;
       const stop = String(o.stops_at || '').slice(0, 10);
       if (!stop || stop >= today) return;
       const nid = `ord-overdue-return-${o.id}-${today}`;
       if (!seen.has(nid)) {
-        newOnes.push({ id: nid, type: 'overdue', msg: `⏰ Буцаах хугацаа хэтэрсэн: захиалга #${o.number ?? ''}${o.customer ? ' — ' + o.customer : ''} (${stop})`, ts: Date.now(), read: false });
+        newOnes.push({ id: nid, type: 'overdue', orderNo: String(o.number ?? ''), msg: `⏰ Буцаах хугацаа хэтэрсэн: захиалга #${o.number ?? ''}${o.customer ? ' — ' + o.customer : ''} (${stop})`, ts: Date.now(), read: false });
       }
     });
   }
@@ -1291,26 +1408,14 @@ function renderNotifications() {
     overdue:      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" x2="12" y1="9" y2="13"/><line x1="12" x2="12.01" y1="17" y2="17"/></svg>',
     due_today:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>',
     stage_unlock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+    order:        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L22 7H6"/></svg>',
+    order_web:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20Z"/></svg>',
   };
-  // Notification-уудыг 3 категори болгож бүлэглэх:
-  //   active   — миний шийдвэр/анхаарал шаардах (unread + overdue/assigned)
-  //   info     — мэдээллийн (read эсвэл due_today/stage_unlock)
-  //   archive  — read + 24 цагаас өмнөх
-  const NOW = Date.now();
-  const DAY_MS = 24 * 60 * 60 * 1000;
-  const groupOf = (n) => {
-    if (!n.read) return 'active';
-    if (NOW - n.ts > DAY_MS) return 'archive';
-    return 'info';
-  };
-  const groups = { active: [], info: [], archive: [] };
-  state.notifications.forEach(n => groups[groupOf(n)].push(n));
-
-  const groupLabels = {
-    active:  { name: 'Идэвхтэй',  count: groups.active.length },
-    info:    { name: 'Мэдээлэл',  count: groups.info.length },
-    archive: { name: 'Архив',     count: groups.archive.length },
-  };
+  // Хугацаагаар 2 бүлэг: өнөөдөр / өмнөх 7 хоног (хуучин нь `loadNotifications` дээр цэвэрлэгддэг). Шинэ нь дээрээ.
+  const _day0 = new Date(); _day0.setHours(0, 0, 0, 0);
+  const groups = { today: [], week: [] };
+  [...state.notifications].sort((a, b) => (b.ts || 0) - (a.ts || 0)).forEach(n => groups[(n.ts || 0) >= _day0.getTime() ? 'today' : 'week'].push(n));
+  const groupNames = { today: 'Өнөөдөр', week: 'Өмнөх 7 хоног' };
   const renderItem = (n) => {
     const ago = notifTimeAgo(n.ts);
     const icon = ICON_SVG[n.type] || ICON_SVG.assigned;
@@ -1319,14 +1424,15 @@ function renderNotifications() {
         <div class="notif-icon ${escapeHtml(n.type)}">${icon}</div>
         <div class="notif-body">
           <div class="notif-msg">${escapeHtml(n.msg)}</div>
-          <div class="notif-time">${ago}</div>
+          ${n.sub ? `<div class="notif-sub">${escapeHtml(n.sub)}</div>` : ''}
+          <div class="notif-time">${ago}${n.from ? ' · ' + escapeHtml(n.from) : ''}</div>
         </div>
       </div>
     `;
   };
-  list.innerHTML = ['active','info','archive'].filter(k => groups[k].length).map(k => `
+  list.innerHTML = ['today', 'week'].filter(k => groups[k].length).map(k => `
     <div class="notif-group notif-group-${k}">
-      <div class="notif-group-header">${groupLabels[k].name} <span class="notif-group-count">${groupLabels[k].count}</span></div>
+      <div class="notif-group-header">${groupNames[k]} <span class="notif-group-count">${groups[k].length}</span></div>
       ${groups[k].map(renderItem).join('')}
     </div>
   `).join('');
@@ -1340,7 +1446,9 @@ function renderNotifications() {
       if (taskId === 'staff-management') {
         // Шинэ бүртгэлийн хүсэлт → Staff Management modal
         openStaffManagement();
-      } else if (taskId) {
+      } else if (n && n.orderNo) {
+        openOrderByNumber(n.orderNo);
+      } else if (taskId && taskId !== 'undefined') {
         // Finance request эсэхийг шалгая (state.financeRequests дотроос)
         const isFinance = state.financeRequests.some(r => r.id === taskId);
         if (isFinance) openFinanceModal(taskId);
@@ -38876,6 +38984,7 @@ async function _loadAppOrdersImpl() {
       const archive = (state.appOrders || []).filter(isArch);   // санах ойд буй архивыг хадгална
       state.appOrders = active.concat(archive);
       try { localStorage.setItem('appOrdersActive', JSON.stringify(active)); } catch (e) {}   // дараагийн нээлтэд шууд зурна
+      pruneNotifications(); generateOrderNotifications();   // 🔔 шинэ захиалга (сайтынх ч) энд л мэдэгдэнэ
       if (typeof render === 'function') render();
     }
   } catch (e) { console.warn('loadAppOrders active', e); }
@@ -40926,6 +41035,7 @@ function openNewOrder(editOrder) {
     try {
       await saveAppOrder(ord);
       close();
+      if (!isEdit) notifyNewOrder(ord);
       showToast(isEdit ? 'Захиалга шинэчлэгдлээ' : `Захиалга #${ord.number} үүслээ`, 'success', 2800);
       // ⭐ БАГАССАН ЗАХИАЛГА → ИЛҮҮ ТӨЛӨЛТ. Бараа хасах (жиш. сандал аваагүй) бол
       // төлсөн мөнгө илүү гарна. Хүн тасархай санах шаардлагагүй — систем өөрөө заана.
@@ -55777,6 +55887,7 @@ async function bootApp() {
   state._initialLoading = false;
   generateNotifications();
   render();
+  if (state._pendingOrderLink) { const _no = state._pendingOrderLink; state._pendingOrderLink = null; openOrderByNumber(_no); }
   setConn('online', 'n8n холбогдсон');
   // CEO-д шинэ бүртгэлийн хүсэлтийг тусгайлан шалгаж дахин мэдэгдэх
   notifyCEOOfPendingRegistrations();
@@ -55831,6 +55942,8 @@ async function bootApp() {
           if (v) { state.view = deepViewTarget(v); render(); }
           const tdl = taskDeepLink('#' + String(ev.data.url || '').split('#')[1]);
           if (tdl) { state._pendingTaskLink = tdl; state.view = 'mine'; render(); }
+          const odl = orderDeepLink('#' + String(ev.data.url || '').split('#')[1]);
+          if (odl) openOrderByNumber(odl);
         }
       });
     }
@@ -56023,6 +56136,9 @@ async function refreshFromServer() {
     // M-Event захиалга/бараа — refresh бүрд дахин татна (статус өөрчлөгдөхөд бусад ажилтанд хүрэх тулд).
     // Дотроо canSeeOrders/isCEO-аар хаалттай тул хамааралгүй хүмүүст no-op.
     taskPromises.push(loadProductsCatalog(), loadEvaluations(), loadStaffMessages());
+    // 🔔 Шинэ захиалга хонхонд гарахын тулд. ⛔ Цонх нээлттэй / бичиж байх үед ТАТАХГҮЙ — loadAppOrders дэлгэцийг дахин зурдаг.
+    if (state.appOrders !== undefined && canSeeOrders() && !document.querySelector('.modal-bg.open')
+      && !/^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '')) taskPromises.push(loadAppOrders());
     // Эрх refresh бүрд шинэчилнэ → CEO өгсөн эрх дахин нэвтрэхгүйгээр хүчинтэй.
     // ⚠ ГЭХДЭЭ CEO эрх засаж байх (access view) үед ДАХИН АЧААЛАХГҮЙ — эс бөгөөс хагас хийсэн
     //    засварыг DB-ийн хуучин утгаар дарж, chip буцаад улаана (race condition).
@@ -56070,6 +56186,11 @@ function showApp() {
   const tdl = taskDeepLink(location.hash);   // `./#ack-<id>` — даалгаврын мэдэгдэл: «Миний ажил» + тэр ажлыг нээнэ
   if (tdl) {
     state._pendingTaskLink = tdl; state.view = 'mine';
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
+  }
+  const odl = orderDeepLink(location.hash);   // `./#order-<дугаар>` — шинэ захиалгын мэдэгдэл
+  if (odl) {
+    state._pendingOrderLink = odl;
     try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
   }
 }

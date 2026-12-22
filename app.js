@@ -1463,10 +1463,7 @@ function openNotifDrawer() {
   document.getElementById('notif-backdrop').classList.add('open');
   const panel = document.getElementById('notif-panel');
   panel.hidden = false;
-  // CSS дүрэм хоорондын зөрчилдөөнөөс зайлсхийхийн тулд background-ыг JS-ээр inline style-аар тогтоох.
-  // Энэ нь дотроос дамжуулан гарч ирэх контентыг хаах.
-  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  panel.style.background = isDark ? '#2f2f2f' : '#ffffff';
+  // Дэвсгэр өнгө нь styles.css-ийн `var(--panel)` — аппын загвараар (компьютерийн загвараар БИШ)
   panel.style.zIndex = '99999';
   panel.style.isolation = 'isolate';
   renderNotifications();

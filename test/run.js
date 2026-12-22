@@ -30539,6 +30539,15 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   ok(/if \(!isEdit\) notifyNewOrder\(ord\)/.test(ns), 'push: зөвхөн ШИНЭ захиалга, амжилттай хадгалсны ДАРАА');
 });
 
+// 🔔 Хонхны самбар: Windows бараан + апп цайвар үед бичиг дэвсгэртэйгээ нийлж уншигдахгүй болсон (2026-12-22)
+{
+  const cssB = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  const darkMq = cssB.split('@media (prefers-color-scheme: dark)').slice(1).map(x => x.slice(0, 400).split('\n}')[0]);
+  ok(!darkMq.some(x => /\.notif-/.test(x)), 'хонх: өнгө компьютерийн загвараар солигдохгүй');
+  const od = src.slice(src.indexOf('function openNotifDrawer'), src.indexOf('function closeNotifDrawer'));
+  ok(!/prefers-color-scheme|style\.background/.test(od), 'хонх: дэвсгэрийг кодоор дарж бичихгүй');
+}
+
 /* pr-guard-ийг ҮНЭХЭЭР ажиллуулна (хуурамч GitHub API): энгийн PR → CI зөвшөөрч auto-merge (тэр commit-д);
    мэдрэмтгий PR → auto-merge унтарч CI зөвшөөрөгдөхгүй; хамтрагч биш хүний PR-д хүрэхгүй. */
 (globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {

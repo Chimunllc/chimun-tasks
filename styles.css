@@ -2792,14 +2792,8 @@ body {
 .notif-panel:not([hidden]) {
   isolation: isolate !important;
   z-index: 9999 !important;
-  background: #ffffff !important;
-}
-@media (prefers-color-scheme: dark) {
-  .notif-panel,
-  .notif-panel.show,
-  .notif-panel:not([hidden]) {
-    background: #2f2f2f !important;
-  }
+  /* ⛔ Компьютерийн (prefers-color-scheme) биш, АППЫН загварын өнгө — эс бөгөөс Windows бараан, апп цайвар үед бичиг уншигдахгүй */
+  background: var(--panel) !important;
 }
 .notif-panel * {
   background-color: inherit;
@@ -2810,18 +2804,9 @@ body {
 .notif-item,
 .notif-empty,
 .notif-footer {
-  background: #ffffff !important;
+  background: var(--panel) !important;
   position: relative;
   z-index: 1;
-}
-@media (prefers-color-scheme: dark) {
-  .notif-header,
-  .notif-list,
-  .notif-item,
-  .notif-empty,
-  .notif-footer {
-    background: #2f2f2f !important;
-  }
 }
 /* Backdrop-ийг доогуур харин click-able үлдээх */
 .notif-backdrop {

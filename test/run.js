@@ -29850,6 +29850,16 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
     const card = run(`attMyLeaveCardHtml('${K}')`);
     ok(/Амралт хүсэх/.test(card) && !/Чөлөө авах/.test(card), 'товч: «➕ Амралт хүсэх» (ҮАЗ), хуучин «Чөлөө авах» үгүй');
     ok(!/Чөлөө авах/.test(appSrc), 'scan: «Чөлөө авах» товчны нэр аппад үлдээгүй');
+    // ── ⑥ Миний хүсэлт САР САРААР: өмнөх сарынх энэ сард харагдахгүй (2026-12-22) ──
+    const MV = (rows, m, today) => { const v = run(`attMyLeaveMonthView(${JSON.stringify(rows)}, ${JSON.stringify(m)}, '${today || '2026-12-22'}')`); return [v.month, v.rows.map(r => r.id).join(',')]; };
+    const LR = (id, from, to, status, o) => Object.assign({ id, member_key: K, from_day: from, to_day: to || from, kind: 'unpaid', status: status || 'approved', source: 'request' }, o || {});
+    const LS = [LR('n', '2026-11-17', '2026-11-18'), LR('x', '2026-11-25', '2026-11-26', 'rejected'), LR('d', '2026-12-10'), LR('j', '2027-01-04')];
+    eq(MV(LS, null), ['2026-12', 'j,d'], 'сараар: одоогийн сард өмнөх сарынх ГАРАХГҮЙ, ирээдүйнх гарна');
+    eq(MV(LS, '2026-11'), ['2026-11', 'x,n'], 'сараар: ‹ дарахад 11-р сарынх л гарна');
+    eq(MV(LS, '2026-05'), ['2026-11', 'x,n'], 'сараар: эхний хүсэлттэй сараас цааш явахгүй');
+    eq(MV(LS, '2027-03'), ['2026-12', 'j,d'], 'сараар: одоогийн сараас хойш явахгүй');
+    eq(MV(LS, null, '2027-01-02'), ['2027-01', 'j'], 'сараар: сар солигдоход жагсаалт өөрөө шинэ сар руу шилжинэ');
+    eq(MV([LR('p', '2026-11-28', '2026-11-28', 'pending'), LR('s', '2026-11-30', '2026-12-01'), LR('c', '2026-12-05', '2026-12-05', 'cancelled'), LR('m', '2026-12-06', '2026-12-06', 'approved', { source: 'manual' })], null), ['2026-12', 's,p'], 'сараар: хүлээгдэж буй ба сар дамнасан хүсэлт алга болохгүй; болисон/гар мөр гарахгүй');
     ok(/att_notify\.py/.test(fs.readFileSync(path.join(__dirname, '..', 'tools', 'att_notify.py'), 'utf8').slice(0, 200)) && /def scheduled\(phone, day, callins, work_start, cfg=None\)/.test(fs.readFileSync(path.join(__dirname, '..', 'tools', 'att_notify.py'), 'utf8')), 'scan: att_notify.py `scheduled` (аппын attLeaveScheduled-тэй ижил)');
   } finally {
     Object.assign(st, { appConfig: saved.ac, attLeaves: saved.lv, attLeavesErr: saved.lvErr, attCallins: saved.cal, attCallinsErr: saved.calErr, workStart: saved.ws });

@@ -11854,6 +11854,8 @@ select.no-asar-len {
   color: var(--primary); font-size: var(--fs-sm); font-weight: 700; cursor: pointer; white-space: nowrap; min-height: var(--tap-sm); }
 .alv-cfg { border-color: var(--line); color: var(--muted); padding: 0 var(--space-2); margin-left: var(--space-2); }
 .alv-bal { font-size: var(--fs-sm); color: var(--text-soft); margin-bottom: var(--space-2); }
+.alv-mnav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+.alv-mnav .tp-nav:disabled { opacity: .35; cursor: default; }
 .alv-none { font-size: var(--fs-sm); color: var(--muted); line-height: 1.5; }
 .alv-item { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-2) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
 .alv-it-t { flex: 1 1 140px; min-width: 0; font-weight: 600; }

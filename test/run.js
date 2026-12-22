@@ -3846,7 +3846,8 @@ function finish() {
   const RID = vm.runInContext('repairId', sandbox);
 
   eq(ST.pending.next, 'in_progress', 'засвар: хүлээж буй → засаж байна');
-  eq(ST.in_progress.next, 'fixed',   'засвар: засаж байна → зассан');
+  eq(ST.in_progress.next, 'review',  'засвар: засаж байна → менежер батлах');
+  eq(ST.review.next, 'fixed',        'засвар: батлах → зассан');
   eq(ST.fixed.next, null,            'засвар: зассан нь эцсийн шат');
   eq(ST.written_off.next, null,      'засвар: актлав нь эцсийн шат');
   ok(ST.pending.label.indexOf('Засвар') > -1, 'засвар: шатны нэр монголоор');
@@ -3870,8 +3871,8 @@ function finish() {
   const origOpen = vm.runInContext('openRepairFinishModal', sandbox);
   sandbox.openRepairFinishModal = (id, to) => { opened = { id, to }; };
 
-  AR('r1', 'fixed');                       // зураггүй → модал нээгдэх ёстой
-  eq(opened && opened.to, 'fixed', 'засвар: зураггүй «Зассан» дарвал зургийн модал нээгдэнэ');
+  AR('r1', 'review');                      // зураггүй → модал нээгдэх ёстой
+  eq(opened && opened.to, 'review', 'засвар: зураггүй «Зассан» дарвал зургийн модал нээгдэнэ');
   ok(st.repairs[0].status === 'in_progress', 'засвар: зураггүй бол төлөв ӨӨРЧЛӨГДӨХГҮЙ');
 
   opened = null;
@@ -30588,33 +30589,36 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
 // ═══ 🔧 ЗАСВАРТАЙ БАРАА + ЗАСВАРЫН ОНОО (2026-12-22, COO) ═══════════════════
 (globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {
   const run = (c) => vm.runInContext(c, sandbox), st = run('state');
-  const KEYS = ['repairs', 'products', 'me', 'isCEO', 'memberPerms', 'rolePerms', 'repairTab', 'closedMonths', 'tasks', 'evaluations'];
+  const KEYS = ['repairs', 'products', 'me', 'isCEO', 'memberPerms', 'rolePerms', 'repairTab', 'repairProds', 'closedMonths', 'tasks', 'evaluations'];
   const keep = {}; KEYS.forEach(k => { keep[k] = st[k]; });
   const fns = ['fetch', 'loadProductsCatalog', 'render', 'showToast', 'loadClosedMonths'], keepF = {}; fns.forEach(k => { keepF[k] = sandbox[k]; });
   try {
     // ① Оноо — цэвэр функц
-    const P = run('repairPtsForQty'), BY = run('repairPtsByPerson'), NEXT = run('repairPtsNext');
-    eq([0, 1, 2, 5, 6, 31].map(P), [0, 5, 10, 10, 15, 15], 'засварын оноо: 1ш=5, 2–5ш=10, 6ш+=15');
-    const fx = (id, qty, day, who) => ({ id, qty, status: 'fixed', fixed_by: who[0], fixed_at: day + 'T03:00:00Z', fix_note: `ok ⟦FX|${JSON.stringify(who)}⟧` });
-    eq(BY('2026-12', [fx('a', 2, '2026-12-22', ['A', 'B'])]), { A: { pts: 5, n: 1 }, B: { pts: 5, n: 1 } }, 'засварын оноо: зассан хүмүүст тэнцүү хуваагдана');
+    const P = run('repairPtsForCost'), BY = run('repairPtsByPerson'), PT = run('repairPts');
+    st.products = [{ sku: 'BED', name: 'Ор', price: 27500, cost: 250000 }]; st.repairProds = { CUP: { sku: 'CUP', cost: 1000000 } };
+    eq([0, 25000, 100000, 250000, 1000000, 2000000, 6900000].map(P), [10, 10, 10, 25, 100, 200, 200], 'засварын оноо: үндсэн үнийн 10,000₮ тутамд 1, доод 10, дээд 200');
+    eq([PT({ sku: 'BED' }, 1), PT({ sku: 'BED' }, 4), PT({ sku: 'BED' }, 0)], [25, 100, 0], 'засварын оноо: нэг ширхгийн оноо × зассан тоо');
+    eq(PT({ sku: 'BED', fix_note: 'ok ⟦PT|40⟧' }, 1), 40, 'засварын оноо: батлах үеийн оноо — дараа өртөг өөрчлөгдөхөд хөдлөхгүй');
+    eq(PT({ sku: 'CUP' }, 1), 100, 'засварын оноо: каталоггүй ажилтанд ч ижил тоо');
+    const fx = (id, qty, day, who) => ({ id, qty, status: 'fixed', fixed_by: who[0], fixed_at: day + 'T03:00:00Z', fix_note: `ok ⟦PT|3⟧${who.length > 1 ? ` ⟦FX|${JSON.stringify(who)}⟧` : ''}` });
+    eq(BY('2026-12', [fx('a', 2, '2026-12-22', ['A', 'B'])]), { A: { pts: 3, n: 1 }, B: { pts: 3, n: 1 } }, 'засварын оноо: хүн сонгосон хуучин бичлэгт тэнцүү хуваагдана');
     eq(BY('2026-11', [fx('a', 2, '2026-12-22', ['A'])]), {}, 'засварын оноо: зөвхөн зассан сард');
-    eq(BY('2027-01', [{ ...fx('a', 1, '2026-12-31', ['A']), fixed_at: '2026-12-31T20:00:00Z' }]).A.pts, 5, 'засварын оноо: сар нь УБ цагаар');
+    eq(BY('2027-01', [{ ...fx('a', 1, '2026-12-31', ['A']), fixed_at: '2026-12-31T20:00:00Z' }]).A.pts, 3, 'засварын оноо: сар нь УБ цагаар');
     const one = []; for (let i = 0; i < 12; i++) one.push(fx('r1__p' + i, 1, '2026-12-' + String(10 + i), ['A']));
-    eq(BY('2026-12', one).A.pts, 15, 'засварын оноо: нэг бичлэгийг нэг нэгээр нь дарж оноо үржүүлэхгүй');
-    eq(NEXT({ id: 'r1' }, 3, one.slice(0, 1)), 5, 'засварын оноо: хэсэгчилсэн дараагийн өсөлт');
-    eq(BY('2026-12', [{ id: 'o', qty: 1, status: 'fixed', fixed_by: 'OLD', fixed_at: '2026-12-01T03:00:00Z' }]).OLD.pts, 5, 'засварын оноо: тэмдэггүй бичлэгт fixed_by');
-    eq(BY('2026-12', [{ ...fx('w', 9, '2026-12-22', ['A']), status: 'written_off' }]), {}, 'засварын оноо: засагдаагүйд оноо байхгүй');
+    eq(BY('2026-12', one).A.pts, BY('2026-12', [fx('r1', 12, '2026-12-10', ['A'])]).A.pts, 'засварын оноо: нэг нэгээр нь дарсан ч нэг дор дарсантай ижил');
+    eq(BY('2026-12', [{ id: 'o', qty: 1, status: 'fixed', fixed_by: 'OLD', fixed_at: '2026-12-01T03:00:00Z' }]).OLD.pts, 10, 'засварын оноо: тэмдэггүй бичлэгт fixed_by');
+    eq(BY('2026-12', ['written_off', 'review'].map(s => ({ ...fx('w' + s, 9, '2026-12-22', ['A']), status: s }))), {}, 'засварын оноо: засагдаагүй, батлагдаагүйд оноо байхгүй');
 
     // ② Бонус/цалинд орно, мөрүүд нийлбэртэй таарна
     const sp = run('stagePayByPerson')([], '2026-12', {}, [fx('a', 1, '2026-12-22', ['A'])]).A, rate = run('stagePointRate')();
-    eq([sp.pts, sp.repFee, sp.total], [5, 5 * rate, 5 * rate], 'засварын оноо: нийт оноо ба бонуст орно');
+    eq([sp.pts, sp.repFee, sp.total], [3, 3 * rate, 3 * rate], 'засварын оноо: нийт оноо ба бонуст орно');
     const rows = []; run('stageBonusRowsHtml')(sp, sp.total, (l, v) => { rows.push([l, v]); return ''; }, 'Дамжлага');
     eq(rows.length, 1, 'засварын оноо: цалинд өөрийн мөртэй'); ok(/Засварын оноо/.test(rows[0][0]) && rows[0][1].includes(run('fmtMoney')(sp.total)), 'засварын оноо: мөрийн дүн = бонус');
     eq(run('stagePayByPerson')([], '2026-12', {}, []), {}, 'засварын оноо: засвар байхгүй бол өөрчлөлтгүй');
 
     // ③ БИЧИЛТ — серверт ҮНЭХЭЭР илгээх бие
     st.isCEO = true; st.me = 'ME'; st.closedMonths = {};
-    const prod = { sku: 'S1', id: 'S1', name: 'Сандал', stock: 50, broken: 4, maintenance: 0, qty_mevent: 30, qty_chimun: 20, qty_nomaad: 0, qty_catering: 0, stock_locked_at: '2026-10-01', stock_opened_at: '2026-10-01', stock_approved_at: '2026-10-01' };
+    const prod = { sku: 'S1', id: 'S1', name: 'Сандал', cost: 250000, stock: 50, broken: 4, maintenance: 0, qty_mevent: 30, qty_chimun: 20, qty_nomaad: 0, qty_catering: 0, stock_locked_at: '2026-10-01', stock_opened_at: '2026-10-01', stock_approved_at: '2026-10-01' };
     let calls, claimEmpty = false, prodFail = false;
     sandbox.loadProductsCatalog = () => {}; sandbox.render = () => {}; sandbox.showToast = (m) => { calls.push(['toast', String(m)]); };
     sandbox.loadClosedMonths = async () => ({});
@@ -30624,38 +30628,50 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
       const okr = (v) => ({ ok: true, status: 200, json: async () => v, text: async () => '' });
       if (/\/products\?sku=/.test(url)) return okr([{ stock: 50, broken: 6, maintenance: 0, qty_mevent: 30, qty_chimun: 20, qty_nomaad: 0, qty_catering: 0 }]);
       if (/\/products\?on_conflict/.test(url) && prodFail) return { ok: false, status: 500, json: async () => ({}), text: async () => 'x' };
-      if (/\/repairs\?id=/.test(url) && /status=in/.test(url)) return okr(claimEmpty ? [] : [{ id: 'x' }]);
+      if (/\/repairs\?id=/.test(url) && /status=(in|eq)/.test(url)) return okr(claimEmpty ? [] : [{ id: 'x' }]);
       if (/\/repairs\?select/.test(url)) return okr(st.repairs);
       return okr([]);
     };
     const go = async (rec, fn) => { calls = []; st.products = [{ ...prod }]; st.repairs = [rec]; await fn(); return calls; };
     const AR = run('advanceRepair'), of = (c, m, re) => c.filter(x => x[0] === m && re.test(x[1]));
     const R = { id: 'r1', sku: 'S1', product_name: 'Сандал', qty: 3, status: 'pending', order_number: 77, note: '' };
-    let c = await go({ ...R }, () => AR('r1', 'fixed', { photos: ['u'], note: 'хөл', qty: 3, fixers: ['A', 'B'] }));
+    const V1 = { ...R, status: 'review', fixed_by: 'A', fixed_at: '2026-12-20T03:00:00Z', fix_photos: ['u'], fix_note: 'хөл' };
+    let c = await go({ ...R }, () => AR('r1', 'review', { photos: ['u'], note: 'хөл', qty: 3 }));
     let b = of(c, 'PATCH', /^repairs/)[0];
     ok(/id=eq\.r1&status=in\.\(pending,in_progress\)&qty=eq\.3/.test(b[1]), 'зассан: зөвхөн хүлээж буй, тоо нь хэвээр мөрийг өөрчилнө (давхар дарахаас)');
-    eq([b[2].status, b[2].fixed_by, b[2].fix_note, b[2].fix_photos], ['fixed', 'A', 'хөл ⟦FX|["A","B"]⟧', ['u']], 'зассан: төлөв, зассан хүмүүс, зураг серверт ҮНЭХЭЭР илгээгдэнэ');
-    b = of(c, 'POST', /^products/)[0][2];
-    eq([b.stock, b.broken], [50, 3], 'зассан: эвдэрсэн тоо СЕРВЕРИЙН сүүлийн утгаас (6) хасагдана, нийт нөөц хэвээр');
+    eq([b[2].status, b[2].fixed_by, b[2].fix_note, b[2].fix_photos], ['review', 'ME', 'хөл', ['u']], 'зассан: батлах жагсаалтад дарсан хүн, зурагтай орно');
+    eq(of(c, 'POST', /^products/).length, 0, 'зассан: батлагдтал нөөц хөдлөхгүй');
 
-    c = await go({ ...R }, () => AR('r1', 'fixed', { photos: ['u'], qty: 1, fixers: ['A'] }));
+    c = await go({ ...V1 }, () => AR('r1', 'fixed'));
+    b = of(c, 'PATCH', /^repairs/)[0];
+    ok(/status=eq\.review&qty=eq\.3/.test(b[1]), 'батлах: зөвхөн батлах хүлээж буй мөр');
+    eq([b[2].status, b[2].fixed_by, b[2].fix_note], ['fixed', undefined, 'хөл ⟦PT|25⟧ ⟦OK|"ME"⟧'], 'батлах: зассан хүн хэвээр, оноо ба баталсан хүн бичигдэнэ');
+    ok(b[2].fixed_at > '2026-12-20T03:00:00Z', 'батлах: оноо БАТЛАГДСАН сард орно (хаагдсан сард биш)');
+    b = of(c, 'POST', /^products/)[0][2];
+    eq([b.stock, b.broken], [50, 3], 'батлах: эвдэрсэн тоо СЕРВЕРИЙН сүүлийн утгаас (6) хасагдана, нийт нөөц хэвээр');
+    c = await go({ ...R }, () => AR('r1', 'fixed')); eq(c.filter(x => x[0] !== 'toast').length, 0, 'батлах: «Зассан» дараагүй барааг шууд батлахгүй');
+    c = await go({ ...V1, fixed_by: 'ME' }, () => AR('r1', 'fixed')); eq(c.filter(x => x[0] !== 'toast').length, 0, 'батлах: өөрийнхөө зассаныг өөрөө батлахгүй');
+    c = await go({ ...V1 }, () => run('returnRepair')('r1', 'Хөл нь сул'));
+    b = of(c, 'PATCH', /^repairs/)[0][2];
+    eq([b.status, b.assignee, b.fixed_by, b.fix_note, of(c, 'POST', /^products/).length], ['in_progress', 'A', null, 'Буцаасан: Хөл нь сул', 0], 'буцаах: засварт шалтгаантай буцаж, нөөц хөдлөхгүй');
+
+    c = await go({ ...R }, () => AR('r1', 'review', { photos: ['u'], qty: 1 }));
     eq(of(c, 'PATCH', /^repairs/)[0][2].qty, 2, 'хэсэгчилсэн: эх бичлэг үлдсэн 2ш-тэйгээ хүлээнэ');
     b = of(c, 'POST', /^repairs/)[0][2];
-    ok(b.id.startsWith('r1__p') && b.qty === 1 && b.status === 'fixed' && b.fixed_by === 'A', 'хэсэгчилсэн: зассан 1ш өөрийн мөртэй');
-    eq(of(c, 'POST', /^products/)[0][2].broken, 5, 'хэсэгчилсэн: зөвхөн 1ш нөөцөд буцна');
+    ok(b.id.startsWith('r1__p') && b.qty === 1 && b.status === 'review' && b.fixed_by === 'ME', 'хэсэгчилсэн: зассан 1ш өөрийн мөртэй');
 
     c = await go({ ...R }, () => AR('r1', 'written_off', { photos: ['u'], note: 'хугарсан', qty: 3 }));
     b = of(c, 'POST', /^products/)[0][2];
     eq([b.stock, b.broken, b.qty_mevent, b.qty_chimun], [47, 3, 27, 20], 'засагдахгүй: нийт БА салбарын тоо хамт хасагдана (эцэслэгдсэн бараанд ч)');
-    ok(!/FX/.test(of(c, 'PATCH', /^repairs/)[0][2].fix_note), 'засагдахгүй: оноо авах хүн бичигдэхгүй');
+    eq(of(c, 'PATCH', /^repairs/)[0][2].fix_note, 'хугарсан', 'засагдахгүй: онооны тэмдэг бичигдэхгүй');
 
     claimEmpty = true;
-    c = await go({ ...R }, () => AR('r1', 'fixed', { photos: ['u'], qty: 3, fixers: ['A'] }));
-    eq(of(c, 'POST', /^products/).length, 0, 'зассан: өөр хүн түрүүлсэн бол нөөц ХӨДЛӨХГҮЙ');
+    c = await go({ ...V1 }, () => AR('r1', 'fixed'));
+    eq(of(c, 'POST', /^products/).length, 0, 'батлах: өөр хүн түрүүлсэн бол нөөц ХӨДЛӨХГҮЙ');
     claimEmpty = false; prodFail = true;
-    c = await go({ ...R }, () => AR('r1', 'fixed', { photos: ['u'], qty: 3, fixers: ['A'] }));
+    c = await go({ ...V1 }, () => AR('r1', 'fixed'));
     b = of(c, 'PATCH', /^repairs/);
-    ok(b.length === 2 && b[1][2].status === 'pending' && b[1][2].fixed_at === null, 'зассан: нөөц хадгалагдаагүй бол бичлэг буцаана (үнэгүй оноо үлдэхгүй)');
+    ok(b.length === 2 && b[1][2].status === 'review' && b[1][2].fixed_by === 'A', 'батлах: нөөц хадгалагдаагүй бол бичлэг буцаана (үнэгүй оноо үлдэхгүй)');
     ok(c.some(x => x[0] === 'toast' && /хадгалагдсангүй/.test(x[1])), 'зассан: алдаа ил харагдана');
     prodFail = false;
 
@@ -30670,19 +30686,26 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
     eq([of(c, 'PATCH', /^repairs/)[0][2].status, of(c, 'POST', /^products/).length], ['void', 0], 'тоог шалгах: 0 бол хаагдаж, нөөц хөдлөхгүй');
     c = await go({ ...U }, () => V('u1', 999));
     eq(c.filter(x => x[0] !== 'toast').length, 0, 'тоог шалгах: бүтэн нөөцөөс олныг хасахгүй');
-    c = await go({ ...U }, () => AR('u1', 'fixed', { photos: ['u'], qty: 9, fixers: ['A'] }));
+    c = await go({ ...U, status: 'review', fixed_by: 'A' }, () => AR('u1', 'fixed'));
+    eq(of(c, 'PATCH', /^repairs/).length, 1, 'хасагдаагүй бичлэг ч батлагдана');
     eq(of(c, 'POST', /^products/).length, 0, 'хасагдаагүй бичлэгийг зассан: бусад эвдрэлийн тоог БУРУУ бууруулахгүй');
 
     // ⑤ Эрх ба дэлгэц
     st.products = [{ ...prod }]; st.repairs = [{ ...R }, { ...U }, fx('f', 1, run('todayStr()'), ['A'])]; st.repairTab = 'all';
     let h = run('renderRepairs')();
-    ok(/data-to="fixed"/.test(h) && /data-rp-verify="u1"/.test(h) && !/data-rp-verify="r1"/.test(h), 'дэлгэц: «Зассан» ба хасагдаагүйд «Тоог шалгах»');
+    ok(/data-to="review"/.test(h) && /data-rp-verify="u1"/.test(h) && !/data-rp-verify="r1"/.test(h), 'дэлгэц: «Зассан» ба хасагдаагүйд «Тоог шалгах»');
     ok(!/⟦/.test(h) && !/style="/.test(h.replace(/<img[^>]*>/g, '')), 'дэлгэц: дотоод тэмдэг ба inline style харагдахгүй');
     ok(/Энэ сард зассан<\/div><div class="wo-kpi-v">1 /.test(h), 'дэлгэц: энэ сард зассан тоо гарна');
-    st.repairTab = 'fixed'; h = run('renderRepairs')(); ok(!/data-to="fixed"/.test(h) && /✓ Зассан/.test(h), 'дэлгэц: зассан бичлэгт товч байхгүй');
+    st.repairTab = 'fixed'; h = run('renderRepairs')(); ok(!/data-to=/.test(h) && /✓ Зассан/.test(h), 'дэлгэц: зассан бичлэгт товч байхгүй');
+    st.repairs = [{ ...V1 }]; st.repairTab = 'review'; h = run('renderRepairs')();
+    ok(/data-to="fixed"/.test(h) && /data-rp-return="r1"/.test(h) && /\+75 оноо/.test(h), 'дэлгэц: менежерт «Батлах», «Буцаах», оноо');
     st.isCEO = false; st.me = 'nobody'; st.memberPerms = {}; st.rolePerms = {};
-    ok(!run('canSeeRepairs()') && !/rp-row/.test(run('renderRepairs')()), 'эрх: энгийн ажилтанд харагдахгүй');
-    c = await go({ ...R }, () => AR('r1', 'fixed', { photos: ['u'], qty: 3, fixers: ['A'] })); eq(c.filter(x => x[0] !== 'toast').length, 0, 'эрх: эрхгүй хүний дарсан нь бичигдэхгүй');
-    st.memberPerms = { nobody: { 'products.stock': true } }; ok(run('canSeeRepairs()'), 'эрх: «Нөөц, эвдрэл» эрхээр нээгдэнэ');
+    ok(!/data-to="fixed"|data-rp-return/.test(run('renderRepairs')()), 'эрх: энгийн ажилтанд «Батлах» байхгүй');
+    st.repairs = [{ ...R }, { ...U }]; st.repairTab = 'all'; h = run('renderRepairs')();
+    ok(/data-to="review"/.test(h) && !/data-to="written_off"|data-rp-verify/.test(h), 'эрх: хүн бүр «Зассан» дарна, нөөц хөдөлгөх товч байхгүй');
+    c = await go({ ...R }, () => AR('r1', 'review', { photos: ['u'], qty: 3 })); eq(of(c, 'PATCH', /^repairs/)[0][2].fixed_by, 'nobody', 'эрх: энгийн ажилтны «Зассан» бичигдэнэ');
+    c = await go({ ...V1 }, () => AR('r1', 'fixed')); eq(c.filter(x => x[0] !== 'toast').length, 0, 'эрх: энгийн ажилтан батлах боломжгүй');
+    c = await go({ ...R }, () => AR('r1', 'written_off', { photos: ['u'], qty: 3 })); eq(c.filter(x => x[0] !== 'toast').length, 0, 'эрх: энгийн ажилтан нөөцөөс хасахгүй');
+    st.memberPerms = { nobody: { 'products.stock': true } }; ok(run('canManageRepairs()') && !run('canApproveRepair(null)'), 'эрх: «Нөөц, эвдрэл» эрх нь тоо шалгана, харин батлахгүй');
   } finally { KEYS.forEach(k => { st[k] = keep[k]; }); fns.forEach(k => { sandbox[k] = keepF[k]; }); }
 });

@@ -4948,12 +4948,12 @@ function renderSidebar() {
     const el = document.getElementById('nav-ps_' + m);
     if (el) el.style.display = canSeeSheet(m) ? '' : 'none';
   });
-  // Засвартай бараа — агуулахын ахлах, менежер ба түүнээс дээш
+  // Засвартай бараа — ажилтан бүр харна. Тоо нь = засах + батлах хүлээж буй
   const rpNav = document.getElementById('nav-repairs');
   if (rpNav) {
     rpNav.style.display = canSeeRepairs() ? '' : 'none';
     const rc = document.getElementById('cnt-repairs');
-    if (rc) rc.textContent = String((state.repairs || []).filter(repairIsOpen).length);
+    if (rc) rc.textContent = String((state.repairs || []).filter(REPAIR_TABS[0][2]).length);
   }
   // Акт — түрээслэх боломжгүй болсон бараа (нөөц засах эрхтэй хүн)
   const woNav = document.getElementById('nav-writeoff');
@@ -5873,25 +5873,32 @@ async function saveCustomer(rec) {
    Хэн зассан нь бүртгэгдэж KPI-д тооцогдоно. */
 const REPAIR_STAGES = {
   pending:     { label: '🔧 Засвар хүлээж буй', next: 'in_progress', nextLabel: '🛠 Засварт авах', dot: '#D97706' },
-  in_progress: { label: '🛠 Засаж байна',       next: 'fixed',       nextLabel: '✓ Зассан',        dot: '#2563EB' },
+  in_progress: { label: '🛠 Засаж байна',       next: 'review',      nextLabel: '✓ Зассан',        dot: '#2563EB' },
+  review:      { label: '⏳ Батлах хүлээж буй', next: 'fixed',       nextLabel: '✓ Батлах' },
   fixed:       { label: '✓ Зассан',             next: null,          nextLabel: null,              dot: '#16A34A' },
   written_off: { label: '🗑 Актлав',            next: null,          nextLabel: null,              dot: '#DC2626' },
 };
 const REPAIRS_URL = () => `${DB_URL}/rest/v1/repairs`;
 const REPAIR_OPEN_ST = ['pending', 'in_progress'];
 function repairIsOpen(r) { return !!r && REPAIR_OPEN_ST.includes(String(r.status)); }
-/* ─── ЗАСВАРЫН ОНОО (2026-12-22, COO: «засагдсан тохиолдолд оноо нэмэгддэг байвал зүгээр») ───
-   1ш = 5 · 2–5ш = 10 · 6ш+ = 15 оноо, зассан хүмүүст ТЭНЦҮҮ хуваагдана. Оноо нь `repairs`-ийн ФАКТААС гарна
-   (тусдаа мөр бичихгүй) ба `stagePayByPerson`-оор дамжиж цалин, Тойм, гүйцэтгэлд нэг тоогоор орно.
-   ⛔ Хэсэгчилж зассан (31-ээс 10) нь салбар бичлэг `<эх id>__p<цаг>`. Оноо нь ЭХ бичлэгийн НИЙТ зассан тооны
-     шатлалын ӨСӨЛТ — нэг нэгээр нь «Зассан» дарж оноо үржүүлэх боломжгүй. */
-const REPAIR_PT_BANDS = [[1, 5], [5, 10], [Infinity, 15]];
-function repairPtsForQty(n) {
-  const q = Math.round(Number(n) || 0);
-  return q > 0 ? REPAIR_PT_BANDS.find(b => q <= b[0])[1] : 0;
+/* ─── ЗАСВАРЫН ОНОО (2026-12-22, COO: «Барааны үндсэн үнээр оноо бодогдоно, 10–200 хүртэл. Зассан товч хүн бүр дарж
+   болно, менежерээс дээш түвшний хүмүүс баталдаг байх») ───
+   Нэг ширхгийн оноо = нэгж өртгийн 10,000₮ тутамд 1, доод 10, дээд 200; × зассан тоо. «Зассан» дарсан хүн авна, гэхдээ
+   ЗӨВХӨН БАТЛАГДСАНЫ дараа, батлагдсан сард. Оноо `repairs`-ийн ФАКТААС гарч `stagePayByPerson`-оор цалинд орно.
+   ⛔ Батлах үеийн нэгж оноо ⟦PT|n⟧ тэмдгээр бичлэгт үлдэнэ — дараа өртөг өөрчлөгдөхөд өнгөрсөн сарын цалин хөдлөхгүй,
+     өртөг харах эрхгүй ажилтны утсанд ч ижил тоо гарна. */
+const REPAIR_PT_STEP = 10000, REPAIR_PT_MIN = 10, REPAIR_PT_MAX = 200;
+function repairPtsForCost(cost) {
+  return Math.max(REPAIR_PT_MIN, Math.min(REPAIR_PT_MAX, Math.round((Number(cost) || 0) / REPAIR_PT_STEP)));
 }
+function repairProduct(r) { return (r && (productBySku(r.sku) || (state.repairProds || {})[r.sku])) || null; }
+function repairUnitPts(r) {
+  const m = String((r && r.fix_note) || '').match(/⟦PT\|(\d+)⟧/);
+  return m ? Number(m[1]) : repairPtsForCost((repairProduct(r) || {}).cost);
+}
+function repairPts(r, n) { return repairUnitPts(r) * Math.max(0, Math.round(Number(n) || 0)); }
 function repairRoot(id) { return String(id || '').split('__p')[0]; }
-// Зассан хүмүүс: fix_note-ийн ⟦FX|["утас",…]⟧ (хуучин бичлэгт байхгүй → fixed_by).
+// Оноо авах хүн = «Зассан» дарсан хүн (fixed_by). ⟦FX|[…]⟧ нь хүн сонгодог байсан эхний хувилбарын бичлэгт л бий.
 function repairFixers(r) {
   const m = String((r && r.fix_note) || '').match(/⟦FX\|(\[[^⟧]*\])⟧/);
   if (m) { try { const a = JSON.parse(m[1]).map(String).filter(Boolean); if (a.length) return [...new Set(a)]; } catch (e) { console.warn('repairFixers', e); } }
@@ -5905,30 +5912,26 @@ function repairUndeducted(r) {
   const n = String((r && r.note) || '');
   return !!r && !Number(r.order_number) && n.startsWith(REPAIR_COUNT_NOTE) && !n.includes('⟦OUT⟧');
 }
-// Энэ бичлэгээс одоо `n` ширхэг зассан бол нэмэгдэх оноо (өмнө нь хэсэгчилж зассаныг хасаж).
-function repairPtsNext(r, n, list) {
-  const root = repairRoot(r && r.id);
-  const prev = (list || []).filter(x => x && String(x.status) === 'fixed' && repairRoot(x.id) === root).reduce((a, x) => a + (Number(x.qty) || 0), 0);
-  return repairPtsForQty(prev + (Number(n) || 0)) - repairPtsForQty(prev);
-}
 // ЦЭВЭР функц. Буцаах: { хүн: { pts, n } } — зассан САРААР (УБ цаг).
 function repairPtsByPerson(month, list) {
-  const out = {}, cum = {};
-  (list || []).filter(r => r && String(r.status) === 'fixed' && r.fixed_at)
-    .slice().sort((a, b) => Date.parse(a.fixed_at) - Date.parse(b.fixed_at) || (String(a.id) < String(b.id) ? -1 : 1))
-    .forEach(r => {
-      const k = repairRoot(r.id), before = cum[k] || 0;
-      cum[k] = before + (Number(r.qty) || 0);
-      const ts = Date.parse(r.fixed_at);
-      if (isNaN(ts) || (month && ubDay(ts).slice(0, 7) !== month)) return;
-      const who = repairFixers(r), pts = repairPtsForQty(cum[k]) - repairPtsForQty(before);
-      who.forEach(w => { const o = out[w] || (out[w] = { pts: 0, n: 0 }); o.pts += pts / who.length; o.n += 1; });
-    });
+  const out = {};
+  (list || []).filter(r => r && String(r.status) === 'fixed' && r.fixed_at).forEach(r => {
+    const ts = Date.parse(r.fixed_at);
+    if (isNaN(ts) || (month && ubDay(ts).slice(0, 7) !== month)) return;
+    const who = repairFixers(r), pts = repairPts(r, r.qty);
+    who.forEach(w => { const o = out[w] || (out[w] = { pts: 0, n: 0 }); o.pts += pts / who.length; o.n += 1; });
+  });
   return out;
 }
-/* Хэн харж, хэн «Зассан» дарах вэ = агуулахын ахлах/нярав, менежер, түүнээс дээш (COO). «📦 Нөөц, эвдрэл» эрхээр
-   удирдагдана (Ажилтан удирдах); энгийн агуулахын ажилтанд байхгүй. */
-function canSeeRepairs() { return canProductPart('stock') || prepAccCanEdit(); }
+/* Харах, «Зассан» дарах = нэвтэрсэн ажилтан БҮР. «Тоог шалгах», «Засагдахгүй» (нөөц хөдөлгөнө) = агуулахын ахлах/нярав
+   («📦 Нөөц, эвдрэл» эрх), менежер+. БАТЛАХ = зөвхөн менежер ба түүнээс дээш; өөрийнхөө зассаныг өөрөө батлахгүй. */
+function canSeeRepairs() { return !!state.me; }
+function canManageRepairs() { return canProductPart('stock') || prepAccCanEdit(); }
+function canApproveRepair(r) { return prepAccCanEdit() && !(r && String(r.fixed_by || '') === String(state.me || '')); }
+function repairApproverKeys() {
+  return (typeof TEAM !== 'undefined' ? TEAM : []).filter(x => (x.status || 'идэвхтэй') === 'идэвхтэй' && (Number(x.level) || 0) >= 55)
+    .map(x => String(personKey(x) || '')).filter(Boolean);
+}
 // ── ХӨРӨНГИЙН БАГЦ (2026-09-04) ─────────────────────────────────────────────
 // Нэг бараа = ОЛОН удаагийн худалдан авалт. 106 майхныг 3 удаа 3 өөр үнээр
 // авсныг `products.cost` гэсэн ГАНЦ талбар илэрхийлж чадахгүй — тиймээс 294
@@ -6971,19 +6974,13 @@ function blendCost(oldQty, oldCost, addQty, addCost) {
 
 function repairId(sku, orderNo) { return `r_${String(sku || '').replace(/\W/g, '')}_${orderNo || 0}_${Date.now().toString(36)}`; }
 
-/* Засвар дуусгах цонх — хэдийг, хэн, зураг (ЗААВАЛ). `to`: fixed = нөөцөд буцна + оноо; written_off = засагдахгүй,
-   нөөцөөс бүрмөсөн хасагдана (оноогүй). Хэн дарсан нь биш, СОНГОСОН хүмүүс оноо авна. */
+/* Засвар дуусгах цонх — хэдийг, зураг (ЗААВАЛ). `to`: review = менежерийн батлах жагсаалтад орно, батлагдвал нөөцөд буцаж оноо орно; written_off = засагдахгүй,
+   нөөцөөс бүрмөсөн хасагдана (оноогүй). Оноог «Зассан» ДАРСАН хүн авна. */
 function openRepairFinishModal(id, to) {
   const r = (state.repairs || []).find(x => String(x.id) === String(id)); if (!r) return;
   const isOff = to === 'written_off';
   const title = isOff ? '✕ Засагдахгүй' : '✓ Зассан';
   const max = Math.max(1, Number(r.qty) || 1);
-  const team = isOff ? [] : (typeof TEAM !== 'undefined' ? TEAM : [])
-    .filter(x => (x.status || 'идэвхтэй') === 'идэвхтэй' && !isDailyMember(x))
-    .map(x => ({ k: String(personKey(x) || ''), name: x.name || '', wh: /агуулах|нярав|засвар/i.test(String(x.role || '')) || String(personKey(x)) === String(r.assignee || '') }))
-    .filter(x => x.k && x.name).sort((a, b) => (b.wh - a.wh) || a.name.localeCompare(b.name, 'mn'));
-  const SHOW = Math.max(6, team.filter(x => x.wh).length);
-  const chip = (x, i) => `<button type="button" class="ui-raw sa-help-chip" data-rk="${escapeHtml(x.k)}" aria-pressed="false"${i >= SHOW ? ' hidden' : ''}>${escapeHtml(x.name)}</button>`;
   const m = document.createElement('div');
   m.className = 'modal-bg open rf-bg';
   m.innerHTML = `<div class="modal rf-modal">
@@ -6991,8 +6988,6 @@ function openRepairFinishModal(id, to) {
     <div class="modal-body">
       <div class="rf-l">${isOff ? 'Хэд нь засагдахгүй вэ?' : 'Хэдийг нь зассан бэ?'}</div>
       <div class="rf-qty"><button type="button" class="btn" id="rf-minus" aria-label="Хасах">−</button><input id="rf-q" class="ui-raw" type="number" inputmode="numeric" min="1" max="${max}" value="${max}" aria-label="Тоо ширхэг"><button type="button" class="btn" id="rf-plus" aria-label="Нэмэх">+</button><span class="rf-of">${max}ш-ээс</span></div>
-      ${isOff ? '' : `<div class="rf-l">Хэн зассан бэ? <span class="rf-req">*</span></div>
-      <div class="sa-chip-wrap rf-who">${team.map(chip).join('')}${team.length > SHOW ? '<button type="button" class="ui-raw sa-help-chip" id="rf-more">+ Бусад</button>' : ''}</div>`}
       <div class="rf-l">📷 ${isOff ? 'Барааны зураг' : 'Зассаны дараах зураг'} <span class="rf-req">*</span></div>
       <div id="rf-photos" class="rf-photos"></div>
       <label class="btn rf-pick" for="rf-input">📷 Зураг оруулах / авах</label>
@@ -7008,15 +7003,15 @@ function openRepairFinishModal(id, to) {
   </div>`;
   document.body.appendChild(m);
   const $ = (sel) => m.querySelector(sel);
-  const photos = [], who = new Set();
+  const photos = [];
   const close = () => m.remove();
   const qty = () => Math.max(0, Math.min(max, Math.round(Number($('#rf-q').value) || 0)));
   const validate = () => {
     const q = qty();
-    $('#rf-ok').disabled = !(photos.length && q > 0 && (isOff || who.size));
+    $('#rf-ok').disabled = !(photos.length && q > 0);
     if (isOff) { $('#rf-sum').textContent = `${q}ш нөөцөөс бүрмөсөн хасагдана. Оноо өгөхгүй.`; return; }
-    const pts = repairPtsNext(r, q, state.repairs), each = who.size ? Math.round(pts / who.size * 10) / 10 : 0;
-    $('#rf-sum').innerHTML = `<b>+${pts} оноо</b>${who.size > 1 ? ` · ${who.size} хүнд хуваагдана, тус бүр +${each}` : ''}<br>${repairUndeducted(r) ? 'Энэ бараа нөөцөөс хасагдаагүй байсан тул нөөц хэвээр.' : `${q}ш нөөцөд буцаж, түрээслэх боломжтой болно.`}`;
+    const pts = repairPts(r, q);
+    $('#rf-sum').innerHTML = `<b>+${pts} оноо</b> · ${q}ш × ${repairUnitPts(r)} оноо<br>Менежер баталсны дараа оноо танд орж${repairUndeducted(r) ? 'но.' : `, ${q}ш түрээслэх боломжтой болно.`}`;
   };
   // Төлвийн мөр: бичвэр + өнгө нь КЛАСС-аар (is-ok / is-bad) — inline style нэмэхгүй.
   const setStatus = (text, cls) => {
@@ -7031,12 +7026,6 @@ function openRepairFinishModal(id, to) {
   const step = (d) => { $('#rf-q').value = Math.max(1, Math.min(max, qty() + d)); validate(); };
   $('#rf-minus').onclick = () => step(-1); $('#rf-plus').onclick = () => step(1);
   $('#rf-q').oninput = validate;
-  m.querySelectorAll('[data-rk]').forEach(b => b.onclick = () => {
-    const k = b.dataset.rk; if (who.has(k)) who.delete(k); else who.add(k);
-    b.classList.toggle('on', who.has(k)); b.setAttribute('aria-pressed', String(who.has(k))); validate();
-  });
-  const more = $('#rf-more');
-  if (more) more.onclick = () => { m.querySelectorAll('[data-rk]').forEach(b => { b.hidden = false; }); more.remove(); };
   $('#rf-input').onchange = async (e) => {
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
     setStatus('⏳ Илгээж байна...');
@@ -7048,14 +7037,15 @@ function openRepairFinishModal(id, to) {
   };
   $('#rf-x').onclick = close; $('#rf-cancel').onclick = close;
   m.addEventListener('click', (e) => { if (e.target === m) close(); });
-  $('#rf-ok').onclick = () => { const x = { photos, note: $('#rf-note').value.trim(), qty: qty(), fixers: [...who] }; close(); advanceRepair(id, to, x); };
+  $('#rf-ok').onclick = () => { const x = { photos, note: $('#rf-note').value.trim(), qty: qty() }; close(); advanceRepair(id, to, x); };
   validate();
 }
 
 /* Бичлэгийг ЗӨВХӨН хүлээж буй төрх + тоо нь хэвээр байвал өөрчилнө — хоёр хүн зэрэг дарвал нөөц хоёр удаа хөдлөхгүй.
    Мөр буцаагаагүй = өөр хүн түрүүлсэн. */
 async function repairClaim(r, patch) {
-  const res = await fetchWithTimeout(`${REPAIRS_URL()}?id=eq.${encodeURIComponent(r.id)}&status=in.(pending,in_progress)&qty=eq.${Number(r.qty) || 0}`, {
+  const from = String(r.status) === 'review' ? 'eq.review' : 'in.(pending,in_progress)';
+  const res = await fetchWithTimeout(`${REPAIRS_URL()}?id=eq.${encodeURIComponent(r.id)}&status=${from}&qty=eq.${Number(r.qty) || 0}`, {
     method: 'PATCH', headers: pgWrite({ Prefer: 'return=representation' }), body: JSON.stringify(patch),
   }, 15000);
   if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -7083,32 +7073,34 @@ function repairStockPatch(p, r, to, n) {
   return patch;
 }
 
-// Засварын шат урагшлуулах. «Зассан» болмогц барааны broken буурч нөөц СЭРГЭНЭ, зассан хүмүүст оноо орно.
+/* Засварын шат: «Зассан» (review) → менежер «Батлах» (fixed). ЗӨВХӨН батлахад барааны broken буурч нөөц СЭРГЭНЭ, дарсан
+   хүнд оноо орно. «Засагдахгүй» (written_off) нь ахлах/менежерийн эрхээр шууд хаагдана. */
 async function advanceRepair(id, to, extra) {
   const r = (state.repairs || []).find(x => String(x.id) === String(id)); if (!r) return;
-  if (!canSeeRepairs()) { showToast('Танд засварын эрх алга', 'warn', 3000); return; }
-  const closing = to === 'fixed' || to === 'written_off';
+  const wasReview = String(r.status) === 'review';
+  const allowed = to === 'fixed' ? wasReview && canApproveRepair(r) : !wasReview && (to === 'written_off' ? canManageRepairs() : canSeeRepairs());
+  if (!allowed) { showToast(to === 'fixed' ? 'Менежер ба түүнээс дээш хүн батална, өөрийнхөө зассаныг өөрөө батлахгүй' : 'Танд энэ эрх алга', 'warn', 3500); return; }
   // Зассан / засагдахгүй — БАРИМТЫН зураг заавал (дамжлагын бусад шаттай нэгэн адил).
-  if (closing && !(extra && extra.photos && extra.photos.length)) { openRepairFinishModal(id, to); return; }
+  if ((to === 'review' || to === 'written_off') && !(extra && extra.photos && extra.photos.length)) { openRepairFinishModal(id, to); return; }
   const now = new Date().toISOString();
-  if (!closing) {
+  if (to === 'in_progress') {
     const patch = { status: to, updated_at: now, assignee: state.me, started_at: now };
     try { await repairClaim(r, patch); Object.assign(r, patch); showToast('🛠 Засварт авлаа', 'success', 2500); }
     catch (e) { showToast('Засварын төлөв хадгалагдсангүй: ' + e.message, 'error', 4500); await loadRepairs(); }
     render(); return;
   }
   const total = Number(r.qty) || 0;
-  const n = extra.qty ? Math.max(1, Math.min(total, Math.round(Number(extra.qty)))) : total;
-  const fixers = (to === 'fixed' && Array.isArray(extra.fixers) && extra.fixers.length) ? extra.fixers.map(String) : [String(state.me || '')];
-  const done = { status: to, updated_at: now, fixed_by: fixers[0], fixed_at: now, fix_photos: extra.photos,
-    fix_note: (repairNoteText(extra.note) + (to === 'fixed' ? ` ⟦FX|${JSON.stringify(fixers)}⟧` : '')).trim() };
+  const n = extra && extra.qty ? Math.max(1, Math.min(total, Math.round(Number(extra.qty)))) : total;
+  const done = to === 'fixed'
+    ? { status: to, updated_at: now, fixed_at: now, fix_note: `${repairNoteText(r.fix_note)} ⟦PT|${repairUnitPts(r)}⟧ ⟦OK|"${state.me || ''}"⟧`.trim() }
+    : { status: to, updated_at: now, fixed_by: String(state.me || ''), fixed_at: now, fix_photos: extra.photos, fix_note: repairNoteText(extra.note) };
   if (!r.assignee) done.assignee = state.me;
   const partial = n < total;
-  const before = { status: r.status, qty: total, fixed_by: null, fixed_at: null, fix_photos: [], fix_note: null, updated_at: now };
+  const before = { status: r.status, qty: total, fixed_by: r.fixed_by || null, fixed_at: r.fixed_at || null, fix_photos: r.fix_photos || [], fix_note: r.fix_note || null, updated_at: now };
   let claimed = false, partId = '';
   try {
-    await assertMonthOpenLive(todayStr(), 'засвар хаах');
-    const p = await repairFreshProduct(r.sku);
+    if (to !== 'review') await assertMonthOpenLive(todayStr(), 'засвар хаах');
+    const p = to === 'review' ? null : await repairFreshProduct(r.sku);
     await repairClaim(r, partial ? { qty: total - n, updated_at: now } : done);
     claimed = true;
     if (partial) {
@@ -7118,9 +7110,14 @@ async function advanceRepair(id, to, extra) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       partId = row.id;
     }
-    const sp = repairStockPatch(p, r, to, n);
-    if (Object.keys(sp).length) await saveProduct({ ...p, ...sp, _bulk: true, _moveReason: 'damage', _moveRef: String(r.id) });
-    showToast(to === 'fixed' ? `✓ ${n}ш зассан — оноо нэмэгдлээ` : `✕ ${n}ш нөөцөөс хасагдлаа`, 'success', 3500);
+    if (p) {
+      const sp = repairStockPatch(p, r, to, n);
+      if (Object.keys(sp).length) await saveProduct({ ...p, ...sp, _bulk: true, _moveReason: 'damage', _moveRef: String(r.id) });
+    }
+    const what = `${r.product_name || r.sku} ×${n}`;
+    if (to === 'review') repairApproverKeys().forEach(k => pushBroadcast(k, { kind: 'repair', title: '🔧 Засвар батлах', body: `${what} · ${memberName(state.me) || ''}`, url: './#repairs' }));
+    if (to === 'fixed') pushBroadcast(String(r.fixed_by || ''), { kind: 'repair', title: '✅ Засвар батлагдлаа', body: `${what} · +${repairPts(r, n)} оноо`, url: './#repairs' });
+    showToast(to === 'review' ? `✓ ${n}ш — менежерийн батлахыг хүлээж байна` : to === 'fixed' ? `✓ ${n}ш батлагдлаа — оноо нэмэгдлээ` : `✕ ${n}ш нөөцөөс хасагдлаа`, 'success', 3500);
   } catch (e) {
     // Нөөц өөрчлөгдөөгүй бол бичлэгийг ч буцаана — эс бөгөөс «зассан» атлаа нөөцөд буцаагүй бараа үлдэнэ
     let undo = '';
@@ -7133,15 +7130,33 @@ async function advanceRepair(id, to, extra) {
     }
     showToast('Засвар хадгалагдсангүй: ' + e.message + undo, 'error', 7000);
   }
-  await loadRepairs(); loadProductsCatalog();
+  await loadRepairs(); if (to !== 'review') loadProductsCatalog();
   render();
+}
+// ↩ Менежер батлаагүй — шалтгаантай нь засварт буцна. Нөөц, оноо хөдлөөгүй тул буцаах зүйл байхгүй.
+async function returnRepair(id, why) {
+  const r = (state.repairs || []).find(x => String(x.id) === String(id));
+  if (!r || String(r.status) !== 'review' || !canApproveRepair(r)) { showToast('Танд энэ эрх алга', 'warn', 3000); return false; }
+  const who = String(r.fixed_by || ''), txt = repairNoteText(why);
+  try {
+    await repairClaim(r, { status: 'in_progress', assignee: who || r.assignee, fixed_by: null, fixed_at: null, fix_note: `Буцаасан: ${txt}`, updated_at: new Date().toISOString() });
+    pushBroadcast(who, { kind: 'repair', title: '↩ Засвар буцаагдлаа', body: `${r.product_name || r.sku} · ${txt.slice(0, 80)}`, url: './#repairs' });
+    showToast('↩ Засварт буцаалаа', 'success', 2500);
+  } catch (e) { showToast('Хадгалагдсангүй: ' + e.message, 'error', 5000); }
+  await loadRepairs(); render(); return true;
+}
+async function openRepairReturn(id) {
+  const why = await showPrompt('Юуг дахин засах вэ?', { okText: 'Буцаах' });
+  if (why == null) return;
+  if (String(why).trim().length < 3) { showToast('Шалтгаанаа бичнэ үү', 'warn', 2500); return; }
+  await returnRepair(id, why);
 }
 
 /* 🔍 «Тоог шалгах» — тооллогоор «эвдэрсэн» гэж бүртгэсэн боловч нөөцөөс хасагдаагүй бичлэг (COO 2026-12-22: «ахлах нэг
    бүрчлэн шалгаж, дараа нь хасна»). Ахлах БОДИТ эвдэрсэн тоог оруулна → нөөцөөс хасагдана. 0 = эвдрэлгүй, бичлэг хаагдана. */
 async function verifyRepairQty(id, count) {
   const r = (state.repairs || []).find(x => String(x.id) === String(id)); if (!r || !repairUndeducted(r)) return false;
-  if (!canSeeRepairs()) { showToast('Танд засварын эрх алга', 'warn', 3000); return false; }
+  if (!canManageRepairs()) { showToast('Танд засварын эрх алга', 'warn', 3000); return false; }
   const now = new Date().toISOString();
   let claimed = false;
   try {
@@ -7312,6 +7327,14 @@ async function loadRepairs() {
       { headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() } }, 15000);
     if (!r.ok) throw new Error('HTTP ' + r.status);
     state.repairs = await r.json();
+    // Каталог ачаалдаггүй энгийн ажилтанд — зөвхөн засвартай барааны зураг, онооны суурь
+    const need = [...new Set(state.repairs.filter(x => (repairIsOpen(x) || x.status === 'review') && !productBySku(x.sku)).map(x => String(x.sku)))];
+    if (need.length) {
+      const q = await fetchWithTimeout(`${DB_URL}/rest/v1/products?select=sku,name,photo,cost&sku=in.(${need.map(k => encodeURIComponent(`"${k}"`)).join(',')})`,
+        { headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() } }, 12000);
+      if (!q.ok) throw new Error('HTTP ' + q.status);
+      state.repairProds = Object.fromEntries((await q.json()).map(p => [p.sku, p]));
+    }
   } catch (e) { dataLoadFailed('Засвартай бараа', e, 'repairs'); state.repairs = state.repairs || []; }
 }
 // Эвдрэл бүртгэхэд засварын бичлэг үүсгэнэ. Нэг захиалга+бараанд ДАВХАР үүсгэхгүй —
@@ -35303,8 +35326,8 @@ function attachIdeasHandlers() {
    «эвдэрсэн» тэмдэглэхэд (`recordReceiveBroken`), эвдрэлийн цонх, тооллого. Өмнө нь «Бараа» дэлгэцийн эвхээстэй
    тууз байсан тул 63 бичлэгийн нэг нь ч «Зассан» болоогүй байв. */
 const REPAIR_TABS = [
-  ['all', 'Бүгд', r => repairIsOpen(r)], ['pending', 'Засах хүлээж буй', r => String(r.status) === 'pending'],
-  ['in_progress', 'Засаж байна', r => String(r.status) === 'in_progress'], ['fixed', '✓ Зассан', r => String(r.status) === 'fixed'],
+  ['all', 'Бүгд', r => repairIsOpen(r) || String(r.status) === 'review'], ['pending', 'Засах хүлээж буй', r => String(r.status) === 'pending'],
+  ['in_progress', 'Засаж байна', r => String(r.status) === 'in_progress'], ['review', 'Батлах', r => String(r.status) === 'review'], ['fixed', '✓ Зассан', r => String(r.status) === 'fixed'],
   ['closed', 'Хаагдсан', r => ['written_off', 'void'].includes(String(r.status)) && Number(r.qty) > 0],
 ];
 function renderRepairs() {
@@ -35318,30 +35341,33 @@ function renderRepairs() {
   const kpi = (l, a) => `<div class="wo-kpi"><div class="wo-kpi-l">${l}</div><div class="wo-kpi-v">${a.length} <small>(${sum(a)}ш)</small></div></div>`;
   const row = (r) => {
     const st = String(r.status), isOpen = repairIsOpen(r), und = isOpen && repairUndeducted(r), id = escapeHtml(r.id);
-    const p = productBySku(r.sku), at = (isOpen ? r.reported_at : (r.fixed_at || r.updated_at)) || '';
-    const who = st === 'fixed' ? repairFixers(r) : (r.assignee && st === 'in_progress' ? [r.assignee] : []);
-    const why = repairNoteText(isOpen ? r.note : (r.fix_note || r.note));
+    const p = repairProduct(r), rev = st === 'review', at = (isOpen ? r.reported_at : (r.fixed_at || r.updated_at)) || '';
+    const who = st === 'fixed' || rev ? repairFixers(r) : (r.assignee && st === 'in_progress' ? [r.assignee] : []);
+    const why = repairNoteText(r.fix_note || r.note);
     const meta = [Number(r.order_number) ? `#${r.order_number}` : 'Тооллого', at ? ubDay(Date.parse(at)).slice(5) : '', why.startsWith(REPAIR_COUNT_NOTE) ? '' : why.slice(0, 80),
       who.length ? '👤 ' + who.map(k => memberName(k) || k).join(', ') : ''].filter(Boolean).map(escapeHtml).join(' · ');
-    const tag = und ? ['is-bad', '⚠ Нөөцөөс хасагдаагүй'] : ({ pending: ['is-wait', 'Засах хүлээж буй'], in_progress: ['is-work', 'Засаж байна'], fixed: ['is-ok', '✓ Зассан'], void: ['', 'Эвдрэлгүй'] }[st] || ['is-bad', '✕ Засагдаагүй']);
-    const acts = !isOpen ? '' : `<div class="rp-acts">
-      ${und ? `<button class="btn" data-rp-verify="${id}">Тоог шалгах</button>` : st === 'pending' ? `<button class="btn" data-rp="${id}" data-to="in_progress">Засварт авах</button>` : ''}
-      <button class="btn btn-primary" data-rp="${id}" data-to="fixed">✓ Зассан</button>
-      <button class="btn" data-rp="${id}" data-to="written_off">✕ Засагдахгүй</button></div>`;
+    const tag = und ? ['is-bad', '⚠ Нөөцөөс хасагдаагүй'] : ({ pending: ['is-wait', 'Засах хүлээж буй'], in_progress: ['is-work', 'Засаж байна'], review: ['is-work', 'Батлах хүлээж буй'], fixed: ['is-ok', '✓ Зассан'], void: ['', 'Эвдрэлгүй'] }[st] || ['is-bad', '✕ Засагдаагүй']);
+    const ph = rev && Array.isArray(r.fix_photos) && r.fix_photos[0] ? `<a class="btn" href="${escapeHtml(r.fix_photos[0])}" target="_blank" rel="noopener">📷 Зураг</a>` : '';
+    const btns = rev ? ph + (canApproveRepair(r) ? `<button class="btn btn-primary" data-rp="${id}" data-to="fixed">✓ Батлах</button><button class="btn" data-rp-return="${id}">↩ Буцаах</button>` : '')
+      : !isOpen ? '' : `${und && canManageRepairs() ? `<button class="btn" data-rp-verify="${id}">Тоог шалгах</button>` : st === 'pending' ? `<button class="btn" data-rp="${id}" data-to="in_progress">Засварт авах</button>` : ''}
+      <button class="btn btn-primary" data-rp="${id}" data-to="review">✓ Зассан</button>
+      ${canManageRepairs() ? `<button class="btn" data-rp="${id}" data-to="written_off">✕ Засагдахгүй</button>` : ''}`;
+    const acts = btns ? `<div class="rp-acts">${btns}</div>` : '';
     return `<div class="rp-row">${prodThumb(p || { name: r.product_name })}
       <div class="rp-mid"><div class="rp-nm">${escapeHtml(r.product_name || r.sku)} ×${Number(r.qty) || 0}</div><div class="rp-meta">${meta}</div></div>
-      <span class="rp-tag ${tag[0]}">${tag[1]}</span>${isOpen ? `<span class="rp-pts">+${repairPtsNext(r, r.qty, list)} оноо</span>` : ''}${acts}</div>`;
+      <span class="rp-tag ${tag[0]}">${tag[1]}</span>${isOpen || rev || st === 'fixed' ? `<span class="rp-pts">+${repairPts(r, r.qty)} оноо</span>` : ''}${acts}</div>`;
   };
   const rows = list.filter(cur[2]);
   return `<div class="rp-wrap">
     <div class="rp-tabs">${REPAIR_TABS.map(t => `<button class="ui-raw rp-tab${t === cur ? ' on' : ''}" data-rp-tab="${t[0]}" aria-pressed="${t === cur}">${t[1]} <span class="rp-tab-n">${list.filter(t[2]).length}</span></button>`).join('')}</div>
-    <div class="wo-kpis rp-kpis">${kpi('Засвартай бараа', open)}${kpi('Энэ сард зассан', fixedM)}</div>
+    <div class="wo-kpis rp-kpis">${kpi('Засвартай бараа', open)}${kpi('Батлах хүлээж буй', list.filter(r => String(r.status) === 'review'))}${kpi('Энэ сард зассан', fixedM)}</div>
     ${rows.length ? rows.map(row).join('') : '<div class="orders-empty"><div class="icon">🔧</div>Энд бараа алга. Буцаалтад «эвдэрсэн» гэж тэмдэглэсэн бараа өөрөө орж ирнэ.</div>'}
   </div>`;
 }
 function attachRepairHandlers() {
   document.querySelectorAll('[data-rp-tab]').forEach(b => { b.onclick = () => { state.repairTab = b.dataset.rpTab; render(); }; });
   document.querySelectorAll('[data-rp]').forEach(b => { b.onclick = () => advanceRepair(b.dataset.rp, b.dataset.to); });
+  document.querySelectorAll('[data-rp-return]').forEach(b => { b.onclick = () => openRepairReturn(b.dataset.rpReturn); });
   document.querySelectorAll('[data-rp-verify]').forEach(b => { b.onclick = () => openRepairVerify(b.dataset.rpVerify); });
 }
 function renderWriteoff() {
@@ -56442,7 +56468,7 @@ function showApp() {
 }
 // Мэдэгдлээс нээх дэлгэц. ⛔ ЗӨВХӨН энэ жагсаалт, эрх шалгаад — дурын hash-аар
 // дэлгэц нээх нь эрхгүй хүнд хаалттай дэлгэцийг гаргах нүх болно.
-const DEEP_VIEWS = { plan: () => canSeePlan(), ideas: () => true, leads: () => canSeeCatering(), daywell: () => canSeeCatering(), leaves: () => canEditAttendance(), myattend: () => true };
+const DEEP_VIEWS = { plan: () => canSeePlan(), ideas: () => true, leads: () => canSeeCatering(), daywell: () => canSeeCatering(), leaves: () => canEditAttendance(), myattend: () => true, repairs: () => canSeeRepairs() };
 // `./#leads` (tools/maestro_notify.py-ийн push-ийн холбоос) = Катеринг дэлгэцийн «📨 Хүсэлт» таб.
 function deepViewTarget(v) { if (v === 'leads' || v === 'daywell') { state.cateringTab = v; return 'catering'; } if (v === 'leaves') return 'attendance'; return v; }
 function deepLinkView(hash) {

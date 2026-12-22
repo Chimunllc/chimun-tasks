@@ -4840,6 +4840,13 @@ function renderSidebar() {
     const el = document.getElementById('nav-ps_' + m);
     if (el) el.style.display = canSeeSheet(m) ? '' : 'none';
   });
+  // Засвартай бараа — агуулахын ахлах, менежер ба түүнээс дээш
+  const rpNav = document.getElementById('nav-repairs');
+  if (rpNav) {
+    rpNav.style.display = canSeeRepairs() ? '' : 'none';
+    const rc = document.getElementById('cnt-repairs');
+    if (rc) rc.textContent = String((state.repairs || []).filter(repairIsOpen).length);
+  }
   // Акт — түрээслэх боломжгүй болсон бараа (нөөц засах эрхтэй хүн)
   const woNav = document.getElementById('nav-writeoff');
   if (woNav) {
@@ -4962,7 +4969,7 @@ function renderSidebar() {
   const _grpVisible = (ids) => ids.some(id => { const el = document.getElementById(id); return el && el.style.display !== 'none'; });
   const _setGrp = (labelId, itemIds) => { const el = document.getElementById(labelId); if (el) el.style.display = _grpVisible(itemIds) ? '' : 'none'; };
   _setGrp('nav-group-sales', ['nav-orders', 'nav-nomaad', 'nav-catering', 'nav-missedcalls', 'nav-customers']);
-  _setGrp('nav-group-inventory', ['nav-products', 'nav-ps_stock', 'nav-stockcount', 'nav-purchases', 'nav-writeoff', 'nav-ps_catalog', 'nav-ps_price', 'nav-ps_cost']);
+  _setGrp('nav-group-inventory', ['nav-products', 'nav-ps_stock', 'nav-stockcount', 'nav-purchases', 'nav-repairs', 'nav-writeoff', 'nav-ps_catalog', 'nav-ps_price', 'nav-ps_cost']);
   _setGrp('nav-group-finance', ['nav-finance', 'nav-receivables', 'nav-vat', 'nav-acct', 'nav-coosalary', 'nav-accounts']);
   _setGrp('nav-group-marketing', ['nav-ads', 'nav-marketing']);
   _setGrp('nav-group-hr', ['nav-attendance', 'nav-salary', 'nav-performance', 'nav-access']);
@@ -5007,6 +5014,7 @@ function renderTitle() {
     ads:       ['<svg class="lcd-icon" viewBox="0 0 24 24"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>', 'Зар & үр дүн', 'Facebook зарын зарцуулалт ба борлуулалтын тулгалт — аль зар үр дүнтэйг харуулна'],
     missedcalls: ['<svg class="lcd-icon" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/><line x1="23" y1="1" x2="17" y2="7"/><line x1="17" y1="1" x2="23" y2="7"/></svg>', 'Алдсан дуудлага', 'Хүлээгээд холбогдоогүй хүмүүс — буцаж залгах ажлын жагсаалт'],
     plan:      ['<svg class="lcd-icon" viewBox="0 0 24 24"><path d="M9 11l3 3 7-7"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>', 'Төлөвлөгөө', 'Санал → таны шийдвэр → ажил → үр дүн'],
+    repairs:   ['<svg class="lcd-icon" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg>', 'Засвартай бараа', 'Эвдэрсэн, засварт орсон бүх бараа нэг дор'],
     writeoff:  ['<svg class="lcd-icon" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>', 'Акт', 'Түрээслэх боломжгүй болсон бараа — актлах, зарах. Зарсан орлого тусад нь бүртгэгдэнэ'],
     hourly:    ['<svg class="lcd-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>', 'Цагийн цалин', 'Цагийн ажилчдын цалин — урьдчилгаа авч, ажил дуусахад шилжүүлнэ'],
     nomaad:    ['<svg class="lcd-icon" viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/></svg>', 'NOMAAD захиалга', 'Батлагдсан гэрээ — Quote Items дэлгэрэнгүй, орлого гараар бүртгэх'],
@@ -5167,6 +5175,12 @@ function renderTaskList() {
     if (toolbar) toolbar.style.display = 'none';
     wrap.innerHTML = safeViewHtml(renderIdeas, 'Санал санаачлага');
     attachIdeasHandlers();
+    return;
+  } else if (state.view === 'repairs') {
+    if (tableHead) tableHead.style.display = 'none';
+    if (toolbar) toolbar.style.display = 'none';
+    wrap.innerHTML = safeViewHtml(renderRepairs, 'Засвартай бараа');
+    attachRepairHandlers();
     return;
   } else if (state.view === 'writeoff') {
     if (tableHead) tableHead.style.display = 'none';
@@ -5756,6 +5770,57 @@ const REPAIR_STAGES = {
   written_off: { label: '🗑 Актлав',            next: null,          nextLabel: null,              dot: '#DC2626' },
 };
 const REPAIRS_URL = () => `${DB_URL}/rest/v1/repairs`;
+const REPAIR_OPEN_ST = ['pending', 'in_progress'];
+function repairIsOpen(r) { return !!r && REPAIR_OPEN_ST.includes(String(r.status)); }
+/* ─── ЗАСВАРЫН ОНОО (2026-12-22, COO: «засагдсан тохиолдолд оноо нэмэгддэг байвал зүгээр») ───
+   1ш = 5 · 2–5ш = 10 · 6ш+ = 15 оноо, зассан хүмүүст ТЭНЦҮҮ хуваагдана. Оноо нь `repairs`-ийн ФАКТААС гарна
+   (тусдаа мөр бичихгүй) ба `stagePayByPerson`-оор дамжиж цалин, Тойм, гүйцэтгэлд нэг тоогоор орно.
+   ⛔ Хэсэгчилж зассан (31-ээс 10) нь салбар бичлэг `<эх id>__p<цаг>`. Оноо нь ЭХ бичлэгийн НИЙТ зассан тооны
+     шатлалын ӨСӨЛТ — нэг нэгээр нь «Зассан» дарж оноо үржүүлэх боломжгүй. */
+const REPAIR_PT_BANDS = [[1, 5], [5, 10], [Infinity, 15]];
+function repairPtsForQty(n) {
+  const q = Math.round(Number(n) || 0);
+  return q > 0 ? REPAIR_PT_BANDS.find(b => q <= b[0])[1] : 0;
+}
+function repairRoot(id) { return String(id || '').split('__p')[0]; }
+// Зассан хүмүүс: fix_note-ийн ⟦FX|["утас",…]⟧ (хуучин бичлэгт байхгүй → fixed_by).
+function repairFixers(r) {
+  const m = String((r && r.fix_note) || '').match(/⟦FX\|(\[[^⟧]*\])⟧/);
+  if (m) { try { const a = JSON.parse(m[1]).map(String).filter(Boolean); if (a.length) return [...new Set(a)]; } catch (e) { console.warn('repairFixers', e); } }
+  return r && r.fixed_by ? [String(r.fixed_by)] : [];
+}
+function repairNoteText(v) { return String(v || '').replace(/⟦[^⟧]*⟧/g, '').replace(/\s+/g, ' ').trim(); }
+/* Тооллогоор «эвдэрсэн» гэж бүртгэсэн бичлэг `products.broken`-д ХЭЗЭЭ Ч нэмэгддэггүй — бараа түрээслэгдэх боломжтой
+   хэвээр харагддаг. Ахлах тоог нь шалгаж («Тоог шалгах») баталсны дараа л хасагдаж ⟦OUT⟧ тэмдэг авна. */
+const REPAIR_COUNT_NOTE = 'Эхний үлдэгдэл — тоолоход эвдэрсэн';
+function repairUndeducted(r) {
+  const n = String((r && r.note) || '');
+  return !!r && !Number(r.order_number) && n.startsWith(REPAIR_COUNT_NOTE) && !n.includes('⟦OUT⟧');
+}
+// Энэ бичлэгээс одоо `n` ширхэг зассан бол нэмэгдэх оноо (өмнө нь хэсэгчилж зассаныг хасаж).
+function repairPtsNext(r, n, list) {
+  const root = repairRoot(r && r.id);
+  const prev = (list || []).filter(x => x && String(x.status) === 'fixed' && repairRoot(x.id) === root).reduce((a, x) => a + (Number(x.qty) || 0), 0);
+  return repairPtsForQty(prev + (Number(n) || 0)) - repairPtsForQty(prev);
+}
+// ЦЭВЭР функц. Буцаах: { хүн: { pts, n } } — зассан САРААР (УБ цаг).
+function repairPtsByPerson(month, list) {
+  const out = {}, cum = {};
+  (list || []).filter(r => r && String(r.status) === 'fixed' && r.fixed_at)
+    .slice().sort((a, b) => Date.parse(a.fixed_at) - Date.parse(b.fixed_at) || (String(a.id) < String(b.id) ? -1 : 1))
+    .forEach(r => {
+      const k = repairRoot(r.id), before = cum[k] || 0;
+      cum[k] = before + (Number(r.qty) || 0);
+      const ts = Date.parse(r.fixed_at);
+      if (isNaN(ts) || (month && ubDay(ts).slice(0, 7) !== month)) return;
+      const who = repairFixers(r), pts = repairPtsForQty(cum[k]) - repairPtsForQty(before);
+      who.forEach(w => { const o = out[w] || (out[w] = { pts: 0, n: 0 }); o.pts += pts / who.length; o.n += 1; });
+    });
+  return out;
+}
+/* Хэн харж, хэн «Зассан» дарах вэ = агуулахын ахлах/нярав, менежер, түүнээс дээш (COO). «📦 Нөөц, эвдрэл» эрхээр
+   удирдагдана (Ажилтан удирдах); энгийн агуулахын ажилтанд байхгүй. */
+function canSeeRepairs() { return canProductPart('stock') || prepAccCanEdit(); }
 // ── ХӨРӨНГИЙН БАГЦ (2026-09-04) ─────────────────────────────────────────────
 // Нэг бараа = ОЛОН удаагийн худалдан авалт. 106 майхныг 3 удаа 3 өөр үнээр
 // авсныг `products.cost` гэсэн ГАНЦ талбар илэрхийлж чадахгүй — тиймээс 294
@@ -6545,7 +6610,7 @@ async function confirmOpeningStock(sku, countedQty, damagedQty) {
   const dmg = openingCountSplit(q, damagedQty).damaged;
   if (dmg > 0) {
     await ensureRepairRecord({ sku: p.sku, name: p.name || '', qty: dmg, orderNumber: 0,
-      note: 'Эхний үлдэгдэл — тоолоход эвдэрсэн', by: state.me || '' });
+      note: REPAIR_COUNT_NOTE, by: state.me || '' });
     await loadRepairs();
   }
   return true;
@@ -6798,24 +6863,35 @@ function blendCost(oldQty, oldCost, addQty, addCost) {
 
 function repairId(sku, orderNo) { return `r_${String(sku || '').replace(/\W/g, '')}_${orderNo || 0}_${Date.now().toString(36)}`; }
 
-// Засварын шат урагшлуулах. «Зассан» болмогц барааны broken-ийг бууруулж нөөц СЭРГЭНЭ.
-// Хэн зассан нь fixed_by-д бүртгэгдэж KPI-д тооцогдоно.
-// Засвар дуусгах модал — зураг ЗААВАЛ, тайлбар сонголттой.
+/* Засвар дуусгах цонх — хэдийг, хэн, зураг (ЗААВАЛ). `to`: fixed = нөөцөд буцна + оноо; written_off = засагдахгүй,
+   нөөцөөс бүрмөсөн хасагдана (оноогүй). Хэн дарсан нь биш, СОНГОСОН хүмүүс оноо авна. */
 function openRepairFinishModal(id, to) {
   const r = (state.repairs || []).find(x => String(x.id) === String(id)); if (!r) return;
   const isOff = to === 'written_off';
-  const title = isOff ? '🗑 Актлах' : '✓ Зассан';
+  const title = isOff ? '✕ Засагдахгүй' : '✓ Зассан';
+  const max = Math.max(1, Number(r.qty) || 1);
+  const team = isOff ? [] : (typeof TEAM !== 'undefined' ? TEAM : [])
+    .filter(x => (x.status || 'идэвхтэй') === 'идэвхтэй' && !isDailyMember(x))
+    .map(x => ({ k: String(personKey(x) || ''), name: x.name || '', wh: /агуулах|нярав|засвар/i.test(String(x.role || '')) || String(personKey(x)) === String(r.assignee || '') }))
+    .filter(x => x.k && x.name).sort((a, b) => (b.wh - a.wh) || a.name.localeCompare(b.name, 'mn'));
+  const SHOW = Math.max(6, team.filter(x => x.wh).length);
+  const chip = (x, i) => `<button type="button" class="ui-raw sa-help-chip" data-rk="${escapeHtml(x.k)}" aria-pressed="false"${i >= SHOW ? ' hidden' : ''}>${escapeHtml(x.name)}</button>`;
   const m = document.createElement('div');
-  m.className = 'modal-bg open'; m.style.zIndex = '9600';
+  m.className = 'modal-bg open rf-bg';
   m.innerHTML = `<div class="modal rf-modal">
-    <div class="modal-head"><b>${title} · ${escapeHtml(r.product_name || r.sku)} ×${Number(r.qty) || 0}</b><button class="modal-x" id="rf-x">✕</button></div>
+    <div class="modal-head"><b>${title} · ${escapeHtml(r.product_name || r.sku)}</b><button class="modal-x" id="rf-x">✕</button></div>
     <div class="modal-body">
-      <div class="rf-l">📷 ${isOff ? 'Актлах барааны зураг' : 'Зассаны дараах зураг'} <span class="rf-req">*</span></div>
+      <div class="rf-l">${isOff ? 'Хэд нь засагдахгүй вэ?' : 'Хэдийг нь зассан бэ?'}</div>
+      <div class="rf-qty"><button type="button" class="btn" id="rf-minus" aria-label="Хасах">−</button><input id="rf-q" class="ui-raw" type="number" inputmode="numeric" min="1" max="${max}" value="${max}" aria-label="Тоо ширхэг"><button type="button" class="btn" id="rf-plus" aria-label="Нэмэх">+</button><span class="rf-of">${max}ш-ээс</span></div>
+      ${isOff ? '' : `<div class="rf-l">Хэн зассан бэ? <span class="rf-req">*</span></div>
+      <div class="sa-chip-wrap rf-who">${team.map(chip).join('')}${team.length > SHOW ? '<button type="button" class="ui-raw sa-help-chip" id="rf-more">+ Бусад</button>' : ''}</div>`}
+      <div class="rf-l">📷 ${isOff ? 'Барааны зураг' : 'Зассаны дараах зураг'} <span class="rf-req">*</span></div>
       <div id="rf-photos" class="rf-photos"></div>
       <label class="btn rf-pick" for="rf-input">📷 Зураг оруулах / авах</label>
-      <input id="rf-input" type="file" accept="image/*" capture="environment" hidden>
+      <input id="rf-input" type="file" accept="image/*" hidden>
       <div id="rf-status" class="rf-status"></div>
       <textarea id="rf-note" class="rf-note" rows="2" placeholder="${isOff ? 'Яагаад засах боломжгүй вэ?' : 'Юу зассан бэ? (заавал биш)'}"></textarea>
+      <div id="rf-sum" class="rf-sum${isOff ? ' is-off' : ''}"></div>
     </div>
     <div class="modal-foot rf-foot">
       <button class="btn" id="rf-cancel">Болих</button>
@@ -6824,9 +6900,16 @@ function openRepairFinishModal(id, to) {
   </div>`;
   document.body.appendChild(m);
   const $ = (sel) => m.querySelector(sel);
-  const photos = [];
+  const photos = [], who = new Set();
   const close = () => m.remove();
-  const validate = () => { $('#rf-ok').disabled = photos.length === 0; };
+  const qty = () => Math.max(0, Math.min(max, Math.round(Number($('#rf-q').value) || 0)));
+  const validate = () => {
+    const q = qty();
+    $('#rf-ok').disabled = !(photos.length && q > 0 && (isOff || who.size));
+    if (isOff) { $('#rf-sum').textContent = `${q}ш нөөцөөс бүрмөсөн хасагдана. Оноо өгөхгүй.`; return; }
+    const pts = repairPtsNext(r, q, state.repairs), each = who.size ? Math.round(pts / who.size * 10) / 10 : 0;
+    $('#rf-sum').innerHTML = `<b>+${pts} оноо</b>${who.size > 1 ? ` · ${who.size} хүнд хуваагдана, тус бүр +${each}` : ''}<br>${repairUndeducted(r) ? 'Энэ бараа нөөцөөс хасагдаагүй байсан тул нөөц хэвээр.' : `${q}ш нөөцөд буцаж, түрээслэх боломжтой болно.`}`;
+  };
   // Төлвийн мөр: бичвэр + өнгө нь КЛАСС-аар (is-ok / is-bad) — inline style нэмэхгүй.
   const setStatus = (text, cls) => {
     const el = $('#rf-status');
@@ -6837,6 +6920,15 @@ function openRepairFinishModal(id, to) {
     $('#rf-photos').innerHTML = photos.map((u, i) => `<div class="rf-thumb"><img src="${escapeHtml(driveThumbUrl(u, 200))}"><button data-rm="${i}" type="button" class="rf-rm">×</button></div>`).join('');
     $('#rf-photos').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { photos.splice(+b.dataset.rm, 1); paint(); validate(); });
   };
+  const step = (d) => { $('#rf-q').value = Math.max(1, Math.min(max, qty() + d)); validate(); };
+  $('#rf-minus').onclick = () => step(-1); $('#rf-plus').onclick = () => step(1);
+  $('#rf-q').oninput = validate;
+  m.querySelectorAll('[data-rk]').forEach(b => b.onclick = () => {
+    const k = b.dataset.rk; if (who.has(k)) who.delete(k); else who.add(k);
+    b.classList.toggle('on', who.has(k)); b.setAttribute('aria-pressed', String(who.has(k))); validate();
+  });
+  const more = $('#rf-more');
+  if (more) more.onclick = () => { m.querySelectorAll('[data-rk]').forEach(b => { b.hidden = false; }); more.remove(); };
   $('#rf-input').onchange = async (e) => {
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
     setStatus('⏳ Илгээж байна...');
@@ -6848,47 +6940,132 @@ function openRepairFinishModal(id, to) {
   };
   $('#rf-x').onclick = close; $('#rf-cancel').onclick = close;
   m.addEventListener('click', (e) => { if (e.target === m) close(); });
-  $('#rf-ok').onclick = () => { const note = $('#rf-note').value.trim(); close(); advanceRepair(id, to, { photos, note }); };
+  $('#rf-ok').onclick = () => { const x = { photos, note: $('#rf-note').value.trim(), qty: qty(), fixers: [...who] }; close(); advanceRepair(id, to, x); };
+  validate();
 }
 
+/* Бичлэгийг ЗӨВХӨН хүлээж буй төрх + тоо нь хэвээр байвал өөрчилнө — хоёр хүн зэрэг дарвал нөөц хоёр удаа хөдлөхгүй.
+   Мөр буцаагаагүй = өөр хүн түрүүлсэн. */
+async function repairClaim(r, patch) {
+  const res = await fetchWithTimeout(`${REPAIRS_URL()}?id=eq.${encodeURIComponent(r.id)}&status=in.(pending,in_progress)&qty=eq.${Number(r.qty) || 0}`, {
+    method: 'PATCH', headers: pgWrite({ Prefer: 'return=representation' }), body: JSON.stringify(patch),
+  }, 15000);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const rows = await res.json();
+  if (!Array.isArray(rows) || !rows.length) throw new Error('өөр хүн энэ бичлэгийг түрүүлж өөрчилсөн байна — жагсаалтыг шинэчиллээ');
+}
+// Барааны нөөц/эвдрэлийн СЕРВЕРИЙН сүүлийн тоо (кэш хуучирсан байвал бусдын өөрчлөлтийг дарна).
+async function repairFreshProduct(sku) {
+  const p = productBySku(sku); if (!p) throw new Error('бараа каталогоос олдсонгүй');
+  const r = await fetchWithTimeout(`${DB_URL}/rest/v1/products?sku=eq.${encodeURIComponent(p.sku)}&select=stock,broken,maintenance,qty_mevent,qty_chimun,qty_nomaad,qty_catering`,
+    { headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() } }, 12000);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const rows = await r.json();
+  if (!rows || !rows[0]) throw new Error('бараа серверт олдсонгүй');
+  return { ...p, ...rows[0] };
+}
+// Засвар хаагдахад барааны тоо яаж өөрчлөгдөх (ЦЭВЭР). Хасагдаагүй бичлэг `broken`-д ороогүй тул түүнийг хөндөхгүй.
+function repairStockPatch(p, r, to, n) {
+  const patch = {};
+  if (!repairUndeducted(r)) patch.broken = Math.max(0, (Number(p.broken) || 0) - n);
+  if (to === 'written_off') {
+    Object.assign(patch, writeOffBranchPatch(p, n, 'mevent').patch);   // салбарын тоо нийт нөөцтэй зөрөхгүй
+    patch.stock = Math.max(0, (Number(p.stock) || 0) - n);
+  }
+  return patch;
+}
+
+// Засварын шат урагшлуулах. «Зассан» болмогц барааны broken буурч нөөц СЭРГЭНЭ, зассан хүмүүст оноо орно.
 async function advanceRepair(id, to, extra) {
   const r = (state.repairs || []).find(x => String(x.id) === String(id)); if (!r) return;
-  if (!canProductPart('stock')) { showToast('Танд засварын эрх алга', 'warn', 3000); return; }
-  // Зассан / актлав — БАРИМТЫН зураг заавал (дамжлагын бусад шаттай нэгэн адил).
-  // Зураггүй бол «зассан» гэж бичих нь баталгаагүй, KPI-д ч утгагүй.
-  if ((to === 'fixed' || to === 'written_off') && !(extra && extra.photos && extra.photos.length)) {
-    openRepairFinishModal(id, to); return;
-  }
+  if (!canSeeRepairs()) { showToast('Танд засварын эрх алга', 'warn', 3000); return; }
+  const closing = to === 'fixed' || to === 'written_off';
+  // Зассан / засагдахгүй — БАРИМТЫН зураг заавал (дамжлагын бусад шаттай нэгэн адил).
+  if (closing && !(extra && extra.photos && extra.photos.length)) { openRepairFinishModal(id, to); return; }
   const now = new Date().toISOString();
-  const patch = { status: to, updated_at: now };
-  if (to === 'in_progress') { patch.assignee = state.me; patch.started_at = now; }
-  if (to === 'fixed' || to === 'written_off') {
-    patch.fixed_by = state.me; patch.fixed_at = now;
-    patch.fix_photos = (extra && extra.photos) || [];
-    if (extra && extra.note) patch.fix_note = extra.note;
-    if (!r.assignee) patch.assignee = state.me;
+  if (!closing) {
+    const patch = { status: to, updated_at: now, assignee: state.me, started_at: now };
+    try { await repairClaim(r, patch); Object.assign(r, patch); showToast('🛠 Засварт авлаа', 'success', 2500); }
+    catch (e) { showToast('Засварын төлөв хадгалагдсангүй: ' + e.message, 'error', 4500); await loadRepairs(); }
+    render(); return;
   }
+  const total = Number(r.qty) || 0;
+  const n = extra.qty ? Math.max(1, Math.min(total, Math.round(Number(extra.qty)))) : total;
+  const fixers = (to === 'fixed' && Array.isArray(extra.fixers) && extra.fixers.length) ? extra.fixers.map(String) : [String(state.me || '')];
+  const done = { status: to, updated_at: now, fixed_by: fixers[0], fixed_at: now, fix_photos: extra.photos,
+    fix_note: (repairNoteText(extra.note) + (to === 'fixed' ? ` ⟦FX|${JSON.stringify(fixers)}⟧` : '')).trim() };
+  if (!r.assignee) done.assignee = state.me;
+  const partial = n < total;
+  const before = { status: r.status, qty: total, fixed_by: null, fixed_at: null, fix_photos: [], fix_note: null, updated_at: now };
+  let claimed = false, partId = '';
   try {
-    const res = await fetchWithTimeout(`${REPAIRS_URL()}?id=eq.${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer(), 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify(patch),
-    }, 15000);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    Object.assign(r, patch);
-    // Зассан / актласан — нөөцийн тооцоо
-    if (to === 'fixed' || to === 'written_off') {
-      const p = productBySku(r.sku);
-      if (p) {
-        const upd = { ...p, broken: Math.max(0, (Number(p.broken) || 0) - (Number(r.qty) || 0)) };
-        // Актлах = бараа буцаж ирэхгүй — нийт нөөцөөс мөн хасна
-        if (to === 'written_off') upd.stock = Math.max(0, (Number(p.stock) || 0) - (Number(r.qty) || 0));
-        try { await saveProduct(upd); } catch (_) {}
-      }
+    await assertMonthOpenLive(todayStr(), 'засвар хаах');
+    const p = await repairFreshProduct(r.sku);
+    await repairClaim(r, partial ? { qty: total - n, updated_at: now } : done);
+    claimed = true;
+    if (partial) {
+      // Хэсэгчилсэн — эх бичлэг үлдсэн тоотойгоо хүлээж, зассан хэсэг нь ӨӨРИЙН мөр болно
+      const row = { ...r, assignee: r.assignee || state.me, ...done, id: `${repairRoot(r.id)}__p${Date.now().toString(36)}`, qty: n };
+      const res = await fetchWithTimeout(REPAIRS_URL(), { method: 'POST', headers: pgWrite({ Prefer: 'return=minimal' }), body: JSON.stringify(row) }, 15000);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      partId = row.id;
     }
-    showToast(to === 'fixed' ? `✓ Зассан — ${r.qty}ш нөөцөд буцлаа` : to === 'written_off' ? '🗑 Актлав' : '🛠 Засварт авлаа', 'success', 3000);
-    render();
-  } catch (e) { showToast('Засварын төлөв хадгалагдсангүй: ' + e.message, 'error', 4000); }
+    const sp = repairStockPatch(p, r, to, n);
+    if (Object.keys(sp).length) await saveProduct({ ...p, ...sp, _bulk: true, _moveReason: 'damage', _moveRef: String(r.id) });
+    showToast(to === 'fixed' ? `✓ ${n}ш зассан — оноо нэмэгдлээ` : `✕ ${n}ш нөөцөөс хасагдлаа`, 'success', 3500);
+  } catch (e) {
+    // Нөөц өөрчлөгдөөгүй бол бичлэгийг ч буцаана — эс бөгөөс «зассан» атлаа нөөцөд буцаагүй бараа үлдэнэ
+    let undo = '';
+    if (claimed) {
+      try {
+        const put = async (rid, body) => { const x = await fetchWithTimeout(`${REPAIRS_URL()}?id=eq.${encodeURIComponent(rid)}`, { method: 'PATCH', headers: pgWrite({ Prefer: 'return=minimal' }), body: JSON.stringify(body) }, 12000); if (!x.ok) throw new Error('HTTP ' + x.status); };
+        if (partId) await put(partId, { status: 'void', qty: 0, updated_at: now });
+        await put(r.id, partial ? { qty: total, updated_at: now } : before);
+      } catch (e2) { undo = ' ⚠ Бичлэгийг буцааж чадсангүй — нөөцийг гараар шалгана уу.'; }
+    }
+    showToast('Засвар хадгалагдсангүй: ' + e.message + undo, 'error', 7000);
+  }
+  await loadRepairs(); loadProductsCatalog();
+  render();
+}
+
+/* 🔍 «Тоог шалгах» — тооллогоор «эвдэрсэн» гэж бүртгэсэн боловч нөөцөөс хасагдаагүй бичлэг (COO 2026-12-22: «ахлах нэг
+   бүрчлэн шалгаж, дараа нь хасна»). Ахлах БОДИТ эвдэрсэн тоог оруулна → нөөцөөс хасагдана. 0 = эвдрэлгүй, бичлэг хаагдана. */
+async function verifyRepairQty(id, count) {
+  const r = (state.repairs || []).find(x => String(x.id) === String(id)); if (!r || !repairUndeducted(r)) return false;
+  if (!canSeeRepairs()) { showToast('Танд засварын эрх алга', 'warn', 3000); return false; }
+  const now = new Date().toISOString();
+  let claimed = false;
+  try {
+    const p = await repairFreshProduct(r.sku);
+    const n = Math.max(0, Math.round(Number(count) || 0));
+    if (n > workingStock(p)) throw new Error(`бүтэн нөөц ${workingStock(p)}ш байна, түүнээс олныг хасах боломжгүй`);
+    await repairClaim(r, n ? { qty: n, note: `${r.note} ⟦OUT⟧`, updated_at: now } : { status: 'void', note: `${r.note} ⟦OUT⟧`, updated_at: now });
+    claimed = true;
+    if (n) await saveProduct({ ...p, broken: (Number(p.broken) || 0) + n, _bulk: true, _moveReason: 'damage', _moveRef: String(r.id) });
+    showToast(n ? `🔍 ${n}ш нөөцөөс хасагдлаа` : '🔍 Эвдрэлгүй — бичлэг хаагдлаа', 'success', 3000);
+  } catch (e) {
+    let undo = '';
+    if (claimed) {
+      try {
+        const x = await fetchWithTimeout(`${REPAIRS_URL()}?id=eq.${encodeURIComponent(r.id)}`, { method: 'PATCH', headers: pgWrite({ Prefer: 'return=minimal' }), body: JSON.stringify({ status: r.status, qty: r.qty, note: r.note, updated_at: now }) }, 12000);
+        if (!x.ok) throw new Error('HTTP ' + x.status);
+      } catch (e2) { undo = ' ⚠ Бичлэгийг буцааж чадсангүй — нөөцийг гараар шалгана уу.'; }
+    }
+    showToast('Хадгалагдсангүй: ' + e.message + undo, 'error', 6000);
+  }
+  await loadRepairs(); loadProductsCatalog();
+  render();
+  return true;
+}
+async function openRepairVerify(id) {
+  const r = (state.repairs || []).find(x => String(x.id) === String(id)); if (!r) return;
+  const p = productBySku(r.sku);
+  const v = await showPrompt(`${r.product_name || r.sku}: одоо хэд нь эвдэрсэн байна вэ? Тооллогоор ${Number(r.qty) || 0}ш гэж бүртгэсэн.${p ? ` Бүтэн нөөц ${workingStock(p)}ш — оруулсан тоо үүнээс хасагдана.` : ''} Эвдрэлгүй бол 0.`,
+    { value: String(Number(r.qty) || 0), okText: 'Нөөцөөс хасах' });
+  if (v == null) return;
+  if (!/^\d+$/.test(String(v).trim())) { showToast('Тоо оруулна уу', 'warn', 2500); return; }
+  await verifyRepairQty(id, Number(v));
 }
 
 /* ── БӨӨН АКТЛАЛТ (агуулахын хөрөнгө) ────────────────────────────────────────
@@ -7023,11 +7200,11 @@ function openBulkWriteoffModal(skus) {
 
 async function loadRepairs() {
   try {
-    const r = await fetchWithTimeout(`${REPAIRS_URL()}?select=*&order=reported_at.desc&limit=500`,
+    const r = await fetchWithTimeout(`${REPAIRS_URL()}?select=*&order=reported_at.desc&limit=2000`,
       { headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() } }, 15000);
     if (!r.ok) throw new Error('HTTP ' + r.status);
     state.repairs = await r.json();
-  } catch (e) { console.warn('loadRepairs', e); state.repairs = state.repairs || []; }
+  } catch (e) { dataLoadFailed('Засвартай бараа', e, 'repairs'); state.repairs = state.repairs || []; }
 }
 // Эвдрэл бүртгэхэд засварын бичлэг үүсгэнэ. Нэг захиалга+бараанд ДАВХАР үүсгэхгүй —
 // дахин бүртгэвэл (тоо өөрчлөгдвөл) байгаа бичлэгийн тоог шинэчилнэ.
@@ -17438,13 +17615,13 @@ function defectStats(orders, month) {
 }
 /* Сарын дамжлагын бонус — хүн тус бүрээр. ЦЭВЭР функц (state хөндөхгүй) тул тестлэгдэнэ.
    Буцаах: { key: {led, helped, qty, ledFee, helperFee, total} } */
-function stagePayByPerson(orders, month, taskPts) {
+function stagePayByPerson(orders, month, taskPts, repairs) {
   const bands = stagePtBands(), lead = stageLeadWeight(), hmax = stageHelperMax(), rate = stagePointRate();
   const ctx = stagePtsCtx();
   const out = {};
   const get = k => out[k] || (out[k] = { led: 0, helped: 0, qty: 0, ledPts: 0, helperPts: 0, penPts: 0, pts: 0,
     ledFee: 0, helperFee: 0, penFee: 0, total: 0, lateN: 0, defN: 0, penOrders: [],
-    taskEarn: 0, taskPen: 0, taskFee: 0, taskPenFee: 0, taskN: 0, taskLateN: 0 });
+    taskEarn: 0, taskPen: 0, taskFee: 0, taskPenFee: 0, taskN: 0, taskLateN: 0, repPts: 0, repFee: 0, repN: 0 });
   for (const o of (orders || [])) {
     const sm = (o && o.stage_meta && typeof o.stage_meta === 'object') ? o.stage_meta : {};
     const qty = orderItemQty(o);
@@ -17487,16 +17664,20 @@ function stagePayByPerson(orders, month, taskPts) {
     r.taskEarn = x.earn; r.taskPen = x.pen; r.taskLateN = x.lateN;
     r.taskN = new Set(x.entries.filter(e => e.taskId).map(e => e.taskId)).size;
   });
+  // 🔧 Засварын оноо (2026-12-22) — `repairPtsByPerson` ГАНЦ эх сурвалж
+  const rp = repairPtsByPerson(month, repairs !== undefined ? repairs : state.repairs);
+  Object.keys(rp).forEach(k => { const r = get(k); r.repPts = rp[k].pts; r.repN = rp[k].n; });
   const taskPay = taskPtsPayOn();
   Object.keys(out).forEach(k => {
     const r = out[k];
-    r.pts = Math.round((r.ledPts + r.helperPts + r.taskEarn - r.penPts - r.taskPen) * 100) / 100;
+    r.pts = Math.round((r.ledPts + r.helperPts + r.taskEarn + r.repPts - r.penPts - r.taskPen) * 100) / 100;
     r.ledFee = Math.round(r.ledPts * rate); r.helperFee = Math.round(r.helperPts * rate);
     r.taskFee = taskPay ? Math.round(r.taskEarn * rate) : 0; r.taskPenFee = taskPay ? Math.round(r.taskPen * rate) : 0;
+    r.repFee = Math.round(r.repPts * rate);
     r.penFee = Math.round(r.penPts * rate) + r.taskPenFee;
     // ⛔ Сарын бонус 0-ээс доош БИШ — суурь цалингаас хасахгүй. Хасалт нь олсон бонусаар хязгаарлагдана.
-    r.penApplied = Math.min(r.penFee, r.ledFee + r.helperFee + r.taskFee);
-    r.total = r.ledFee + r.helperFee + r.taskFee - r.penApplied;
+    r.penApplied = Math.min(r.penFee, r.ledFee + r.helperFee + r.taskFee + r.repFee);
+    r.total = r.ledFee + r.helperFee + r.taskFee + r.repFee - r.penApplied;
     r.penOrders.forEach(x => { x.fee = Math.round(x.pts * rate); });
   });
   return out;
@@ -17524,10 +17705,11 @@ function stagePenWhy(sp) {
 }
 function stageBonusRowsHtml(sp, bonus, lineFn, label) {
   const earned = sp ? (sp.ledFee || 0) + (sp.helperFee || 0) : 0;
-  const taskEarned = sp ? (sp.taskFee || 0) : 0;
+  const taskEarned = sp ? (sp.taskFee || 0) + (sp.repFee || 0) : 0;
   const pen = sp ? (sp.penApplied || 0) : 0;
   // Даалгаврын оноо ТУСДАА мөр (нийлбэрээс өмнө) — мөрүүд нийлбэртэйгээ таарна: дамжлага + даалгавар − хасалт = бонус.
-  const taskRow = taskEarned ? lineFn(`✅ Даалгаврын оноо · ${sp.taskN || 0} даалгавар`, `+${fmtMoney(taskEarned)}`, 'pay-plus') : '';
+  const taskRow = (sp && sp.taskFee ? lineFn(`✅ Даалгаврын оноо · ${sp.taskN || 0} даалгавар`, `+${fmtMoney(sp.taskFee)}`, 'pay-plus') : '')
+    + (sp && sp.repFee ? lineFn(`🔧 Засварын оноо · ${sp.repN || 0} засвар`, `+${fmtMoney(sp.repFee)}`, 'pay-plus') : '');
   if (!pen) return (taskEarned ? (earned ? lineFn(label, `+${fmtMoney(earned)}`, 'pay-plus') : '') + taskRow : (bonus ? lineFn(label, `+${fmtMoney(bonus)}`, 'pay-plus') : ''));
   return (earned ? lineFn(label, `+${fmtMoney(earned)}`, 'pay-plus') : '') + taskRow
     + lineFn(`⚠ Хасах оноо · ${stagePenWhy(sp)}`, `−${fmtMoney(pen)}`, 'pay-minus');
@@ -17550,7 +17732,7 @@ function stagePenListHtml(sp) {
 function stagePayFor(key, month, orders) {
   const all = stagePayByPerson(orders || state.appOrders || [], month);
   return all[String(key)] || { led: 0, helped: 0, qty: 0, ledFee: 0, helperFee: 0, penFee: 0, penApplied: 0, total: 0, lateN: 0, defN: 0, penOrders: [],
-    taskEarn: 0, taskPen: 0, taskFee: 0, taskPenFee: 0, taskN: 0, taskLateN: 0 };
+    taskEarn: 0, taskPen: 0, taskFee: 0, taskPenFee: 0, taskN: 0, taskLateN: 0, repPts: 0, repFee: 0, repN: 0 };
 }
 function driverBonus(key, month, orders) {
   let deliveries = 0, pickups = 0; const trips = [];
@@ -18053,7 +18235,7 @@ function renderAttendanceMonth(month) {
     const driverLine = db.count ? `<div class="sp-line">🚗 Жолооны нэмэгдэл: <b>${db.count}</b> удаа × ${fmtMoney(DRIVER_BONUS_EACH)} = <b>${fmtMoney(db.amount)}</b> <span class="sp-sub">(хүргэсэн ${db.deliveries} · авсан ${db.pickups})</span></div>` : '';
     const sp = spAll[r.k];
     if (sp && sp.total) spTotal += sp.total;
-    const stageLine = (sp && (sp.total || sp.penApplied)) ? `<div class="sp-line">📦 Дамжлагын бонус: <b>${fmtMoney(sp.total)}</b> <span class="sp-sub">(удирдсан ${sp.led}${sp.helped ? ` · хамтрагчаар ${sp.helped}` : ''}${sp.helperFee ? ` — ${fmtMoney(sp.ledFee)} + ${fmtMoney(sp.helperFee)}` : ''})</span>${sp.penApplied ? ` <span class="sp-pen-tag">⚠ −${fmtMoney(sp.penApplied)} · ${escapeHtml(stagePenWhy(sp))}</span>` : ''}</div>` : '';
+    const stageLine = (sp && (sp.total || sp.penApplied)) ? `<div class="sp-line">📦 Дамжлагын бонус: <b>${fmtMoney(sp.total)}</b> <span class="sp-sub">(удирдсан ${sp.led}${sp.helped ? ` · хамтрагчаар ${sp.helped}` : ''}${sp.helperFee ? ` — ${fmtMoney(sp.ledFee)} + ${fmtMoney(sp.helperFee)}` : ''}${sp.repFee ? ` · 🔧 засвар ${sp.repN}` : ''})</span>${sp.penApplied ? ` <span class="sp-pen-tag">⚠ −${fmtMoney(sp.penApplied)} · ${escapeHtml(stagePenWhy(sp))}</span>` : ''}</div>` : '';
     // ⏱ Илүү цаг = сарын нийт − норм (ӨДРӨӨР БИШ). 💵 Цалинд ДАМЖЛАГЫН БОНУС ОРОХГҮЙ.
     const otMins = Math.max(0, r.mins - r.mn.norm);
     const otTag = otMins ? ` · <span class="att-mo-ot">+${attHM(otMins)} илүү</span>` : '';
@@ -18525,7 +18707,7 @@ function renderMyAttend() {
       return `<div class="sp-card">
         <div class="sp-card-t">📦 Дамжлагын бонус · ${escapeHtml(payM)} <span class="sp-sub">(нийт олгоход орсон)</span></div>
         <div class="sp-card-v">${fmtMoney(sp.total)}</div>
-        <div class="sp-card-s">Удирдсан <b>${sp.led}</b> шат${sp.helped ? ` · хамтрагчаар <b>${sp.helped}</b>` : ''}${sp.helperFee ? ` — ${fmtMoney(sp.ledFee)} + ${fmtMoney(sp.helperFee)}` : ''}</div>
+        <div class="sp-card-s">Удирдсан <b>${sp.led}</b> шат${sp.helped ? ` · хамтрагчаар <b>${sp.helped}</b>` : ''}${sp.helperFee ? ` — ${fmtMoney(sp.ledFee)} + ${fmtMoney(sp.helperFee)}` : ''}${sp.repFee ? ` · 🔧 засвар <b>${sp.repN}</b> (${fmtMoney(sp.repFee)})` : ''}</div>
         ${sp.penApplied ? `<div class="sp-card-pen">⚠ Хасах оноо: <b>−${fmtMoney(sp.penApplied)}</b> · ${escapeHtml(stagePenWhy(sp))}</div>${stagePenListHtml(sp)}` : ''}
         <div class="sp-card-n">Бонус нь захиалгын <b>барааны тоогоор</b> бодогдоно. Дамжлагад бүртгээгүй ажил бонус болохгүй. <b>Хоцорсон</b> (арга хэмжээ эхлэхэд бэлэн биш) эсвэл <b>чанаргүй</b> ажлын оноо хасагдана.</div>
         <button class="btn sp-cfg-btn" data-pipeline-map>📊 Урсгал харах</button>
@@ -28457,7 +28639,7 @@ function taskLatenessLabel(t) {
 // avgDays = засварт авснаас зассан хүртэлх дундаж хоног (хурдан эргэлт = сайн).
 function repairMetrics(key, month) {
   const list = (state.repairs || []).filter(r =>
-    r && String(r.status) === 'fixed' && String(r.fixed_by || '') === String(key)
+    r && String(r.status) === 'fixed' && repairFixers(r).includes(String(key))
     && String(r.fixed_at || '').slice(0, 7) === month);
   const qty = list.reduce((a, r) => a + (Number(r.qty) || 0), 0);
   const spans = list.map(r => {
@@ -34979,6 +35161,53 @@ function attachIdeasHandlers() {
   });
   document.querySelectorAll('[data-si-promote]').forEach(b => b.addEventListener('click', () => staffIdeaPromote(b.dataset.siPromote)));
 }
+/* ─── 🔧 ЗАСВАРТАЙ БАРАА (2026-12-22, COO) ──────────────────────────────────
+   «Эвдрэлтэй ирсэн, засварт орох барааг засвартай бараа гэж ангилж харагддаг байх… тэрийг засаж болвол зассан гэж дараад
+   оноо нэмэгддэг. Засах шаардлагагүй бүрэн эвдэрсэн тохиолдолд хаагддаг байх.» Бичлэг ӨӨРӨӨ үүснэ: буцаалтад
+   «эвдэрсэн» тэмдэглэхэд (`recordReceiveBroken`), эвдрэлийн цонх, тооллого. Өмнө нь «Бараа» дэлгэцийн эвхээстэй
+   тууз байсан тул 63 бичлэгийн нэг нь ч «Зассан» болоогүй байв. */
+const REPAIR_TABS = [
+  ['all', 'Бүгд', r => repairIsOpen(r)], ['pending', 'Засах хүлээж буй', r => String(r.status) === 'pending'],
+  ['in_progress', 'Засаж байна', r => String(r.status) === 'in_progress'], ['fixed', '✓ Зассан', r => String(r.status) === 'fixed'],
+  ['closed', 'Хаагдсан', r => ['written_off', 'void'].includes(String(r.status)) && Number(r.qty) > 0],
+];
+function renderRepairs() {
+  if (!canSeeRepairs()) return '<div class="orders-empty"><div class="icon">🔒</div>Танд энэ хэсгийг харах эрх алга.</div>';
+  if (state.repairs === undefined) return '<div class="orders-empty">Ачаалж байна…</div>';
+  const list = (state.repairs || []).filter(Boolean);
+  const cur = REPAIR_TABS.find(t => t[0] === state.repairTab) || REPAIR_TABS[0];
+  const open = list.filter(repairIsOpen), ym = monthStr(new Date());
+  const fixedM = list.filter(r => String(r.status) === 'fixed' && r.fixed_at && ubDay(Date.parse(r.fixed_at)).slice(0, 7) === ym);
+  const sum = a => a.reduce((t, r) => t + (Number(r.qty) || 0), 0);
+  const kpi = (l, a) => `<div class="wo-kpi"><div class="wo-kpi-l">${l}</div><div class="wo-kpi-v">${a.length} <small>(${sum(a)}ш)</small></div></div>`;
+  const row = (r) => {
+    const st = String(r.status), isOpen = repairIsOpen(r), und = isOpen && repairUndeducted(r), id = escapeHtml(r.id);
+    const p = productBySku(r.sku), at = (isOpen ? r.reported_at : (r.fixed_at || r.updated_at)) || '';
+    const who = st === 'fixed' ? repairFixers(r) : (r.assignee && st === 'in_progress' ? [r.assignee] : []);
+    const why = repairNoteText(isOpen ? r.note : (r.fix_note || r.note));
+    const meta = [Number(r.order_number) ? `#${r.order_number}` : 'Тооллого', at ? ubDay(Date.parse(at)).slice(5) : '', why.startsWith(REPAIR_COUNT_NOTE) ? '' : why.slice(0, 80),
+      who.length ? '👤 ' + who.map(k => memberName(k) || k).join(', ') : ''].filter(Boolean).map(escapeHtml).join(' · ');
+    const tag = und ? ['is-bad', '⚠ Нөөцөөс хасагдаагүй'] : ({ pending: ['is-wait', 'Засах хүлээж буй'], in_progress: ['is-work', 'Засаж байна'], fixed: ['is-ok', '✓ Зассан'], void: ['', 'Эвдрэлгүй'] }[st] || ['is-bad', '✕ Засагдаагүй']);
+    const acts = !isOpen ? '' : `<div class="rp-acts">
+      ${und ? `<button class="btn" data-rp-verify="${id}">Тоог шалгах</button>` : st === 'pending' ? `<button class="btn" data-rp="${id}" data-to="in_progress">Засварт авах</button>` : ''}
+      <button class="btn btn-primary" data-rp="${id}" data-to="fixed">✓ Зассан</button>
+      <button class="btn" data-rp="${id}" data-to="written_off">✕ Засагдахгүй</button></div>`;
+    return `<div class="rp-row">${prodThumb(p || { name: r.product_name })}
+      <div class="rp-mid"><div class="rp-nm">${escapeHtml(r.product_name || r.sku)} ×${Number(r.qty) || 0}</div><div class="rp-meta">${meta}</div></div>
+      <span class="rp-tag ${tag[0]}">${tag[1]}</span>${isOpen ? `<span class="rp-pts">+${repairPtsNext(r, r.qty, list)} оноо</span>` : ''}${acts}</div>`;
+  };
+  const rows = list.filter(cur[2]);
+  return `<div class="rp-wrap">
+    <div class="rp-tabs">${REPAIR_TABS.map(t => `<button class="ui-raw rp-tab${t === cur ? ' on' : ''}" data-rp-tab="${t[0]}" aria-pressed="${t === cur}">${t[1]} <span class="rp-tab-n">${list.filter(t[2]).length}</span></button>`).join('')}</div>
+    <div class="wo-kpis rp-kpis">${kpi('Засвартай бараа', open)}${kpi('Энэ сард зассан', fixedM)}</div>
+    ${rows.length ? rows.map(row).join('') : '<div class="orders-empty"><div class="icon">🔧</div>Энд бараа алга. Буцаалтад «эвдэрсэн» гэж тэмдэглэсэн бараа өөрөө орж ирнэ.</div>'}
+  </div>`;
+}
+function attachRepairHandlers() {
+  document.querySelectorAll('[data-rp-tab]').forEach(b => { b.onclick = () => { state.repairTab = b.dataset.rpTab; render(); }; });
+  document.querySelectorAll('[data-rp]').forEach(b => { b.onclick = () => advanceRepair(b.dataset.rp, b.dataset.to); });
+  document.querySelectorAll('[data-rp-verify]').forEach(b => { b.onclick = () => openRepairVerify(b.dataset.rpVerify); });
+}
 function renderWriteoff() {
   // Кэшээс шууд үзүүлээд, ард нь DB-ээс шинэчилнэ — refresh дээр жагсаалт «алга»
   // болоод буцаж ирдэг байсныг зогсооно.
@@ -35194,26 +35423,14 @@ function renderProducts() {
     ? prodBar('ok', `⛺ Улирал дууссан уу? NOMAAD-ийн бүх нөөцийг M-Event руу нэг товчоор буцаана.`, `<button class="btn btn-primary prod-bar-b" id="prod-return-nomaad">⇄ Бүгдийг 🎪 M-Event руу (${_nomaadSum}ш)</button>`)
     : '';
   // ── Засвартай бараа — эвдэрсэн бараа мартагдахгүй, өөрийн дамжлагатай ──
-  const _rep = (state.repairs || []).filter(r => r && ['pending', 'in_progress'].includes(String(r.status)));
-  if (state.repairs === undefined) { state.repairs = []; setTimeout(loadRepairs, 0); }
+  const _rep = (state.repairs || []).filter(repairIsOpen);
+  if (state.repairs === undefined) { state.repairs = []; setTimeout(() => loadRepairs().then(() => render()), 0); }
   const repairBar = _rep.length
     ? `<div class="repair-bar">
         <div class="repair-bar-head">
-          <span>🔧 Засвартай <b>${_rep.length}</b> бараа · нийт <b>${_rep.reduce((a, r) => a + (Number(r.qty) || 0), 0)}ш</b> нөөцөөс хасагдсан</span>
-          <button class="btn" id="repair-toggle">${state.repairOpen ? 'Хаах' : 'Жагсаалт харах'}</button>
+          <span>🔧 Засвартай <b>${_rep.length}</b> бараа · нийт <b>${_rep.reduce((a, r) => a + (Number(r.qty) || 0), 0)}ш</b></span>
+          ${canSeeRepairs() ? '<button class="btn" id="repair-go">Засвартай бараа руу →</button>' : ''}
         </div>
-        ${state.repairOpen ? `<div class="repair-list">${_rep.map(r => {
-          const stg = REPAIR_STAGES[String(r.status)] || REPAIR_STAGES.pending;
-          const who = r.assignee ? `<span class="repair-who">👤 ${escapeHtml(memberName(r.assignee) || r.assignee)}</span>` : '';
-          return `<div class="repair-row">
-            <span class="repair-dot" style="--d:${stg.dot}"></span>
-            <span class="repair-name">${escapeHtml(r.product_name || r.sku)} <b>×${Number(r.qty) || 0}</b></span>
-            <span class="repair-meta">${escapeHtml(stg.label)}${r.order_number ? ` · #${r.order_number}` : ''}${r.note ? ` · ${escapeHtml(String(r.note).slice(0, 40))}` : ''}</span>
-            ${who}
-            ${stg.next && canProductPart('stock') ? `<button class="btn btn-primary repair-adv" data-rep="${escapeHtml(r.id)}" data-to="${stg.next}">${escapeHtml(stg.nextLabel)}</button>` : ''}
-            ${canProductPart('stock') ? `<button class="btn repair-off" data-repoff="${escapeHtml(r.id)}" title="Засах боломжгүй — данснаас хасах">🗑 Актлах</button>` : ''}
-          </div>`;
-        }).join('')}</div>` : ''}
       </div>`
     : '';
   // ── Барааны тулгалт — захиалгын мөр бараатай холбогдоогүй бол тайлан худал болно ──
@@ -36037,11 +36254,7 @@ function attachProductsHandlers() {
   });
   document.querySelectorAll('[data-wo-from]').forEach(b => b.onclick = () => openWriteoffModal(b.dataset.woFrom));
   document.getElementById('prod-arch-purge')?.addEventListener('click', () => runArchivePurge());
-  const _rt = document.getElementById('repair-toggle');
-  if (_rt) _rt.onclick = () => { state.repairOpen = !state.repairOpen; render(); };
-  document.querySelectorAll('.repair-adv').forEach(b => b.onclick = () => advanceRepair(b.dataset.rep, b.dataset.to));
-  // Актлах — зураг + шалтгаан шаардах модал өөрөө баталгаажуулалт болно (давхар асуухгүй)
-  document.querySelectorAll('.repair-off').forEach(b => b.onclick = () => advanceRepair(b.dataset.repoff, 'written_off'));
+  document.getElementById('repair-go')?.addEventListener('click', () => { state.view = 'repairs'; render(); refreshViewData(); });
   // Шүүлтүүр таб — Бүгд / Түрээсийн / Хөрөнгө
   document.querySelectorAll('[data-prodfilter]').forEach(b => {
     b.onclick = () => { state.prodFilter = b.dataset.prodfilter; render(); };
@@ -55751,6 +55964,7 @@ async function bootApp() {
   loadVatReceipts();    // НӨАТ баримт — захиалгын "🧾 НӨАТ" badge-д
   loadNomaadOrders();   // NOMAAD батлагдсан гэрээ + орлого (CEO/нягтлан)
   loadProductsCatalog();   // M-Event барааны каталог (CEO)
+  loadRepairs().then(() => { if (['repairs', 'dashboard', 'salary', 'myattend', 'attendance', 'performance'].includes(state.view)) render(); });   // засварын оноо цалин/Тоймд ордог тул эхэнд ачаална
   loadEvaluations();   // 360° гүйцэтгэлийн үнэлгээ (бүх ажилтан)
   loadFinanceCategories();  // Санхүүгийн ангилал — Sheet-ээс (засвал бүгдэд тархана)
   const bootOk = await loadBootstrap();
@@ -55970,6 +56184,10 @@ function refreshViewData() {
   if (v === 'ideas') {
     loadStaffIdeas(true).then(() => { if (state.view === 'ideas') render(); });
     loadPlan(true).then(() => { if (state.view === 'ideas') render(); });
+  }
+  if (v === 'repairs' && canSeeRepairs()) {
+    if (!state.products || !state.products.length) loadProductsCatalog();
+    loadRepairs().then(() => { if (state.view === 'repairs') render(); });
   }
   if (v === 'writeoff' && canSeeWriteoff()) {
     if (!state.products || !state.products.length) loadProductsCatalog();

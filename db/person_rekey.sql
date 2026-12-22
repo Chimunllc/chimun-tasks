@@ -122,6 +122,10 @@ begin
   update app_orders set deposit_log = replace(deposit_log::text, oq, nq)::jsonb where deposit_log::text like '%' || oq || '%';
   get diagnostics cnt = row_count;
   if cnt > 0 then out := out || jsonb_build_object('app_orders.deposit_log', cnt); end if;
+  -- repairs.fix_note: ⟦FX|["утас",…]⟧ — засварыг хамт хийсэн хүмүүс (2026-12-22)
+  update repairs set fix_note = replace(fix_note, oq, nq) where fix_note like '%' || oq || '%';
+  get diagnostics cnt = row_count;
+  if cnt > 0 then out := out || jsonb_build_object('repairs.fix_note', cnt); end if;
   update app_config set value = replace(value::text, oq, nq)::jsonb where value::text like '%' || oq || '%';
   get diagnostics cnt = row_count;
   if cnt > 0 then out := out || jsonb_build_object('app_config.value', cnt); end if;

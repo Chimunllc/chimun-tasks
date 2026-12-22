@@ -5248,6 +5248,32 @@ need(['orderCustType']);
     ok(qhtml.indexOf('2026.09.12 20:00') > -1, 'үнийн санал/цаг: буцаах цаг гарна');
   } catch (e) { ok(false, 'үнийн санал/цаг — алдаа: ' + e.message); }
 
+  // 21c) Үнийн саналын бүлэг + каркасыг нэг мөр болгох (2026-12-22) — зөвхөн харуулах, дүн ХӨДЛӨХГҮЙ
+  try {
+    const R = (name, qty, price, cat, x) => ({ name, nameEn: name, qty, price, cat, bd: 0, once: 0, ...x });
+    const rows = [R('Тайз (1,2 м²)', 15, 55000, 'Тайз'), R('LED дэлгэц', 18, 110000, 'Тайз'),
+      R('Тайзн карказ 3 метр урт', 6, 66000, 'Тайз'), R('Тайзн карказ 2 метр урт', 4, 44000, 'Тайз'),
+      R('Тайз каркас 1 метр', 1, 22000, 'Тайз'), R('Тайзн карказ 1,5метр урт', 4, 33000, 'Тайз'),
+      R('Карказ шоо булан', 4, 22000, 'Тайз'), R('Карказ хөл', 4, 22000, 'Тайз'),
+      R('Хөгжим SILVER', 1, 1540000, 'Хөгжмийн багц'), R('Гэрэлийн / Silver Багц /', 1, 800000, 'Тайзны гэрэлтүүлэг')];
+    runIn('globalThis._qRows = ' + JSON.stringify(rows) + ';');
+    const S = (d) => JSON.parse(runIn(`JSON.stringify(quoteSections(_qRows, ${d}))`));
+    const s1 = S(1);
+    eq(s1.map(s => [s.name, s.rows.length, s.sum]), [['Тайз', 2, 1727000], ['Дэлгэц', 1, 1980000], ['Дуу, гэрэл', 2, 2340000]], 'үнийн санал/бүлэг: бүлэг, мөр, дэд дүн');
+    eq(s1[0].rows[1].name, 'Тайзны каркас — нийт 33 метр', 'үнийн санал/каркас: нийт метр');
+    eq(s1[0].rows[1].sub, '3м×6 · 2м×4 · 1.5м×4 · 1м×1 · шоо булан 4 · хөл 4', 'үнийн санал/каркас: хэсгүүдийн жагсаалт');
+    for (const d of [1, 3]) eq(S(d).reduce((a, s) => a + s.sum, 0), rows.reduce((a, r) => a + r.qty * r.price * d, 0), `⛔ үнийн санал/бүлэг: нийлбэр хөдлөхгүй (${d} хоног)`);
+    eq(['Тайз (1,2 м²)', 'Гэрэлийн / Silver Багц /', 'Хүргэлт', 'Ямар нэг юм'].map(n => runIn(`quoteSectionOf({ name: '${n}' })`)), ['Тайз', 'Дуу, гэрэл', 'Үйлчилгээ', 'Бусад'], 'үнийн санал/бүлэг: каталогт олдоогүй мөр нэрээрээ бүлэглэгдэнэ');
+    eq(runIn('quoteMergeTruss([_qRows[0], _qRows[2]]).length'), 2, 'үнийн санал/каркас: ганц төрөл бол нэгтгэхгүй');
+    ok(!runIn("quoteIsTruss({ name: 'Асрын каркас 6м' }) || quoteIsTruss({ name: 'Майхан каркас' }) || quoteIsTruss({ name: 'Тайзны каркас', pkg: true })"), 'үнийн санал/каркас: асар, майхан, багцыг хамрахгүй');
+    runIn('globalThis._qTestOrd2 = ' + JSON.stringify({ number: 43, customer: 'Тест', starts_at: '2026-09-10', stops_at: '2026-09-10', total_mnt: 902000, items: rows.slice(2, 8), note: '' }) + ';');
+    const before = runIn('JSON.stringify(_qTestOrd2)');
+    const mn = String(await runIn("buildOrderQuote(_qTestOrd2, 'mn')"));
+    ok(mn.indexOf('Тайзны каркас — нийт 33 метр') > -1 && mn.indexOf('Stage truss — 33 m total') > -1, 'үнийн санал/каркас: МН, EN баримтад нэг мөр');
+    ok(mn.indexOf('<tr class="q-sec">') === -1, 'үнийн санал/бүлэг: ганц бүлэгт гарчиг гарахгүй');
+    eq(runIn('JSON.stringify(_qTestOrd2)'), before, '⛔ үнийн санал/каркас: захиалгын мөрүүд өөрчлөгдөхгүй (агуулах, гэрээ)');
+  } catch (e) { ok(false, 'үнийн санал/бүлэг — алдаа: ' + e.message); }
+
   // ── AI банкны тулгалт (buildReconAiPayload / applyReconAiSuggestions) ──
   (function () {
     const mkRes = () => ({

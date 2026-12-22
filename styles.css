@@ -7534,14 +7534,11 @@ details[open] .sc-adv-sum::before { content:'▾ '; }
 .rp-pts { flex: 0 0 auto; font-size: var(--fs-sm); font-weight: 700; color: var(--ok-ink); white-space: nowrap; }
 .rp-acts { display: flex; gap: 6px; flex: 0 0 auto; }
 .rp-acts .btn { white-space: nowrap; }
+.rp-acts a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .modal-bg.rf-bg { z-index: 9600; }
 .rf-qty { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 .rf-qty input { width: 76px; min-height: 40px; text-align: center; font-size: var(--fs-md); font-weight: 700; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); }
 .rf-of { color: var(--muted); font-size: var(--fs-sm); }
-.sa-chip-wrap.rf-who { margin-bottom: var(--space-3); max-height: 232px; }
-.rf-who .sa-help-chip { min-height: 40px; color: var(--text); font-family: inherit; }
-.rf-who .sa-help-chip.on { color: #fff; }
-.rf-who .sa-help-chip[hidden] { display: none; }
 .rf-sum { margin-top: var(--space-2); padding: 11px 13px; border-radius: 12px; font-size: var(--fs-sm); color: var(--ok-ink); background: color-mix(in srgb, var(--ok) 12%, var(--panel)); }
 .rf-sum.is-off { color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, var(--panel)); }
 @media (max-width: 860px) {

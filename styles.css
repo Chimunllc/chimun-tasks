@@ -7516,6 +7516,7 @@ details[open] .sc-adv-sum::before { content:'▾ '; }
 .rp-tag.is-work { color: var(--ord-primary); background: color-mix(in srgb, var(--ord-primary) 12%, var(--panel)); }
 .rp-tag.is-ok { color: var(--ok-ink); background: color-mix(in srgb, var(--ok) 14%, var(--panel)); }
 .rp-tag.is-bad { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--panel)); }
+.rp-fixn { padding: 0; border: none; background: none; color: var(--ord-primary); font: inherit; text-decoration: underline; cursor: pointer; }
 .rp-pts { flex: 0 0 auto; font-size: var(--fs-sm); font-weight: 700; color: var(--ok-ink); white-space: nowrap; }
 .rp-acts { display: flex; gap: 6px; flex: 0 0 auto; }
 .rp-acts .btn { white-space: nowrap; }

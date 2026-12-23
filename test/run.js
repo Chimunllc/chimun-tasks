@@ -3738,6 +3738,11 @@ function finish() {
   ok(!/--st-(out|site|down)[^;]*--danger|--st-(out|site|down):\s*var\(--warn/.test(css), 'төлөв: шинэ өнгө улаан/шар биш');
   Object.assign(st, { isCEO: saved.ceo, me: saved.me });
 }
+// 34р) Зүүн цэсний «Дууссан, архив →» цонх цэсэн дотроо нээгдэнэ (2026-12-23) — зүүн тийш гарч нуугдахгүй
+{
+  const cssA = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8').replace(/\r\n/g, '\n');
+  ok(/\.ordv-tabs \.oarch-side \.oarch-pop \{ position: static; min-width: 0; width: 100%;[^}]*box-shadow: none; \}/.test(cssA) && /\.oarch-pop \{ position: absolute; right: 0;/.test(cssA), 'архив цонх: зүүн цэсэнд дотроо нээгдэнэ, дээд мөрийнх хэвээр');
+}
 // 35) Дамжлагын авто ажил унтарсан + үнэлгээний асуулт тодорхой болсон
 {
   const ON  = vm.runInContext('STAGE_AUTOTASK_ENABLED', sandbox);

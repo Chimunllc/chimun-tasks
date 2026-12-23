@@ -5248,6 +5248,9 @@ body:not(.view-task) #new-task-btn { display: none; }
   .ordv-tabs .ordv-tab.ordv-tab-booked.on { background: color-mix(in srgb, var(--ord-primary) 10%, var(--panel)); border-color: transparent; color: var(--ord-primary); }
   .ordv-tabs > .ordv-grp > .oarch-side { display: block; margin: 0; }
   .ordv-tabs .oarch-side .oarch-btn { display: block; padding: 7px var(--space-2); }
+  /* 2026-12-23: зүүн цэсний «Дууссан, архив →» цонх зүүн тийш гарч ERP-ийн цэсэн доор нуугдаж байв — цэсэн дотроо доош нээгдэнэ */
+  .ordv-tabs .oarch-side .oarch-pop { position: static; min-width: 0; width: 100%; margin-top: var(--space-1); padding: 0 0 0 var(--space-2); background: none; border: none; border-left: 2px solid var(--border); border-radius: 0; box-shadow: none; }
+  .ordv-tabs .oarch-side .oarch-i { padding: 6px var(--space-2); border-radius: var(--r-md); }
   .orders-controls > .oarch { display: none; }
   /* 0 тоотой бүлэг бүдэг, тоо нуугдана (дарж болно) */
   .ordv-tabs .ordv-tab-zero { color: var(--muted); }

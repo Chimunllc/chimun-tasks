@@ -3871,17 +3871,17 @@ function finish() {
   const origOpen = vm.runInContext('openRepairFinishModal', sandbox);
   sandbox.openRepairFinishModal = (id, to) => { opened = { id, to }; };
 
-  AR('r1', 'review');                      // зураггүй → модал нээгдэх ёстой
+  AR('M-069', 'review');                      // зураггүй → модал нээгдэх ёстой
   eq(opened && opened.to, 'review', 'засвар: зураггүй «Зассан» дарвал зургийн модал нээгдэнэ');
   ok(st.repairs[0].status === 'in_progress', 'засвар: зураггүй бол төлөв ӨӨРЧЛӨГДӨХГҮЙ');
 
   opened = null;
-  AR('r1', 'written_off');
+  AR('M-069', 'written_off');
   eq(opened && opened.to, 'written_off', 'засвар: актлахад ч зураг шаардана');
   ok(st.repairs[0].status === 'in_progress', 'засвар: актлах ч зураггүйгээр болохгүй');
 
   opened = null;
-  AR('r1', 'in_progress');                 // засварт авахад зураг шаардахгүй
+  AR('M-069', 'in_progress');                 // засварт авахад зураг шаардахгүй
   eq(opened, null, 'засвар: «Засварт авах» шатанд зураг шаардахгүй');
 
   sandbox.openRepairFinishModal = origOpen;
@@ -28090,7 +28090,7 @@ async function swFetchTests() {
       const o = { id: 'ao-x', number: 77, note: 'xxx' };
       await F.recordReceiveBroken(o, [{ sku: 'S1', name: 'Сандал', soiled: 0, broken: 2 }, { sku: '', name: 'Нэргүй', soiled: 0, broken: 4 }], 'Хөл нь хугарсан');
       eq(saved.length && saved[0].broken, 3, 'эвдэрсэн: нөөцийн broken өмнөхөд +2 нэмэгдэнэ (1 → 3)');
-      eq(repairs.map(r => [r.sku, r.qty, r.note, r.orderNumber]), [['S1', 3, 'Хөл нь хугарсан', 77]], 'эвдэрсэн: засварын бичлэг нийт тоогоор, шалтгаантай');
+      eq(repairs.map(r => [r.sku, r.delta, r.note, r.orderNumber]), [['S1', 2, 'Хөл нь хугарсан', 77]], 'эвдэрсэн: засварын бичлэг НЭМЭГДСЭН тоогоор (өмнө зассан нь сэргэхгүй), шалтгаантай');
       ok(patches.length === 1 && /Цагаан хоолтой/.test(patches[0].note) && /⟦BRK\|S1:3⟧/.test(patches[0].note), 'эвдэрсэн: серверийн note-д ⟦BRK|S1:3⟧ (бусад текст хэвээр)');
       eq(o.note, patches[0].note, 'эвдэрсэн: санах ойн захиалгын note шинэчлэгдэнэ');
       // ⚠ Дараа нь ⚠ Эвдрэл цонхоор ЯГ ИЖИЛ тоог бүртгэвэл нөөц дахин хасагдахгүй
@@ -30635,86 +30635,132 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
       const url = String(u), method = (o && o.method) || 'GET', body = o && o.body ? JSON.parse(o.body) : null;
       if (method !== 'GET') calls.push([method, url.replace(/^.*\/rest\/v1\//, ''), body]);
       const okr = (v) => ({ ok: true, status: 200, json: async () => v, text: async () => '' });
-      if (/\/products\?sku=/.test(url)) return okr([{ stock: 50, broken: 6, maintenance: 0, qty_mevent: 30, qty_chimun: 20, qty_nomaad: 0, qty_catering: 0 }]);
+      if (/\/products\?sku=/.test(url)) return okr([{ stock: 50, broken: out, maintenance: 0, qty_mevent: 30, qty_chimun: 20, qty_nomaad: 0, qty_catering: 0 }]);
       if (/\/products\?on_conflict/.test(url) && prodFail) return { ok: false, status: 500, json: async () => ({}), text: async () => 'x' };
       if (/\/repairs\?id=/.test(url) && /status=(in|eq)/.test(url)) return okr(claimEmpty ? [] : [{ id: 'x' }]);
-      if (/\/repairs\?select/.test(url)) return okr(st.repairs);
+      if (/\/repairs\?(select|sku)/.test(url)) return okr(st.repairs);
+      if (/\/products\?select/.test(url)) return okr(Object.values(st.repairProds || {}));
       return okr([]);
     };
-    const go = async (rec, fn) => { calls = []; st.products = [{ ...prod }]; st.repairs = [rec]; await fn(); return calls; };
-    const AR = run('advanceRepair'), of = (c, m, re) => c.filter(x => x[0] === m && re.test(x[1]));
-    const R = { id: 'r1', sku: 'S1', product_name: 'Сандал', qty: 3, status: 'pending', order_number: 77, note: '' };
+    // rec = нэг ба олон бичлэг; out = серверт нөөцөөс хасагдсан (broken) тоо
+    let out = 6;
+    const go = async (rec, fn, o) => {
+      calls = []; out = o == null ? 6 : o; st.products = [{ ...prod }]; st.repairs = [].concat(rec);
+      st.repairProds = { S1: { sku: 'S1', name: 'Сандал', cost: 250000, stock: 50, broken: out, maintenance: 0 } };
+      await fn(); return calls;
+    };
+    const AR = run('advanceRepair'), OKR = run('approveRepair'), of = (c, m, re) => c.filter(x => x[0] === m && re.test(x[1]));
+    const wrote = c => c.filter(x => x[0] !== 'toast').length;
+    const R = { id: 'r1', sku: 'S1', product_name: 'Сандал', qty: 3, status: 'pending', order_number: 77, note: '', reported_at: '2026-12-01T00:00:00Z' };
+    const R2 = { ...R, id: 'r2', qty: 4, order_number: 78, reported_at: '2026-12-05T00:00:00Z' };
     const V1 = { ...R, status: 'review', fixed_by: 'A', fixed_at: '2026-12-20T03:00:00Z', fix_photos: ['u'], fix_note: 'хөл' };
-    let c = await go({ ...R }, () => AR('r1', 'review', { photos: ['u'], note: 'хөл', qty: 3 }));
-    let b = of(c, 'PATCH', /^repairs/)[0];
-    ok(/id=eq\.r1&status=in\.\(pending,in_progress\)&qty=eq\.3/.test(b[1]), 'зассан: зөвхөн хүлээж буй, тоо нь хэвээр мөрийг өөрчилнө (давхар дарахаас)');
-    eq([b[2].status, b[2].fixed_by, b[2].fix_note, b[2].fix_photos], ['review', 'ME', 'хөл', ['u']], 'зассан: батлах жагсаалтад дарсан хүн, зурагтай орно');
-    eq(of(c, 'POST', /^products/).length, 0, 'зассан: батлагдтал нөөц хөдлөхгүй');
+    const U = { ...R, id: 'u1', qty: 9, order_number: null, note: 'Эхний үлдэгдэл — тоолоход эвдэрсэн', reported_at: '2026-10-01T00:00:00Z' };
+    const G = run('repairGroups');
 
-    c = await go({ ...V1 }, () => AR('r1', 'fixed'));
+    // ③а Нэг бараа = нэг мөр
+    st.products = [{ ...prod }]; st.repairProds = { S1: { sku: 'S1', broken: 7, maintenance: 0 } };
+    let gg = G([R, R2]); eq([gg.length, gg[0].qty, gg[0].und, gg[0].extra], [1, 7, 0, 0], 'бүлэг: нэг барааны бичлэгүүд нэг мөр, нийт 7ш');
+    gg = G([U, { ...U, id: 'u2', qty: 5, reported_at: '2026-10-05T00:00:00Z' }]); eq(gg[0].qty, 5 + 2, 'бүлэг: хоёр удаа тоолсон бол СҮҮЛИЙН тооллого (5) + бүртгэлгүй 2');
+    eq(G([U, { ...U, id: 'u2', status: 'fixed', reported_at: '2026-10-05T00:00:00Z' }, { ...R, qty: 7 }])[0].qty, 7, 'бүлэг: сүүлийн тооллого засагдсаны дараа хуучин тооллого сэргэхгүй');
+    eq([G([R, U])[0].qty, G([R, U])[0].und], [12, 5], 'бүлэг: 12 бүртгэлтэй, 7 хасагдсан → 5ш хасагдаагүй');
+    st.repairProds = { S1: { sku: 'S1', broken: 9, maintenance: 0 } }; eq(G([U])[0].und, 0, 'бүлэг: гараар аль хэдийн хассан тооллого «хасагдаагүй» гэж харагдахгүй');
+    st.repairProds = { S1: { sku: 'S1', broken: 1, maintenance: 2 } }; eq([G([])[0].qty, G([])[0].extra], [3, 3], 'бүлэг: гараар «эвдэрсэн/засварт» гэсэн, бүртгэлгүй бараа ч жагсаалтад гарна');
+    st.repairProds = { S1: { sku: 'S1', broken: 3, maintenance: 0 } }; eq(G([V1]).length, 0, 'бүлэг: бүгд батлахаар хүлээж байвал засах мөр үлдэхгүй');
+
+    // ③б «Зассан» — нэг нэгээр
+    let c = await go([R, R2], () => AR('S1', 'review', { photos: ['u'], note: 'хөл', qty: 1 }), 7);
+    let b = of(c, 'PATCH', /^repairs/)[0];
+    ok(/id=eq\.r1&status=in\.\(pending,in_progress\)&qty=eq\.3/.test(b[1]) && b[2].qty === 2, 'зассан: 7-гоос 1 — хамгийн эртний бичлэг 3 → 2 (давхар дарахаас хамгаалалттай)');
+    b = of(c, 'POST', /^repairs/)[0][2];
+    eq([b.id.startsWith('r1__p'), b.qty, b.status, b.fixed_by, b.fix_note, b.fix_photos], [true, 1, 'review', 'ME', 'хөл', ['u']], 'зассан: 1ш батлах жагсаалтад дарсан хүн, зурагтай орно');
+    eq(of(c, 'POST', /^products/).length, 0, 'зассан: батлагдтал нөөц хөдлөхгүй');
+    c = await go([R, R2], () => AR('S1', 'review', { photos: ['u'], qty: 5 }), 7);
+    eq([of(c, 'PATCH', /id=eq\.r1/)[0][2].status, of(c, 'PATCH', /id=eq\.r2/)[0][2].qty, of(c, 'POST', /^repairs/)[0][2].qty], ['review', 2, 2], 'зассан: 5ш хоёр бичлэгт хуваарилагдана (3 + 2)');
+    eq(of(c, 'PATCH', /id=eq\.r1/)[0][2].fixed_at, of(c, 'POST', /^repairs/)[0][2].fixed_at, 'зассан: хоёр хэсэг НЭГ мөр болж батлагдах ижил агшинтай');
+    c = await go([], () => AR('S1', 'review', { photos: ['u'], qty: 2 }), 3);
+    b = of(c, 'POST', /^repairs/)[0][2]; eq([b.qty, b.status, b.order_number, b.note], [2, 'review', null, 'Бараа & хөрөнгө'], 'зассан: бүртгэлгүй барааг засахад бичлэг үүснэ');
+    c = await go([R], () => AR('S1', 'review', { photos: ['u'], qty: 9 }), 3); eq(wrote(c), 0, 'зассан: байгаагаас олныг хүлээж авахгүй');
+    const f1 = sandbox.fetch;
+    sandbox.fetch = async (u, o) => /repairs\?select/.test(String(u)) ? { ok: true, status: 200, json: async () => [{ ...R, qty: 1 }], text: async () => '' } : f1(u, o);
+    c = await go([R], () => { st.repairProds.S1.broken = 1; return AR('S1', 'review', { photos: ['u'], qty: 3 }); }); sandbox.fetch = f1;
+    eq(wrote(c), 0, 'зассан: өөр хүн түрүүлж зассан бол хуучин дэлгэцийн тоогоор бичихгүй');
+    claimEmpty = true; c = await go([R], () => AR('S1', 'review', { photos: ['u'], qty: 1 }), 3); eq(of(c, 'POST', /^repairs/).length, 0, 'зассан: өөр хүн түрүүлсэн бол бичихгүй'); claimEmpty = false;
+
+    // ③в Батлах / буцаах
+    c = await go(V1, () => OKR('r1'));
     b = of(c, 'PATCH', /^repairs/)[0];
     ok(/status=eq\.review&qty=eq\.3/.test(b[1]), 'батлах: зөвхөн батлах хүлээж буй мөр');
     eq([b[2].status, b[2].fixed_by, b[2].fix_note], ['fixed', undefined, 'хөл ⟦PT|25⟧ ⟦OK|"ME"⟧'], 'батлах: зассан хүн хэвээр, оноо ба баталсан хүн бичигдэнэ');
     ok(b[2].fixed_at > '2026-12-20T03:00:00Z', 'батлах: оноо БАТЛАГДСАН сард орно (хаагдсан сард биш)');
     b = of(c, 'POST', /^products/)[0][2];
     eq([b.stock, b.broken], [50, 3], 'батлах: эвдэрсэн тоо СЕРВЕРИЙН сүүлийн утгаас (6) хасагдана, нийт нөөц хэвээр');
-    c = await go({ ...R }, () => AR('r1', 'fixed')); eq(c.filter(x => x[0] !== 'toast').length, 0, 'батлах: «Зассан» дараагүй барааг шууд батлахгүй');
-    c = await go({ ...V1, fixed_by: 'ME' }, () => AR('r1', 'fixed')); eq(c.filter(x => x[0] !== 'toast').length, 0, 'батлах: өөрийнхөө зассаныг өөрөө батлахгүй');
-    c = await go({ ...V1 }, () => run('returnRepair')('r1', 'Хөл нь сул'));
+    c = await go([V1, { ...V1, id: 'r2', qty: 2 }, { ...V1, id: 'r3', fixed_by: 'B' }], () => OKR('r1'), 8);
+    eq([of(c, 'PATCH', /^repairs/).length, of(c, 'POST', /^products/)[0][2].broken], [2, 3], 'батлах: нэг дарсан хоёр хэсэг хамт батлагдаж (5ш), өөр хүнийх хэвээр');
+    c = await go([{ ...V1, qty: 1 }, U], () => OKR('r1'), 1);
+    eq(of(c, 'POST', /^products/).length, 0, 'батлах: 9ш хасагдаагүй байхад 1-ийг зассан нь хасагдсан тоог бууруулахгүй');
+    c = await go(R, () => OKR('r1')); eq(wrote(c), 0, 'батлах: «Зассан» дараагүй барааг шууд батлахгүй');
+    c = await go({ ...V1, fixed_by: 'ME' }, () => OKR('r1')); eq(wrote(c), 0, 'батлах: өөрийнхөө зассаныг өөрөө батлахгүй');
+    c = await go(V1, () => run('returnRepair')('r1', 'Хөл нь сул'));
     b = of(c, 'PATCH', /^repairs/)[0][2];
     eq([b.status, b.assignee, b.fixed_by, b.fix_note, of(c, 'POST', /^products/).length], ['in_progress', 'A', null, 'Буцаасан: Хөл нь сул', 0], 'буцаах: засварт шалтгаантай буцаж, нөөц хөдлөхгүй');
+    claimEmpty = true; c = await go(V1, () => OKR('r1')); eq(of(c, 'POST', /^products/).length, 0, 'батлах: өөр хүн түрүүлсэн бол нөөц ХӨДЛӨХГҮЙ');
+    claimEmpty = false; prodFail = true; c = await go(V1, () => OKR('r1')); b = of(c, 'PATCH', /^repairs/);
+    ok(b.length === 2 && b[1][2].status === 'review' && b[1][2].fix_note === 'хөл', 'батлах: нөөц хадгалагдаагүй бол бичлэг буцаана (үнэгүй оноо үлдэхгүй)');
+    ok(c.some(x => x[0] === 'toast' && /хадгалагдсангүй/.test(x[1])), 'зассан: алдаа ил харагдана'); prodFail = false;
 
-    c = await go({ ...R }, () => AR('r1', 'review', { photos: ['u'], qty: 1 }));
-    eq(of(c, 'PATCH', /^repairs/)[0][2].qty, 2, 'хэсэгчилсэн: эх бичлэг үлдсэн 2ш-тэйгээ хүлээнэ');
-    b = of(c, 'POST', /^repairs/)[0][2];
-    ok(b.id.startsWith('r1__p') && b.qty === 1 && b.status === 'review' && b.fixed_by === 'ME', 'хэсэгчилсэн: зассан 1ш өөрийн мөртэй');
-
-    c = await go({ ...R }, () => AR('r1', 'written_off', { photos: ['u'], note: 'хугарсан', qty: 3 }));
+    // ③г Засагдахгүй
+    c = await go(R, () => AR('S1', 'written_off', { photos: ['u'], note: 'хугарсан', qty: 3 }), 6);
     b = of(c, 'POST', /^products/)[0][2];
     eq([b.stock, b.broken, b.qty_mevent, b.qty_chimun], [47, 3, 27, 20], 'засагдахгүй: нийт БА салбарын тоо хамт хасагдана (эцэслэгдсэн бараанд ч)');
     eq(of(c, 'PATCH', /^repairs/)[0][2].fix_note, 'хугарсан', 'засагдахгүй: онооны тэмдэг бичигдэхгүй');
+    prodFail = true; c = await go(R, () => AR('S1', 'written_off', { photos: ['u'], qty: 1 }), 3); b = of(c, 'PATCH', /^repairs/);
+    eq([b[1][2].status, b[2][2].qty], ['void', 3], 'засагдахгүй: нөөц унавал хэсэгчилсэн мөр хүчингүй болж, эх тоо сэргэнэ'); prodFail = false;
 
-    claimEmpty = true;
-    c = await go({ ...V1 }, () => AR('r1', 'fixed'));
-    eq(of(c, 'POST', /^products/).length, 0, 'батлах: өөр хүн түрүүлсэн бол нөөц ХӨДЛӨХГҮЙ');
-    claimEmpty = false; prodFail = true;
-    c = await go({ ...V1 }, () => AR('r1', 'fixed'));
-    b = of(c, 'PATCH', /^repairs/);
-    ok(b.length === 2 && b[1][2].status === 'review' && b[1][2].fixed_by === 'A', 'батлах: нөөц хадгалагдаагүй бол бичлэг буцаана (үнэгүй оноо үлдэхгүй)');
-    ok(c.some(x => x[0] === 'toast' && /хадгалагдсангүй/.test(x[1])), 'зассан: алдаа ил харагдана');
-    prodFail = false;
+    // ④ Тоог шалгах
+    const V = run('verifyRepairQty');
+    c = await go(U, () => V('S1', 7), 0);
+    eq([of(c, 'PATCH', /^repairs/)[0][2].qty, of(c, 'POST', /^products/)[0][2].broken], [7, 7], 'тоог шалгах: бодит тоо, 7ш нөөцөөс хасагдана');
+    c = await go(U, () => V('S1', 9), 9); eq(wrote(c), 0, 'тоог шалгах: аль хэдийн хасагдсаныг ДАХИН хасахгүй');
+    c = await go([R, U], () => V('S1', 4), 3);
+    b = of(c, 'PATCH', /^repairs/); eq([b.length, /id=eq\.u1/.test(b[0][1]), b[0][2].qty, of(c, 'POST', /^products/)[0][2].broken], [1, true, 1, 4], 'тоог шалгах: тооллогын мөр засагдаж, захиалгынх хэвээр');
+    c = await go(U, () => V('S1', 0), 0); eq([of(c, 'PATCH', /^repairs/)[0][2].status, of(c, 'POST', /^products/).length], ['void', 0], 'тоог шалгах: 0 бол хаагдаж, нөөц хөдлөхгүй');
+    c = await go(U, () => V('S1', 999), 0); eq(wrote(c), 0, 'тоог шалгах: нийт нөөцөөс олныг хүлээж авахгүй');
 
-    // ④ Тооллогоор орсон, нөөцөөс хасагдаагүй бичлэг
-    const U = { id: 'u1', sku: 'S1', product_name: 'Сандал', qty: 9, status: 'pending', order_number: null, note: 'Эхний үлдэгдэл — тоолоход эвдэрсэн' };
-    const UND = run('repairUndeducted'), V = run('verifyRepairQty');
-    ok(UND(U) && !UND({ ...U, note: U.note + ' ⟦OUT⟧' }) && !UND(R), 'хасагдаагүй: зөвхөн тооллогын, шалгаагүй бичлэг');
-    c = await go({ ...U }, () => V('u1', 7));
-    b = of(c, 'PATCH', /^repairs/)[0][2];
-    ok(b.qty === 7 && b.note.endsWith('⟦OUT⟧'), 'тоог шалгах: бодит тоо + тэмдэг'); eq(of(c, 'POST', /^products/)[0][2].broken, 13, 'тоог шалгах: 7ш нөөцөөс хасагдана');
-    c = await go({ ...U }, () => V('u1', 0));
-    eq([of(c, 'PATCH', /^repairs/)[0][2].status, of(c, 'POST', /^products/).length], ['void', 0], 'тоог шалгах: 0 бол хаагдаж, нөөц хөдлөхгүй');
-    c = await go({ ...U }, () => V('u1', 999));
-    eq(c.filter(x => x[0] !== 'toast').length, 0, 'тоог шалгах: бүтэн нөөцөөс олныг хасахгүй');
-    c = await go({ ...U, status: 'review', fixed_by: 'A' }, () => AR('u1', 'fixed'));
-    eq(of(c, 'PATCH', /^repairs/).length, 1, 'хасагдаагүй бичлэг ч батлагдана');
-    eq(of(c, 'POST', /^products/).length, 0, 'хасагдаагүй бичлэгийг зассан: бусад эвдрэлийн тоог БУРУУ бууруулахгүй');
+    // ④б Бүртгэл үүсэх зам
+    const EN = run('ensureRepairRecord');
+    let found = []; const f0 = sandbox.fetch;
+    sandbox.fetch = async (u, o) => /repairs\?sku=/.test(String(u)) && !(o && o.method === 'PATCH') ? { ok: true, status: 200, json: async () => found, text: async () => '' } : f0(u, o);
+    found = [{ id: 'e1', qty: 2, note: '', order_number: 77 }];
+    c = await go([], () => EN({ sku: 'S1', delta: 1, orderNumber: 77, note: 'x' })); eq(of(c, 'PATCH', /^repairs/)[0][2].qty, 3, 'бүртгэл: захиалгын эвдрэл НЭМЭГДСЭН тоогоор');
+    c = await go([], () => EN({ sku: 'S1', delta: -2, orderNumber: 77 })); eq(of(c, 'PATCH', /^repairs/)[0][2].status, 'void', 'бүртгэл: 0 болговол хаагдана');
+    found = [{ id: 'k1', qty: 2, note: 'Бараа & хөрөнгө', order_number: null }, { id: 'e2', qty: 2, note: U.note, order_number: null }];
+    c = await go([], () => EN({ sku: 'S1', qty: 5, orderNumber: 0, note: U.note }));
+    ok(of(c, 'POST', /^repairs/).length === 0 && /id=eq\.e2/.test(of(c, 'PATCH', /^repairs/)[0][1]), 'бүртгэл: дахин тоолоход өмнөх тооллого шинэчлэгдэж, ДАВХАРДАХГҮЙ');
+    ok(!!of(c, 'PATCH', /^repairs/)[0][2].reported_at, 'бүртгэл: дахин тоолсон огноо шинэчлэгдэнэ (сүүлийн тооллого болж харагдана)');
+    sandbox.fetch = f0;
+    c = await go([], () => run('addRepairFromCard')({ sku: 'S1', name: 'Сандал' }, 2, 'хөл')); b = of(c, 'POST', /^repairs/)[0][2];
+    eq([b.sku, b.qty, b.status, b.note], ['S1', 2, 'pending', 'Бараа & хөрөнгө: хөл'], 'бүртгэл: «Бараа & хөрөнгө»-өөс засварт орно');
+    const sub = run('submitProductModal').toString(); ok(sub.indexOf('await saveProduct(product)') < sub.indexOf('addRepairFromCard(') && /workingStock\(orig\)/.test(sub), 'scan: нөөц эхэлж хадгалагдана, боломжит нөөцөөс олныг оруулахгүй');
 
     // ⑤ Эрх ба дэлгэц
-    st.products = [{ ...prod }]; st.repairs = [{ ...R }, { ...U }, fx('f', 1, run('todayStr()'), ['A'])]; st.repairTab = 'all';
+    st.products = [{ ...prod }]; st.repairProds = { S1: { sku: 'S1', name: 'Сандал', cost: 250000, stock: 50, broken: 3, maintenance: 0 } };
+    st.repairs = [{ ...R }, { ...U }, fx('f', 1, run('todayStr()'), ['A'])]; st.repairTab = 'all';
     let h = run('renderRepairs')();
-    ok(/data-to="review"/.test(h) && /data-rp-verify="u1"/.test(h) && !/data-rp-verify="r1"/.test(h), 'дэлгэц: «Зассан» ба хасагдаагүйд «Тоог шалгах»');
+    ok((h.match(/class="rp-row"/g) || []).length === 1 && /Сандал ×12</.test(h) && /2 бүртгэл: #77 3ш · Тооллого 9ш/.test(h), 'дэлгэц: нэг бараа нэг мөр, хаанаас ирсэн нь бичигдэнэ');
+    ok(/data-to="review"/.test(h) && />Тоог шалгах</.test(h) && /⚠ 9ш нөөцөөс хасагдаагүй/.test(h) && /1ш \+25 оноо/.test(h), 'дэлгэц: «Зассан», «Тоог шалгах», хасагдаагүй тоо, 1ш-ийн оноо');
     ok(!/⟦/.test(h) && !/style="/.test(h.replace(/<img[^>]*>/g, '')), 'дэлгэц: дотоод тэмдэг ба inline style харагдахгүй');
     ok(/Энэ сард зассан<\/div><div class="wo-kpi-v">1 /.test(h), 'дэлгэц: энэ сард зассан тоо гарна');
     st.repairTab = 'fixed'; h = run('renderRepairs')(); ok(!/data-to=/.test(h) && /✓ Зассан/.test(h), 'дэлгэц: зассан бичлэгт товч байхгүй');
     st.repairs = [{ ...V1 }]; st.repairTab = 'review'; h = run('renderRepairs')();
-    ok(/data-to="fixed"/.test(h) && /data-rp-return="r1"/.test(h) && /\+75 оноо/.test(h), 'дэлгэц: менежерт «Батлах», «Буцаах», оноо');
+    ok(/data-rp-ok="r1"/.test(h) && /data-rp-return="r1"/.test(h) && /\+75 оноо/.test(h), 'дэлгэц: менежерт «Батлах», «Буцаах», оноо');
     st.isCEO = false; st.me = 'nobody'; st.memberPerms = {}; st.rolePerms = {};
-    ok(!/data-to="fixed"|data-rp-return/.test(run('renderRepairs')()), 'эрх: энгийн ажилтанд «Батлах» байхгүй');
+    ok(!/data-rp-ok|data-rp-return/.test(run('renderRepairs')()), 'эрх: энгийн ажилтанд «Батлах» байхгүй');
     st.repairs = [{ ...R }, { ...U }]; st.repairTab = 'all'; h = run('renderRepairs')();
     ok(/data-to="review"/.test(h) && !/data-to="written_off"|data-rp-verify/.test(h), 'эрх: хүн бүр «Зассан» дарна, нөөц хөдөлгөх товч байхгүй');
-    c = await go({ ...R }, () => AR('r1', 'review', { photos: ['u'], qty: 3 })); eq(of(c, 'PATCH', /^repairs/)[0][2].fixed_by, 'nobody', 'эрх: энгийн ажилтны «Зассан» бичигдэнэ');
-    c = await go({ ...V1 }, () => AR('r1', 'fixed')); eq(c.filter(x => x[0] !== 'toast').length, 0, 'эрх: энгийн ажилтан батлах боломжгүй');
-    c = await go({ ...R }, () => AR('r1', 'written_off', { photos: ['u'], qty: 3 })); eq(c.filter(x => x[0] !== 'toast').length, 0, 'эрх: энгийн ажилтан нөөцөөс хасахгүй');
+    c = await go(R, () => AR('S1', 'review', { photos: ['u'], qty: 3 })); eq(of(c, 'PATCH', /^repairs/)[0][2].fixed_by, 'nobody', 'эрх: энгийн ажилтны «Зассан» бичигдэнэ');
+    c = await go(V1, () => OKR('r1')); eq(wrote(c), 0, 'эрх: энгийн ажилтан батлах боломжгүй');
+    c = await go(R, () => AR('S1', 'written_off', { photos: ['u'], qty: 3 })); eq(wrote(c), 0, 'эрх: энгийн ажилтан нөөцөөс хасахгүй');
+    c = await go(U, () => V('S1', 1)); eq(wrote(c), 0, 'эрх: энгийн ажилтан тоо засахгүй');
     st.memberPerms = { nobody: { 'products.stock': true } }; ok(run('canManageRepairs()') && !run('canApproveRepair(null)'), 'эрх: «Нөөц, эвдрэл» эрх нь тоо шалгана, харин батлахгүй');
   } finally { KEYS.forEach(k => { st[k] = keep[k]; }); fns.forEach(k => { sandbox[k] = keepF[k]; }); }
 });

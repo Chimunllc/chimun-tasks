@@ -30769,3 +30769,27 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
     st.memberPerms = { nobody: { 'products.stock': true } }; ok(run('canManageRepairs()') && !run('canApproveRepair(null)'), 'эрх: «Нөөц, эвдрэл» эрх нь тоо шалгана, харин батлахгүй');
   } finally { KEYS.forEach(k => { st[k] = keep[k]; }); fns.forEach(k => { sandbox[k] = keepF[k]; }); }
 });
+
+// ═══ 📈 ЯВЖ БУЙ САР = АЖИЛЛАСАН ЦАГААР (2026-12-24, COO) ═══════════════════
+{
+  const { payAccrualToday, monthPayBreakdown } = F;
+  eq(payAccrualToday('2026-12', '2026-12-23'), '2027-01-01', 'явж буй сар: дараа сарын 1 → ажилласан цагаар');
+  eq(payAccrualToday('2026-11', '2026-12-23'), undefined, 'явж буй сар: өнгөрсөн сар хөдлөхгүй');
+  eq(payAccrualToday('2027-01', '2026-12-23'), undefined, 'явж буй сар: ирээдүйн сар хэвийн');
+  eq(payAccrualToday('2026-05', '2026-05-20'), undefined, 'явж буй сар: цалингийн тооцоо эхлэхээс өмнө хэвийн');
+  eq(payAccrualToday('', '2026-12-23'), undefined, 'явж буй сар: сар хоосон бол хэвийн');
+  const T = payAccrualToday('2026-12', '2026-12-23');
+  const b = monthPayBreakdown(2000000, false, 3493, 11040, 0, undefined, '2026-12', T, 0, 11040, {});
+  eq([b.earned, b.total], [632790, 632790], 'явж буй сар: 58ц13м / 184ц → 632,790₮');
+  eq(monthPayBreakdown(2000000, false, 11040, 11040, 0, undefined, '2026-12', T, 0, 11040, {}).total, 2000000, 'явж буй сар: норм хүрвэл суурь бүтэн');
+  eq(b.earned, monthPayBreakdown(2000000, false, 3493, 11040, 0, undefined, '2026-12', '2027-01-05', 0, 11040, {}).earned, 'явж буй сар: сар дууссаны дараах тооцоотой ЯГ ижил');
+  eq(monthPayBreakdown(2000000, false, null, 11040, 0, undefined, '2026-12', T, 0, 11040, {}).earned, 2000000, 'явж буй сар: цаг мэдэгдэхгүй бол тэглэхгүй');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  const cut = (a, z) => src.slice(src.indexOf('function ' + a + '('), src.indexOf('function ' + z + '('));
+  const rs = cut('renderSalary', 'attachSalaryHandlers'), mp = cut('myPayCardHtml', 'renderMyAttend');
+  const am = src.slice(src.indexOf('function renderAttendanceMonth('), src.indexOf('function renderAttendanceMonth(') + 12000);
+  ok(/payAccrualToday\(/.test(rs), 'scan: самбар явж буй сард ажилласан цагаар');
+  ok(/payAccrualToday\(/.test(am), 'scan: ирцийн хүснэгт явж буй сард ажилласан цагаар');
+  ok(/payAccrualToday\(/.test(mp), 'scan: «Миний цалин» явж буй сард ажилласан цагаар');
+  ok(/pb-sum-base/.test(rs) && /payAccrualRowHtml\(/.test(rs) && /payAccrualRowHtml\(/.test(mp), 'scan: мөрөнд суурь цалин, задаргаанд «Ажилласан» мөр');
+}

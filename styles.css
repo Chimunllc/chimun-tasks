@@ -9977,6 +9977,7 @@ select.no-asar-len {
 .pb-sum-n .pb-role { font-size: var(--fs-xs); color: var(--muted); }
 .pb-sum-h { flex: 0 0 auto; font-size: var(--fs-sm); color: var(--text-soft);
   font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pb-sum-base { flex: 0 0 auto; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pb-ot { color: var(--ok); }
 .pb-sum-v { flex: 0 0 auto; margin-left: auto; font-weight: 800; font-size: var(--fs-base);
   font-variant-numeric: tabular-nums; text-align: right; }

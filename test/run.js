@@ -9060,6 +9060,7 @@ need(['orderCustType']);
 }
 
   await swFetchTests();   // sw.js — файлын төгсгөлд тодорхойлогдсон (hoisted)
+  await pushEnableTests();   // 🔔 утаснаас мэдэгдэл асаах (hoisted)
   await Promise.all(globalThis.__late || []);   // бусдын дараа ажиллах ёстой асинх тестүүд
   // НЭГ НЭГЭЭР, бусад бүх тест дууссаны дараа — fetch/DOM stub-аа бусад тестийнхтэй зэрэг дарахгүй
   for (const fn of (globalThis.__lateSeq || [])) await fn();
@@ -16762,6 +16763,78 @@ testFinBasisDefault();
 // алдааны HTML ирж, апп бүтнээрээ ХАРАГДАЖ (index.html кэшээс) товч бүр үхмэл болдог.
 // Алдааны бүртгэгч нь app.js дотор тул серверт ч юу ч бүртгэгддэггүй байв.
 // Кэшэд бүтэн хувилбар байхад л хэрэглэгч үхмэл апп хардаг байсныг эндээс барина.
+// ── 🔔 Утаснаас мэдэгдэл асаах (2026-12-25: сайтын захиалгын мэдэгдэл CEO-гийн утсанд ирээгүй) ────────────────────
+// Тохиргооны товч утсан дээр нуугддаг, iPhone товшилтгүй зөвшөөрлийн асуултыг татгалздаг тул утаснаас асаах зам ОГТ байгаагүй.
+async function pushEnableTests() {
+  const S = F.pushDeviceState, base = { ios: false, standalone: false, supported: true, permission: 'default' };
+  eq(S({ ...base, ios: true }), 'ios-install', 'push асаах: iPhone Safari таб → нүүр дэлгэцэд нэмэх заавар');
+  eq(S({ ...base, ios: true, standalone: true }), 'ask', 'push асаах: iPhone нүүр дэлгэцийн апп → асаах товч');
+  eq(S({ ...base, permission: 'denied' }), 'denied', 'push асаах: хориглосон');
+  eq(S({ ...base, permission: 'granted' }), 'granted', 'push асаах: зөвшөөрсөн');
+  eq(S({ ...base, supported: false }), 'unsupported', 'push асаах: дэмждэггүй хөтөч');
+  const T = F.pushTestText;
+  ok(/илгээлээ/.test(T({ sent: 2, results: [{ ok: false }, { ok: true }] })), 'push турших: нэг төхөөрөмж хүлээж авбал «илгээлээ»');
+  ok(!/илгээлээ\./.test(T({ sent: 1, results: [{ ok: false, status: 410 }] })), '⛔ push турших: хүлээж аваагүйг «илгээлээ» гэж хэлэхгүй');
+  ok(/бүртгэгдээгүй/.test(T({ sent: 0, results: [] })), 'push турших: бүртгэлгүй бол ил хэлнэ');
+  ok(/тодорхойгүй/.test(T(null)), 'push турших: хариу уншигдаагүй бол тодорхойгүй гэнэ');
+
+  // Товч дарах зам — зөвшөөрөл → хуучин бүртгэлийг хаяж шинээр → серверт бүртгэх → ӨӨРТ нь туршилт
+  const st = vm.runInContext('state', sandbox), calls = [], order = [];
+  const sv = { fetch: sandbox.fetch, N: sandbox.Notification, sw: sandbox.navigator.serviceWorker, PM: sandbox.PushManager, me: st.me, ceo: st.isCEO, cfg: { ...st.config },
+    gid: documentMock.getElementById, tok: localStorage.getItem('sessionToken'), last: localStorage.getItem('pushSubLastSent'), mm: sandbox.window.matchMedia };
+  const box = stubEl(), btn = stubEl();
+  try {
+    const old = { endpoint: 'old', unsubscribe: () => { order.push('unsub'); return Promise.resolve(true); } };
+    sandbox.window.matchMedia = () => ({ matches: false }); sandbox.window.PushManager = sandbox.window.Notification = sandbox.PushManager = function () {};
+    sandbox.Notification = { permission: 'default', requestPermission: () => { order.push('ask'); sandbox.Notification.permission = 'granted'; return Promise.resolve('granted'); } };
+    sandbox.navigator.serviceWorker = { ready: Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(old),
+      subscribe: () => { order.push('sub'); return Promise.resolve({ endpoint: 'new' }); } } }) };
+    sandbox.fetch = (url, o) => { calls.push({ url: String(url), body: JSON.parse(o.body) });
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ sent: 1, results: [{ ok: true, status: 201 }] }), text: () => Promise.resolve(''), clone() { return this; } }); };
+    documentMock.getElementById = (id) => id === 'notif-push' ? box : id === 'notif-push-btn' ? btn : stubEl();
+    st.me = '99001122'; st.isCEO = true;
+    st.config.pushSubscribeUrl = 'https://x/push-subscribe'; st.config.pushBroadcastUrl = 'https://x/push-broadcast';
+    localStorage.setItem('sessionToken', Buffer.from(JSON.stringify({ ph: '99001122', exp: Date.now() + 86400000 })).toString('base64url') + '.sig');
+    F.renderPushSetup();
+    ok(!box.hidden && /Мэдэгдэл асаах/.test(box.innerHTML), 'push асаах: CEO-гийн хонхонд товч гарна');
+    await F.enablePushHere(btn);
+    eq(order.join(','), 'ask,unsub,sub', 'push асаах: эхлээд зөвшөөрөл, дараа нь хуучныг хаяж шинэ бүртгэл');
+    const sub = calls.find(c => /push-subscribe/.test(c.url)), send = calls.find(c => /push-broadcast/.test(c.url));
+    eq(sub && sub.body.email + '|' + sub.body.subscription.endpoint, '99001122|new', 'push асаах: шинэ бүртгэл серверт ҮНЭХЭЭР илгээнэ');
+    eq(send && send.body.email, '99001122', '⛔ push турших: ЗӨВХӨН өөрт нь (email хоосон бол бүх ажилтанд очно)');
+    ok(send && send.body.kind === 'test' && !!send.body.token, 'push турших: токен ба kind=test');
+    ok(/илгээлээ/.test(box.innerHTML), 'push турших: үр дүнг самбарт хэлнэ');
+    calls.length = 0; sandbox.Notification = { permission: 'default', requestPermission: () => Promise.resolve('default') };
+    await F.enablePushHere(btn);
+    eq(calls.length, 0, 'push асаах: зөвшөөрөл өгөөгүй бол юу ч илгээхгүй');
+    st.isCEO = false; F.renderPushSetup();
+    ok(box.hidden, 'push асаах: бусад ажилтанд одоогоор харагдахгүй');
+  } finally {
+    sandbox.window.matchMedia = sv.mm; sandbox.window.PushManager = sv.PM; sandbox.window.Notification = sv.N;
+    sandbox.fetch = sv.fetch; sandbox.Notification = sv.N; sandbox.navigator.serviceWorker = sv.sw; sandbox.PushManager = sv.PM; st.me = sv.me; st.isCEO = sv.ceo; st.config = sv.cfg;
+    documentMock.getElementById = sv.gid;
+    for (const [k, v] of [['sessionToken', sv.tok], ['pushSubLastSent', sv.last]]) { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
+  }
+
+  // sw.js — iPhone дээр апп нээлттэй ч мэдэгдэл ЗААВАЛ гарна (харуулахгүй бол Safari бүртгэлийг цуцална)
+  const swSrc = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+  const shown = async (ua, kind, visible) => {
+    const L = {}, out = [];
+    const b = { console, Promise, URL, Date, Math, JSON, Object, Array, String, Number, RegExp, Response, setTimeout, clearTimeout, caches: {}, fetch: () => Promise.reject(new Error('x')) };
+    b.self = b; b.navigator = { userAgent: ua }; b.location = { origin: 'https://x', href: 'https://x/' };
+    b.addEventListener = (e, fn) => { L[e] = fn; }; b.skipWaiting = () => {};
+    b.registration = { showNotification: (t) => { out.push(t); return Promise.resolve(); } };
+    b.clients = { matchAll: () => Promise.resolve(visible ? [{ visibilityState: 'visible', postMessage() {} }] : []) };
+    vm.createContext(b); vm.runInContext(swSrc, b, { filename: 'sw.js' });
+    let p; L.push({ data: { json: () => ({ kind, title: 'T', body: 'B' }) }, waitUntil: (x) => { p = x; } }); await p;
+    return out.length;
+  };
+  eq(await shown('iPhone OS 18', 'leads', true), 1, 'sw push: iPhone, апп нээлттэй → мэдэгдэл ГАРНА');
+  eq(await shown('Macintosh', 'leads', true), 0, 'sw push: компьютер, апп нээлттэй → давхар мэдэгдэл гарахгүй (хэвээр)');
+  eq(await shown('Macintosh', 'leads', false), 1, 'sw push: компьютер, апп хаалттай → гарна (хэвээр)');
+  eq(await shown('Macintosh', 'test', true), 1, 'sw push: туршилтын мэдэгдэл апп нээлттэй ч гарна');
+}
+
 async function swFetchTests() {
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 

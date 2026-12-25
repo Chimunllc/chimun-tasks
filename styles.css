@@ -11980,6 +11980,12 @@ select.no-asar-len {
 .notif-perm-block .npb-title { font-size: var(--fs-md); font-weight: 600; margin-bottom: var(--space-1); }
 .notif-perm-block .npb-state { font-size: var(--fs-sm); color: var(--muted); margin-bottom: var(--space-2); }
 
+/* Хонхны самбарын дээд мөр: энэ төхөөрөмжид мэдэгдэл асаах */
+.notif-push { flex: none; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); position: relative; z-index: 1; }
+.notif-push[hidden] { display: none; }
+.notif-push-txt { font-size: var(--fs-sm); color: var(--text); }
+.notif-panel .notif-push .btn { margin-top: var(--space-2); min-height: 44px; background-color: var(--primary); }
+
 /* ═══ DAYWELL ЗАХИАЛГА (Катеринг → «🥗 Daywell») — `.ld-card` дээр төлвийн өнгө л ═══ */
 .ld-card.dw-st-new { border-left-color: var(--warn); }
 .ld-card.dw-st-new .ld-badge { color: var(--warn); background: var(--warn-soft); }

@@ -287,7 +287,8 @@ const ERR_FOREIGN_SRC = /^(?!https?:)[a-z][a-z0-9+.-]*:\/\//i;
 //   messageHandlers undefined» гэсэн алдаа манайх мэт бүртгэгддэг байв
 //   (fp 0f6bea95f208). Манай код `window.webkit`-д ХЭЗЭЭ Ч хүрдэггүй.
 //   ⚠ Сайтын `errIsNoise`-тэй ИЖИЛ дүрэм — нэгийг нь заавал нөгөөтэй нь зэрэг зас.
-const ERR_FOREIGN_MSG = /webkit\.messageHandlers|messageHandlers|iabjs|__fbNative/i;
+//   `window._META.IABInnerFrame` = мөн Facebook-ийн шахсан код (fp 18b250704b0d).
+const ERR_FOREIGN_MSG = /webkit\.messageHandlers|messageHandlers|iabjs|__fbNative|IABInnerFrame/i;
 // ⛔ URL-ГҮЙ СТЕК = МАНАЙ КОД БИШ (2026-11-05, fp e9dfadd9f5df).
 //   PROMISE-ийн алдаанд `src` нь ҮРГЭЛЖ 'promise' тул `ERR_FOREIGN_SRC` ОГТ
 //   ажилладаггүй байв. In-app браузер (Facebook/Instagram Android) ба өргөтгөл
@@ -50857,7 +50858,8 @@ function renderCiStatus() {
     el.hidden = false;
     el.className = 'ci-status ci-fail';
     el.innerHTML = `<span class="ci-dot">🔴</span><span class="ci-label">${total} алдаа гарсан</span>`;
-    el.title = 'Сүүлийн 24 цагт ' + total + ' алдаа' + (srv.length ? ' (' + srv.length + ' нь ажилтнуудаас)' : '') + ' — дэлгэрэнгүй харах';
+    // ⚠ Серверийнх нь 24 цагаар ХЯЗГААРЛАГДААГҮЙ — шийдэгдэх хүртлээ үлдэнэ.
+    el.title = 'Шийдэгдээгүй ' + total + ' алдаа — дэлгэрэнгүй харах';
     el.onclick = openAppErrorsModal;
     el.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openAppErrorsModal(); } };
     return;

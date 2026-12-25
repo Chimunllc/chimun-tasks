@@ -13721,33 +13721,35 @@ need(['orderCustType']);
   st.products = [{ id: 'h-1', sku: 'M-888', name: 'Түр сандал', stock: 10 }];
   const line = [{ sku: 'M-888', name: 'Түр сандал', qty: 4 }];
   const ago = (h) => new Date(Date.now() - h * 3600 * 1000).toISOString();
+  // ⚠ Хатуу огноо бичвэл тэр өдөр өнгөрмөгц ноорог «хугацаа дууссан» болж тест өөрөө унана (2026-12-25).
+  const evDay = ago(-240).slice(0, 10);
   const mk = (extra) => [Object.assign({
     number: 9100, status: 'draft', paid_mnt: 0, source: 'm-event-website',
-    starts_at: '2026-12-24', stops_at: '2026-12-24', items: line,
+    starts_at: evDay, stops_at: evDay, items: line,
   }, extra)];
 
   eq(HOLD, 72, 'ноорог: хугацаа 72 цаг (SQL-тэй ижил)');
 
   st.appOrders = mk({ created_at: ago(1) });
-  eq(BQR('Түр сандал', '2026-12-24', '2026-12-24'), 4, 'ноорог: 1 цагийн өмнөх нөөц ЭЗЭЛНЭ');
+  eq(BQR('Түр сандал', evDay, evDay), 4, 'ноорог: 1 цагийн өмнөх нөөц ЭЗЭЛНЭ');
 
   st.appOrders = mk({ created_at: ago(71) });
-  eq(BQR('Түр сандал', '2026-12-24', '2026-12-24'), 4, 'ноорог: 71 цагийн өмнөх бас эзэлнэ');
+  eq(BQR('Түр сандал', evDay, evDay), 4, 'ноорог: 71 цагийн өмнөх бас эзэлнэ');
 
   st.appOrders = mk({ created_at: ago(73) });
-  eq(BQR('Түр сандал', '2026-12-24', '2026-12-24'), 0, 'ноорог: 73 цагийн өмнөх нөөцөө СУЛАЛНА');
+  eq(BQR('Түр сандал', evDay, evDay), 0, 'ноорог: 73 цагийн өмнөх нөөцөө СУЛАЛНА');
 
   // Хэвийн бус гэж тэмдэглэсэн захиалга хэзээ ч нөөц эзлэхгүй.
   st.appOrders = mk({ created_at: ago(1), note: 'сайт ⟦SUSPECT⟧' });
-  eq(BQR('Түр сандал', '2026-12-24', '2026-12-24'), 0, 'ноорог: ⟦SUSPECT⟧ тэмдэгтэй нь эзлэхгүй');
+  eq(BQR('Түр сандал', evDay, evDay), 0, 'ноорог: ⟦SUSPECT⟧ тэмдэгтэй нь эзлэхгүй');
 
   // Огноогүй хуучин мөр — хуучин зан үйл (эзэлнэ), чимээгүй алдагдахгүй.
   st.appOrders = mk({});
-  eq(BQR('Түр сандал', '2026-12-24', '2026-12-24'), 4, 'ноорог: created_at байхгүй бол эзэлсээр');
+  eq(BQR('Түр сандал', evDay, evDay), 4, 'ноорог: created_at байхгүй бол эзэлсээр');
 
   // Төлбөртэй захиалгад хугацаа хамаарахгүй.
   st.appOrders = mk({ status: 'reserved', paid_mnt: 500000, created_at: ago(500) });
-  eq(BQR('Түр сандал', '2026-12-24', '2026-12-24'), 4, 'ноорог: төлбөртэй захиалгад хугацаа хамаарахгүй');
+  eq(BQR('Түр сандал', evDay, evDay), 4, 'ноорог: төлбөртэй захиалгад хугацаа хамаарахгүй');
 
   st.products = saved.p; st.appOrders = saved.o;
 }

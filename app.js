@@ -1479,6 +1479,7 @@ function openNotifDrawer() {
   // Дэвсгэр өнгө нь styles.css-ийн `var(--panel)` — аппын загвараар (компьютерийн загвараар БИШ)
   panel.style.zIndex = '99999';
   panel.style.isolation = 'isolate';
+  renderPushSetup();
   renderNotifications();
   // Vibration cue on mobile when opening — gentle feedback
   if ('vibrate' in navigator) try { navigator.vibrate(15); } catch(e) {}
@@ -56511,12 +56512,77 @@ function urlBase64ToUint8Array(b64) {
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
   return out;
 }
-async function ensurePushSubscription() {
+/* Энэ төхөөрөмж мэдэгдэл авч чадах эсэх (ЦЭВЭР). iPhone дээр зөвхөн нүүр дэлгэцийн дүрснээс нээсэн апп авна. */
+function pushDeviceState(env) {
+  if (env.ios && !env.standalone) return 'ios-install';
+  if (!env.supported) return 'unsupported';
+  if (env.permission === 'denied') return 'denied';
+  return env.permission === 'granted' ? 'granted' : 'ask';
+}
+function pushDeviceEnv() {
+  return {
+    ios: /iPhone|iPad|iPod/i.test(navigator.userAgent),
+    standalone: navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches,
+    supported: 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+    permission: 'Notification' in window ? Notification.permission : '',
+  };
+}
+const PUSH_STATE_TEXT = {
+  'ios-install': 'iPhone дээр мэдэгдэл авахын тулд ERP-г нүүр дэлгэцийн дүрснээс нээнэ. Дүрс байхгүй бол Safari-аар нээгээд Хуваалцах, Add to Home Screen дарна.',
+  unsupported: 'Энэ хөтөч мэдэгдэл дэмждэггүй.',
+  denied: 'Мэдэгдэл хориотой байна. Утасны Тохиргоо, Мэдэгдэл хэсэгт Chimun ERP-г зөвшөөрнө үү.',
+  granted: 'Захиалга, ажлын мэдэгдэл энэ төхөөрөмжид ирэх эсэхийг шалгаарай.',
+  ask: 'Захиалга, ажлын мэдэгдлийг энэ төхөөрөмжид асаагаарай.',
+};
+/* 🔔 Хонхны самбарын дээд мөр. ⚠ Тохиргооны товч утсан дээр НУУГДДАГ, апп эхлэх үеийн автомат асуултыг iPhone товшилтгүй гэж
+   татгалздаг тул утаснаас мэдэгдэл асаах өөр зам байгаагүй (2026-12-25: сайтын захиалгын мэдэгдэл CEO-д ирээгүй). */
+function renderPushSetup(msg) {
+  const box = document.getElementById('notif-push');
+  if (!box) return;
+  box.hidden = !(state.me && state.isCEO);
+  if (box.hidden) return;
+  const st = pushDeviceState(pushDeviceEnv()), can = st === 'ask' || st === 'granted';
+  box.innerHTML = `<div class="notif-push-txt" role="status">${escapeHtml(msg || PUSH_STATE_TEXT[st])}</div>`
+    + (can ? `<button type="button" class="btn btn-primary" id="notif-push-btn">${st === 'ask' ? 'Мэдэгдэл асаах' : 'Туршиж үзэх'}</button>` : '');
+  const btn = document.getElementById('notif-push-btn');
+  if (btn) btn.onclick = (e) => { e.stopPropagation(); enablePushHere(btn); };
+}
+/* Серверийн хариунаас хүнд хэлэх үг (ЦЭВЭР). `results` = төхөөрөмж бүрийн хариу. ⛔ Хүргэгдээгүйг «боллоо» гэж хэлэхгүй. */
+function pushTestText(r) {
+  if (!r || typeof r.sent !== 'number') return 'Туршилтын мэдэгдэл илгээсэн эсэх нь тодорхойгүй. Хэдэн секундэд ирэхгүй бол дахин дарна уу.';
+  const okN = (r.results || []).filter(x => x && x.ok).length;
+  if (!r.sent) return 'Энэ төхөөрөмж серверт бүртгэгдээгүй байна. Аппаас гараад дахин нэвтэрч оролдоно уу.';
+  return okN ? 'Туршилтын мэдэгдэл илгээлээ. Хэдэн секундэд ирэх ёстой.' : 'Мэдэгдлийн үйлчилгээ хүлээж авсангүй. Дахин нэг дарна уу.';
+}
+async function enablePushHere(btn) {
+  btn.disabled = true;
+  try {
+    // ⚠ iPhone: зөвшөөрлийг товч дарсан агшинд нь асууна — өмнө нь өөр юу ч await хийж БОЛОХГҮЙ
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (perm !== 'granted') return renderPushSetup(perm === 'denied' ? '' : 'Зөвшөөрөл өгөөгүй тул мэдэгдэл асаагүй байна.');
+    if (!(await ensurePushSubscription({ renew: true }))) return renderPushSetup('Энэ төхөөрөмжийг бүртгэж чадсангүй. Интернэтээ шалгаад дахин дарна уу.');
+    const token = localStorage.getItem('sessionToken') || '';
+    if (!token || !_sessionTokenUsable(token)) return renderPushSetup('Нэвтрэлтийн хугацаа дууссан. Гараад дахин нэвтэрнэ үү.');
+    const r = await fetchWithTimeout(withKey(state.config.pushBroadcastUrl), {
+      method: 'POST',
+      headers: n8nAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ email: state.me, token, kind: 'test', title: 'Мэдэгдэл ажиллаж байна', body: 'Сайтын шинэ захиалга ингэж ирнэ.', url: './#leads' }),
+    });
+    if (!r.ok) return renderPushSetup('Туршилтын мэдэгдэл илгээж чадсангүй. Дахин дарна уу.');
+    renderPushSetup(pushTestText(await r.json().catch(() => null)));
+  } catch (e) {
+    console.warn('Push enable failed:', e);
+    renderPushSetup('Мэдэгдэл асааж чадсангүй. Аппаа хааж нээгээд дахин оролдоно уу.');
+  }
+}
+/* `renew` = товчоор асаахад: хуучин бүртгэлийг хаяж ШИНЭЭР үүсгэнэ (түлхүүр солигдсон, серверт алга болсон бүртгэл амь ордоггүй). */
+async function ensurePushSubscription({ renew = false } = {}) {
   try {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return false;
     if (!VAPID_PUBLIC_KEY) return false;
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
+    if (sub && renew) { await sub.unsubscribe().catch(() => {}); sub = null; }
     if (!sub) {
       // Notification зөвшөөрөл шаардлагатай. Default үед асуулгүй өнгөрөөнө —
       // хэрэглэгч өмнө "Block" дарсан бол дахин асуухгүй.
@@ -56541,7 +56607,7 @@ async function ensurePushSubscription() {
     const lastSent = localStorage.getItem('pushSubLastSent');
     const subStr = JSON.stringify(sub);
     const today = todayStr();
-    if (lastSent === subStr + '::' + state.me + '::' + today) return true;
+    if (!renew && lastSent === subStr + '::' + state.me + '::' + today) return true;
     const r = await fetchWithTimeout(withKey(url), {
       method: 'POST',
       headers: n8nAuthHeaders({ 'Content-Type': 'application/json' }),

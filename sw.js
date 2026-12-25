@@ -64,7 +64,10 @@ self.addEventListener('push', (event) => {
     clients.forEach(c => c.postMessage({ type: 'push-refresh', kind }));
     // 2) Хэрэв ямар ч таб идэвхтэй биш бол notification харуулна (push зөвшөөрөл өгсөн бол)
     const anyVisible = clients.some(c => c.visibilityState === 'visible');
-    if (!anyVisible) {
+    // ⛔ iPhone: push бүрд мэдэгдэл ЗААВАЛ гаргана. Харуулахгүй өнгөрөөвөл Safari хэд давтагдмагц бүртгэлийг нь ӨӨРӨӨ цуцалдаг —
+    //    дараа нь тэр утсанд юу ч ирэхээ болино. `test` = «асааж, туршиж үзэх» товчны мэдэгдэл (апп нээлттэй үед ч харагдах ёстой).
+    const mustShow = kind === 'test' || /iPhone|iPad|iPod/.test((self.navigator && self.navigator.userAgent) || '');
+    if (!anyVisible || mustShow) {
       // tag — мэдэгдэл бүрд ӨӨР байх ёстой. Өмнө нь бүгд tag:'tasks' байсан тул
       // шинэ ажлын мэдэгдэл хуучныг ЧИМЭЭГҮЙ орлож, дуу/чичиргээ гардаггүй байв.
       // renotify:true нь ижил tag дахин ашиглагдсан ч дахин сануулна.

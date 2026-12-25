@@ -2847,7 +2847,8 @@ function finish() {
   ok(!PSC({ status: 'prepared', stage_meta: { prepare: { by: 'P', at: '2026-12-19T00:00:00Z' } } }), 'бэлтгэл дутуу: бэлдэхээс өмнө гарахгүй');
   ok(!PSC({ status: 'ready', stage_meta: { prepare: { by: 'P', skipped: true } } }), 'бэлтгэл дутуу: алгассан бэлтгэлд гарахгүй');
   const ps = src.slice(src.indexOf('async function openPrepShortModal'), src.indexOf('async function openPrepShortModal') + 9000);
-  ok(/sm\.prepShort = \[\.\.\.\(Array\.isArray\(sm\.prepShort\)/.test(ps), 'scan: бэлтгэл дутуу түүх хадгалагдана (дарж устгахгүй)');
+  ok(/withRec\(\(baseSm/.test(ps), 'scan: шинэ бичлэг серверийн түүх дээр нэмэгдэнэ');
+  eq(vm.runInContext("workErrPush({ prepShort: [{ lvl: 'miss' }] }, 'prepare', { lvl: 'none' }).length", sandbox), 2, 'бэлтгэл дутуу түүх хадгалагдана (дарж устгахгүй)');
   ok(/rest\/v1\/app_orders\?id=eq\./.test(ps), 'scan: серверийн сүүлийн stage_meta дээр нэмнэ');
   ok(/monthLocked\(ym\)/.test(src.slice(src.indexOf('function prepShortCan'), src.indexOf('function prepShortCan') + 800)), '⛔ scan: хаагдсан сарын бэлтгэлд хасалт нэмэхгүй');
 }
@@ -20117,6 +20118,48 @@ async function swFetchTests() {
       ok(/rest\/v1\/app_orders\?id=eq\./.test(sr), 'scan: серверийн сүүлийн stage_meta дээр нэмнэ');
       const sc = src.slice(src.indexOf('function setupRateCan'), src.indexOf('function setupRateCan') + 800);
       ok(/monthLocked\(ym\)/.test(sc) && /prepAccCanEdit\(\)/.test(sc), '⛔ scan: хаагдсан сард үнэлэхгүй, зөвхөн менежер+');
+    }
+    // ── ДУТУУ АЖИЛ: хожуу илрэх тусам их хасна (2026-12-25, COO) ──
+    {
+      const wo = (sm2, ym) => { const at = (ym || '2027-01') + '-05T02:00:00Z'; return { number: 9, status: 'rented', starts_at: '2027-01-06', note: '⟦RT|9|18⟧ ⟦DLV|pickup|0|0⟧', items: [{ name: 'Сандал', qty: 30 }], stage_meta: {
+        clean: { by: 'C', at }, prepare: { by: 'P', helpers: ['H1'], at }, dispatch: { by: 'N', at, defChecked: true, items: [{ qty: 30, got: 30 }] },
+        deliver: { by: 'D', at }, setup: { by: 'S', at, arriveOk: true }, ...sm2 } }; };
+      const net = (o, k) => { const s = F.stageEntryPts(o, k, o.stage_meta[k], F.stagePtsCtx()); return (s.good - s.badPts) / s.pts; };
+      const er = (where, k) => ({ [k === 'clean' ? 'cleanShort' : 'prepShort']: [{ by: 'M', at: '2027-01-06T00:00:00Z', where, lvl: where === 'none' ? 'none' : where === 'client' ? 'fail' : 'miss', items: ['Углаа ×30'], n: 1, tot: 9, note: 'x' }] });
+      ['clean', 'prepare'].forEach(k => {
+        eq(net(wo({}), k), 1, 'дутуу ажил: алдаагүй = бүтэн оноо ' + k);
+        eq(net(wo(er('wh', k)), k), 0.5, 'дутуу ажил: агуулахад илэрсэн = хагас ' + k);
+        eq(net(wo(er('site', k)), k), 0, 'дутуу ажил: талбайд илэрсэн = 0 ' + k);
+        eq(net(wo(er('client', k)), k), -1, 'дутуу ажил: захиалагчид нөлөөлсөн = хасна ' + k);
+        eq(net(wo(er('none', k)), k), 1, 'дутуу ажил: цуцалсан = бүтэн оноо ' + k);
+        eq(net(wo(er('site', k)), 'dispatch'), 0, 'нярав: «алдаагүй» гэж өнгөрөөсөн = 0 ' + k);
+        eq(net(wo(er('client', k)), 'dispatch'), 0, 'нярав: хасах руу орохгүй ' + k);
+        eq(net(wo(er('wh', k)), 'dispatch'), 1, 'нярав: гарахаас өмнөх алдаанд хариуцахгүй ' + k);
+        eq(net(wo(er('site', k)), 'deliver'), 0, 'талбайн баг: «бүрэн» гэж өнгөрөөсөн = 0 ' + k);
+      });
+      eq(net(wo(er('client', 'prepare')), 'clean'), 1, 'дутуу ажил: бэлтгэлийн алдаа цэвэрлэгээнд нөлөөлөхгүй');
+      const own = wo({ ...er('site', 'prepare'), setup: { by: 'S', at: '2027-01-05T02:00:00Z', arriveErr: 'prepare' } });
+      eq(net(own, 'deliver'), 1, 'талбайн баг: алдааг өөрөө мэдээлсэн бол хасахгүй');
+      const df = wo({ dispatch: { by: 'N', at: '2027-01-05T02:00:00Z', defChecked: true, defects: [{ stage: 'clean', ratee: 'C', n: 1 }], items: [{ qty: 30, got: 30 }] } });
+      eq(net(df, 'clean'), 0.5, 'нярав нэг ширхэг олсон ч = хагас оноо');
+      eq(net(df, 'dispatch'), 1, 'алдааг олсон нярав бүтэн оноотой');
+      const both = wo({ ...er('site', 'clean'), dispatch: df.stage_meta.dispatch });
+      eq(net(both, 'clean'), 0, 'алдаа нийлэхгүй — хамгийн их нь');
+      eq(net(both, 'dispatch'), 1, 'нярав тухайн ажлын алдааг мэдээлсэн бол хариуцахгүй');
+      const late = { lateH: 2 };
+      eq(F.stageBadShare(wo(er('wh', 'prepare')), 'prepare', late).share, 1, 'хоцролт 100% хэвээр');
+      const sr = l => ({ setupRate: [{ by: 'M', at: '2027-01-06T00:00:00Z', lvl: l, items: [], n: 3, tot: 5, note: 'x' }] });
+      eq(net(wo(sr('miss')), 'setup'), 0.5, 'суурилуулалт: газар дээр зассан = хагас');
+      eq(net(wo(sr('fail')), 'setup'), -1, 'суурилуулалт: гомдол = хасна');
+      const dec = wo(er('miss', 'prepare'), '2026-12');
+      eq(Math.round(net(dec, 'prepare') * 1000), Math.round((1 - 2 / 9) * 1000), '⛔ 2026-12: хуучин хувийн дүрэм хэвээр');
+      eq(net(dec, 'dispatch'), 1, '⛔ 2026-12: няравт хариуцлага үүсэхгүй');
+      ok(/Углаа/.test(F.stagePenReason(F.stageBadShare(wo(er('site', 'prepare')), 'dispatch', null), 'dispatch')), 'шалтгаан: няравт юу өнгөрөөснийг хэлнэ');
+      ok(/захиалагчид нөлөөлсөн/.test(F.stagePenReason(F.stageBadShare(wo(er('client', 'clean')), 'clean', null), 'clean')), 'шалтгаан: хаана илэрсэн');
+      const due = vm.runInContext('setupRateDue', sandbox), t0 = Date.parse('2027-01-06T00:00:00Z');
+      vm.runInContext('state.isCEO = true', sandbox);
+      eq([due(wo({}), t0), due(wo(sr('ok')), t0), due(wo({}), t0 + 9 * 864e5), due(wo({}, '2026-12'), t0)], [true, false, false, false], 'сануулга: дүгнээгүй, 7 хоногийн доторх л');
+      vm.runInContext('state.isCEO = false', sandbox);
     }
     // Хамтрагч ч хувиа үүрнэ (сан шиг)
     const hl = lateO('2026-10-03', '2026-10-02'); hl.stage_meta.deliver.helpers = ['H'];

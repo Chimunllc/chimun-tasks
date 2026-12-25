@@ -37,6 +37,7 @@
 | `staff_messages.sql` | Ажилтны мессеж / 📣 дуудлага / дээш хүсэлт / бүх ажилтанд зарлал (`staff_messages`) + хүн бүрийн уншсан тэмдэг (`staff_message_reads`) + `sec.org_level()`. RLS, anon-д хаалттай, DELETE-гүй | Нэг удаа — `rls.sql`-ийн ДАРАА; идемпотент. Ажиллуулаагүй бол апп Тоймд «✉ Мессеж алга» гэж чимээгүй унтарна |
 | `anon_write_lockdown.sql` | anon-ийн `app_errors`, `attendance` INSERT эрхийг хасна (2026-12-18, аудит) | Нэг удаа, идемпотент. **Өмнө нь n8n `checkin` webhook anon-оор бичдэггүйг шалга** (файлын толгой) |
 | `anon_attendance_read_lockdown.sql` | anon-ийн `attendance` УНШИХ эрхийг (4 багана, `member_key` = утас) бүрэн хасна (2026-12-18) | Нэг удаа, идемпотент (`db-apply:`) |
+| `maestro_notify_recipients.sql` | Сайтын хүсэлт, Daywell захиалгын мэдэгдлийн хүлээн авагчид (`app_config['maestro_notify']`) удирдлагыг (level ≥ 100) нэмнэ; байгаа хүнийг хасахгүй | Нэг удаа, идемпотент (`db-apply:`) |
 | `rls.sql` | **Эрхийн хил** — цалин, үнэмлэх, банк, хуулга хэн харахыг DB талд хаана | Идемпотент; `ROLE_PRESETS` өөрчлөгдвөл ДАХИН |
 
 Сайтын харагдацууд (`public_catalog`, `app_config_public`) нь

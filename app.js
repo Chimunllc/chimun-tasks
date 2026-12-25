@@ -1069,6 +1069,10 @@ function notifStale(n, ctx) {
     const stop = String(o.stops_at || '').slice(0, 10);
     return !ORDER_RET_PENDING.includes(st) || !stop || stop >= ctx.today;
   }
+  if (id.startsWith('rate-setup-')) {
+    const o = ctx.orders.get(id.slice(11));
+    return !!o && !setupRateDue(o, ctx.now);
+  }
   const t = n && n.taskId ? ctx.tasks.get(n.taskId) : null;
   if (!t) return false;
   if (t.status === 'deleted') return true;
@@ -1356,6 +1360,14 @@ function generateNotifications() {
       if (!seen.has(nid)) {
         newOnes.push({ id: nid, type: 'overdue', orderNo: String(o.number ?? ''), msg: `⏰ Буцаах хугацаа хэтэрсэн: захиалга #${o.number ?? ''}${o.customer ? ' — ' + o.customer : ''} (${stop})`, ts: Date.now(), read: false });
       }
+    });
+  }
+
+  // 8. ⭐ СУУРИЛУУЛАЛТ ДҮГНЭЭГҮЙ (2026-12-25, COO) — менежерт захиалга бүрд НЭГ удаа. Дүгнээгүй бол оноо бүтэн хэвээр.
+  if (prepAccCanEdit()) {
+    (state.appOrders || []).filter(o => setupRateDue(o, Date.now())).forEach(o => {
+      const nid = `rate-setup-${o.id}`;
+      if (!seen.has(nid)) newOnes.push({ id: nid, type: 'order', orderNo: String(o.number ?? ''), msg: `⭐ Суурилуулалтыг зургаар нь дүгнэнэ үү: захиалга #${o.number ?? ''}`, ts: Date.parse(o.stage_meta.setup.at), read: false });
     });
   }
 
@@ -17635,9 +17647,44 @@ function orderLateForPenalty(o, graceMin) {
   // ⛔ +24ц (хожуу дарсан) ч хоцорсонд орно. Эхлэх/бэлэн болсон цагийг ажилтанд ИЛ хэлэхийн тулд хадгална.
   return r.lateH * 60 > graceMin ? { lateH: r.lateH, startMs: r.plan.startMs, at: r.at, src: r.src, setup: r.plan.setup } : null;
 }
+/* ─── ДУТУУ АЖИЛ: АЛДАА ХОЖУУ ИЛРЭХ ТУСАМ ИХ ХАСНА (2026-12-25, COO) ─────────
+   «Алдаа гарсан тэр бүрд гүйцэд оноо өгч болохгүй.» Дутсан хувиар биш, ХААНА
+   илэрснээр: агуулахаас гарахаас өмнө = хагас оноо · талбай дээр, зассан = 0 ·
+   захиалагчид нөлөөлсөн = бүтэн оноогоор хасна. Цэвэр оноо = оноо × (1 − 2×хувь).
+   · «Алдаагүй» гэж баталсан нярав, «бүрэн ирсэн» гэж баталсан талбайн баг тэр
+     алдааг өнгөрөөсөн бол оноо нь 0 (хасах руу орохгүй).
+   · Хэд хэдэн алдаа НИЙЛЭХГҮЙ — хамгийн их нь үйлчилнэ.
+   ⛔ `err_from`-оос өмнө ХИЙСЭН ажилд хуучин хувийн дүрэм хэвээр (урьдчилж хэлсэн). */
+const STAGE_ERR_FROM = '2027-01';
+const STAGE_ERR_SHARE = { wh: 0.25, site: 0.5, client: 1 };
+const STAGE_ERR_WHERE = { wh: 'агуулахаас гарахаас өмнө илэрсэн', site: 'талбай дээр илэрч, зассан', client: 'захиалагчид нөлөөлсөн' };
+function stageErrOn(o, key) {
+  const c = _stagePayCfg().penalty, v = c && c.err_from;
+  const from = /^\d{4}-\d{2}$/.test(String(v || '')) ? String(v) : STAGE_ERR_FROM;
+  const e = o && o.stage_meta && o.stage_meta[key];
+  return !!(e && String(e.at || '').slice(0, 7) >= from);
+}
+// Дараагийн хүн «алдаагүй» гэж баталсан атлаа өнгөрөөсөн алдаа. Цэвэр функц.
+function stagePassedErr(o, key) {
+  const sm = (o && o.stage_meta) || {};
+  let ok = [];
+  if (key === 'dispatch') {
+    const d = sm.dispatch;
+    if (d && d.defChecked) ok = ['clean', 'prepare'].filter(k => !(d.defects || []).some(x => x && x.stage === k && Number(x.n) > 0));
+  } else if (key === 'deliver') {
+    if ((sm.setup && sm.setup.arriveOk) || (sm.deliver && sm.deliver.arriveOk)) ok = ['clean', 'prepare'];
+  }
+  for (const k of ok) {
+    const r = workErrOf(o, k);
+    if (r && workErrWhere(r) !== 'wh') return { share: STAGE_ERR_SHARE.site, why: 'passed', stage: k, rec: r };
+  }
+  return null;
+}
 // Тухайн дамжлагын МУУ хувь (0..1) ба шалтгаан. Цэвэр функц — тестлэгдэнэ.
 function stageBadShare(o, key, late) {
   if (late && STAGE_LATE_CHAIN.indexOf(key) >= 0) return { share: 1, why: 'late' };
+  const lv = stageErrOn(o, key);
+  if (lv && (key === 'dispatch' || key === 'deliver')) return stagePassedErr(o, key);
   if (key === 'clean' || key === 'prepare') {
     let def = null;
     const d = o && o.stage_meta && o.stage_meta.dispatch;
@@ -17652,12 +17699,20 @@ function stageBadShare(o, key, late) {
     /* ⚠ БЭЛТГЭЛ ДУТУУ (2026-12-19, COO) — удирдлага/угсралтын баг тэмдэглэнэ.
        Асуудал гарсан/бараа цуцлагдсан = 100% (оноо огт өгөхгүй, бүр хасна);
        дутуу, засагдсан = дутсан мөр ÷ жагсаалт. Нярвын алдаатай нэмэгдэнэ (≤100%). */
+    if (lv) {
+      const rec = workErrOf(o, key), where = rec ? workErrWhere(rec) : '';
+      if (def) def.share = STAGE_ERR_SHARE.wh;
+      return rec && !(def && where === 'wh') ? { share: STAGE_ERR_SHARE[where], why: 'err', where, rec } : def;
+    }
     const ps = key === 'prepare' ? prepShortShare(o) : null;
     if (ps) return ps.why === 'prepfail' ? ps : { ...ps, share: Math.min(1, ps.share + (def ? def.share : 0)), def };
     return def;
   }
   // ⭐ СУУРИЛУУЛАЛТЫН ҮНЭЛГЭЭ (2026-12-20, COO) — алдаа/гомдол = хасах оноо (хоцролт дээр гарсан бол 100% хэвээр)
-  if (key === 'setup') return setupRateShare(o);
+  if (key === 'setup') {
+    const sr = setupRateShare(o);
+    return (lv && sr && sr.why === 'setupmiss') ? { ...sr, share: STAGE_ERR_SHARE.wh } : sr;   // газар дээр нь зассан = хагас оноо
+  }
   return null;
 }
 /* Нэг дамжлагын оноо: нийт · сайн · муу (хасах). ГАНЦ бодолт — бонусын нэгтгэл
@@ -17692,6 +17747,14 @@ function stagePtsCtx() {
 // Хасах онооны ШАЛТГААН — ажилтан «аан, ийм алдаа хийсэн юм байна» гэж ойлгох үгээр.
 function stagePenReason(bad, key) {
   if (!bad) return '';
+  if (bad.why === 'err' || bad.why === 'passed') {
+    const r = bad.rec || {}, k = bad.why === 'passed' ? bad.stage : key;
+    const what = [(Array.isArray(r.items) && r.items.length) ? r.items.join(', ') : '', r.note || ''].filter(Boolean).join(' — ');
+    const who = r.by ? (memberName(r.by) || r.by) : '';
+    const name = k === 'clean' ? 'Цэвэрлэгээ' : 'Бэлтгэл';
+    return (bad.why === 'passed' ? `«Алдаагүй» гэж баталсан ч ${name.toLowerCase()} дутуу байсан` : `${name} дутуу, ${STAGE_ERR_WHERE[bad.where]}`)
+      + (what ? `: ${what}` : '') + (who ? ` · ${who} тэмдэглэв` : '');
+  }
   if (bad.why === 'setupfail' || bad.why === 'setupmiss') {
     const r = bad.rec || {};
     const what = [(Array.isArray(r.items) && r.items.length) ? r.items.join(', ') : '', r.note || ''].filter(Boolean).join(' — ');
@@ -17708,7 +17771,7 @@ function stagePenReason(bad, key) {
       + (bad.def ? ` · нярав ${bad.def.n}ш алдаатай бүртгэсэн` : '');
   }
   if (bad.why === 'defect') {
-    return `Нярав ${bad.tot}-аас ${bad.n} барааг ${key === 'clean' ? 'цэвэрлэгээгүй' : 'ачихад эвдрэх эрсдэлтэй'} гэж бүртгэсэн`;
+    return `Нярав ${bad.tot}-аас ${bad.n} барааг ${key === 'clean' ? 'цэвэрлэгээгүй' : 'дутуу, эсвэл эвдрэх эрсдэлтэй бэлдсэн'} гэж бүртгэсэн`;
   }
   const lt = bad.late || {};
   if (lt.lateH > DISPATCH_WILD_H) return `Товчийг ${Math.round(lt.lateH)}ц хожуу дарсан — цагтаа очсоныг нотлох зүйлгүй`;
@@ -38313,7 +38376,9 @@ function stageMetaHtml(o) {
     // ☑ Бэлтгэлийн жагсаалт — хэдийг чеклэсэн, юуг чеклээгүй (нярав ачихдаа харна)
     const _ck = (k === 'prepare' && e.check && Number(e.check.n) > 0)
       ? `<div class="sm-check${(e.check.miss || []).length ? '' : ' ok'}">☑ ${Number(e.check.ok) || 0}/${Number(e.check.n)} чеклэсэн${(e.check.miss || []).length ? ` · чеклээгүй: ${escapeHtml(e.check.miss.join(', '))}` : ''}</div>` : '';
-    return `<div class="sm-row">${_ph}<div class="sm-body">${_head}${_ptsTag}${_penHtml}${_bonHtml}${_cmt}${_cond}${_def}${_ck}${_clHtml}${_clBtn}</div></div>`;
+    const _arr = e.arriveOk ? '<div class="sm-check ok">✓ Ирсэн бараа бүрэн, цэвэр — шалгасан</div>'
+      : e.arriveErr ? `<div class="sm-check">⚠ ${e.arriveErr === 'clean' ? 'Цэвэрлэгээ' : 'Бэлтгэл'} дутуу ирсэн гэж бүртгэсэн</div>` : '';
+    return `<div class="sm-row">${_ph}<div class="sm-body">${_head}${_ptsTag}${_penHtml}${_bonHtml}${_cmt}${_cond}${_def}${_arr}${_ck}${_clHtml}${_clBtn}</div></div>`;
   }).join('')}</div>`;
 }
 // ⛔ ЗУРАГ ХАРАХ ГАЗАР ГАНЦ — #lightbox (2026-09-19).
@@ -38552,7 +38617,7 @@ function openPrepAccEditor(onSaved) {
    Бичлэг `stage_meta.prepShort` = [{by, at, lvl:'miss'|'fail'|'none', items, n, tot, note}]
    — ТҮҮХ үлдэнэ, хамгийн сүүлийнх нь хүчинтэй ('none' = хасалтыг цуцалсан).
    ⚠ Массив тул `stageMetaHtml`/бонусын давталт үүнийг дамжлага гэж уншихгүй. */
-const PREP_SHORT_ST = new Set(['ready', 'delivering', 'installing', 'rented', 'teardown', 'returning', 'returned', 'stowed', 'started', 'stopped']);
+const PREP_SHORT_ST = new Set(['ready', 'delivering', 'installing', 'rented', 'teardown', 'returning', 'returned', 'stowed', 'started', 'stopped', 'archived']);
 function prepShortOf(o) {
   const a = o && o.stage_meta && o.stage_meta.prepShort;
   if (!Array.isArray(a) || !a.length) return null;
@@ -38566,64 +38631,143 @@ function prepShortShare(o) {
   const tot = Math.max(1, Math.floor(Number(r.tot) || 0)), n = Math.min(tot, Math.max(1, Math.floor(Number(r.n) || 0)));
   return { share: Math.min(1, n / tot), why: 'prepmiss', n, tot, rec: r };
 }
-function prepShortCan(o) {
-  const p = o && o.stage_meta && o.stage_meta.prepare;
+/* ─── ⚠ АЖЛЫН АЛДАА: цэвэрлэгээ ба бэлтгэл НЭГ бичлэгийн хэлбэртэй (2026-12-25, COO) ───
+   `stage_meta.prepShort` / `stage_meta.cleanShort` — массив (түүх), сүүлийнх нь хүчинтэй.
+   `where` = хаана илэрсэн: 'wh' | 'site' | 'client'. Хуучин бичлэгт `where` байхгүй —
+   `lvl`-ээс гаргана. Шинэ бичлэгт `lvl` мөн бичигдэнэ (`err_from`-оос өмнөх дүрэм уншина). */
+const WORK_ERR_KEY = { prepare: 'prepShort', clean: 'cleanShort' };
+function workErrOf(o, key) {
+  const a = o && o.stage_meta && o.stage_meta[WORK_ERR_KEY[key]];
+  const r = Array.isArray(a) && a.length ? a[a.length - 1] : null;
+  return (r && (r.lvl === 'miss' || r.lvl === 'fail')) ? r : null;
+}
+function workErrWhere(r) { return STAGE_ERR_SHARE[r.where] ? r.where : (r.lvl === 'fail' ? 'client' : 'site'); }
+function workErrPush(sm, key, rec) { const a = sm && sm[WORK_ERR_KEY[key]]; return [...(Array.isArray(a) ? a : []), rec].slice(-20); }
+function prepShortCan(o) { return stageErrCan(o, 'prepare'); }
+function stageErrCan(o, key) {
+  const p = o && o.stage_meta && o.stage_meta[key];
   if (!p || typeof p !== 'object' || !p.by || p.skipped) return false;
-  if (!PREP_SHORT_ST.has(String((o && o.status) || ''))) return false;
-  // ⛔ Хаагдсан сарын бэлтгэлд хасалт нэмэхгүй — олгосон цалин чимээгүй өөрчлөгдөнө
+  const st = String((o && o.status) || '');
+  if (!PREP_SHORT_ST.has(st) && !(key === 'clean' && st === 'prepared')) return false;
+  if (key === 'clean' && !stageErrOn(o, 'clean')) return false;
+  // ⛔ Хаагдсан сарын ажилд хасалт нэмэхгүй — олгосон цалин чимээгүй өөрчлөгдөнө
   const ym = String(p.at || '').slice(0, 7);
   if (ym && monthLocked(ym)) return false;
   return prepAccCanEdit() || canStage('orders.setup') || canStage('orders.deliver');
 }
+function workErrStages(o) { return ['prepare', 'clean'].filter(k => stageErrCan(o, k)); }
+function workErrPeople(o, key) {
+  const e = (o && o.stage_meta && o.stage_meta[key]) || {};
+  return [...new Set([e.by, ...(Array.isArray(e.helpers) ? e.helpers : [])].filter(Boolean).map(String))];
+}
+// Сонгох мөрүүд: бэлтгэлд дагалдах хэрэгсэл ч орно, цэвэрлэгээнд зөвхөн бараа.
+function workErrRows(o, key) { return prepCheckFlat(prepChecklist(o)).filter(x => key === 'prepare' || !x.acc); }
+function workErrRec(o, f, where) {
+  return { by: state.me || '', at: new Date().toISOString(), lvl: where === 'none' ? 'none' : where === 'client' ? 'fail' : 'miss', where,
+    items: f.items, n: Math.max(1, f.items.length), tot: Math.max(1, workErrRows(o, f.stage).length), note: f.note, photos: f.photos };
+}
+// Алдаа гаргасан хүмүүс + түүнийг «алдаагүй» гэж өнгөрөөсөн хүмүүст шалтгаантай нь мэдэгдэнэ.
+function workErrNotify(o, key) {
+  const told = new Set([String(state.me)]);
+  [key, 'dispatch', 'deliver'].forEach(k => {
+    const bad = stageBadShare(o, k, null);
+    if (!bad || (k !== key && (bad.why !== 'passed' || bad.stage !== key))) return;
+    workErrPeople(o, k).forEach(p => {
+      if (told.has(p)) return;
+      told.add(p);
+      pushBroadcast(p, { kind: 'orders', title: `⚠ #${o.number} — ${stageHistLabel(k)} оноо хасагдлаа`, body: stagePenReason(bad, k), url: './' });
+    });
+  });
+}
+/* Аль ажил · юу дутуу · тайлбар · зураг — «Ажлын алдаа» цонх ба талбайн дамжлагын цонх
+   ХОЁУЛАА үүнийг хэрэглэнэ. Буцаах: {read(), ready(where)}. */
+function workErrForm(host, o, stages, onChange) {
+  let stage = stages[0], rows = [];
+  const photos = [];
+  const label = k => k === 'clean' ? '🧹 Цэвэрлэгээ' : '📦 Бэлтгэл';
+  host.innerHTML = `<div class="we-chips">${stages.map(k => `<span class="sa-help-chip" role="button" tabindex="0" data-we-k="${k}">${label(k)}</span>`).join('')}</div>
+    <div class="pc-list ps-list" data-we-list></div>
+    <textarea class="ui-raw sa-note we-photo" rows="2" data-we-note placeholder="Юу болсон бэ? Жиш. Сандлын углаа 20ш дутуу ирсэн"></textarea>
+    <div class="sa-ph-grid" data-we-photos></div>
+    <label class="btn sa-ph-btn ui-raw">📷 Алдааны зураг<input type="file" accept="image/*" data-we-file hidden></label>
+    <div class="sa-ph-status" data-we-status></div>`;
+  const $ = q => host.querySelector(q);
+  const draw = () => {
+    host.querySelectorAll('[data-we-k]').forEach(b => { b.classList.toggle('on', b.dataset.weK === stage); });
+    rows = workErrRows(o, stage);
+    $('[data-we-list]').innerHTML = rows.map((x, i) => `<div class="pc-row${x.acc ? ' pc-acc' : ''}" data-we-row="${i}"><input type="checkbox" class="ui-raw" data-we="${i}" aria-label="${escapeHtml(x.name)}"><span class="pc-nm">${escapeHtml(x.name)}</span><span class="pc-q">×${x.qty}</span></div>`).join('');
+    host.querySelectorAll('[data-we]').forEach(b => { b.onchange = onChange; });
+    host.querySelectorAll('[data-we-row]').forEach(x => { x.onclick = ev => { const b = x.querySelector('input'); if (ev.target === b) return; b.checked = !b.checked; onChange(); }; });
+  };
+  const drawPhotos = () => {
+    $('[data-we-photos]').innerHTML = photos.map((u, i) => `<div class="sa-thumb"><img src="${escapeHtml(driveThumbUrl(u, 200))}" alt=""><button data-we-rm="${i}" type="button" class="sa-rm">×</button></div>`).join('');
+    host.querySelectorAll('[data-we-rm]').forEach(b => { b.onclick = () => { photos.splice(+b.dataset.weRm, 1); drawPhotos(); onChange(); }; });
+  };
+  const status = (t, c) => { const el = $('[data-we-status]'); el.textContent = t; el.className = 'sa-ph-status' + (c ? ' ' + c : ''); };
+  host.querySelectorAll('[data-we-k]').forEach(b => { b.onclick = () => { stage = b.dataset.weK; draw(); onChange(); }; });
+  $('[data-we-note]').oninput = onChange;
+  $('[data-we-file]').onchange = async (e) => {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    status('⏳ Илгээж байна...');
+    try {
+      const url = await uploadReceipt(f, o.id, 'completion', `Захиалга #${o.number} ажлын алдаа`);
+      if (!url) { status('⚠ Хадгалж чадсангүй', 'bad'); return; }
+      photos.push(url); drawPhotos(); status(`✓ ${photos.length} зураг`, 'ok'); onChange();
+    } catch (err) { status('⚠ ' + err.message, 'bad'); }
+  };
+  draw();
+  const read = () => ({ stage, note: $('[data-we-note]').value.trim().slice(0, 300), photos: photos.slice(),
+    items: [...host.querySelectorAll('[data-we]')].filter(b => b.checked).map(b => `${rows[+b.dataset.we].name} ×${rows[+b.dataset.we].qty}`).slice(0, 40) });
+  // Захиалагчийн гомдол утсаар ирдэг тул зураг шаардахгүй; бусад үед зураг ЗААВАЛ.
+  const ready = where => { const f = read(); return f.items.length > 0 && f.note.length >= 3 && (where === 'client' || f.photos.length > 0); };
+  return { read, ready };
+}
 async function openPrepShortModal(oid) {
   const o = (state.appOrders || []).find(x => String(x.id) === String(oid));
-  if (!o || !prepShortCan(o)) { showToast('Энэ захиалгад бэлтгэл дутуу тэмдэглэх боломжгүй', 'warn', 3000); return; }
-  const pe = o.stage_meta.prepare;
-  const flat = prepCheckFlat(prepChecklist(o));
-  const cur = prepShortOf(o);
-  const people = [pe.by, ...(Array.isArray(pe.helpers) ? pe.helpers : [])].filter(Boolean).map(String);
-  const names = people.map(k => memberName(k) || k).join(', ');
-  const pts = stagePtsForQty(orderItemQty(o), stagePtBands()) * stageWeight('prepare');
+  const stages = o ? workErrStages(o) : [];
+  if (!stages.length) { showToast('Энэ захиалгад ажлын алдаа тэмдэглэх боломжгүй', 'warn', 3000); return; }
   const r1 = n => Math.round(n * 10) / 10;
+  const marked = stages.filter(k => workErrOf(o, k));
+  const out = !['prepared', 'ready'].includes(String(o.status));
+  const opt = (v, t, d, cls) => `<label class="ps-opt${cls ? ' ' + cls : ''}"><input type="radio" class="ui-raw" name="ps-lv" value="${v}"${v === (out ? 'site' : 'wh') ? ' checked' : ''}><span><b>${t}</b><small>${d}</small></span></label>`;
   const modal = document.createElement('div');
   modal.className = 'modal-bg open'; modal.style.zIndex = '9500';
   modal.innerHTML = `<div class="modal sa-modal">
-    <div class="modal-head"><b>⚠ Бэлтгэл дутуу · #${escapeHtml(String(o.number ?? ''))}</b><button class="btn modal-x" data-ps-x>✕</button></div>
-    <div class="sa-sec-hint">Бэлдсэн: <b>${escapeHtml(names)}</b>${pe.at ? ' · ' + escapeHtml(_stageTimeFmt(pe.at)) : ''}</div>
-    ${cur ? `<div class="sm-pen">Өмнө тэмдэглэсэн: ${escapeHtml(stagePenReason(prepShortShare(o), 'prepare'))}</div>` : ''}
-    <div class="sa-sec"><div class="sa-sec-h"><span class="sa-sec-n">1</span><span class="sa-sec-t">Юу дутуу байсан бэ?</span></div>
-      <div class="pc-list ps-list">${flat.map((x, i) => `<div class="pc-row${x.acc ? ' pc-acc' : ''}" data-psr="${i}"><input type="checkbox" class="ui-raw" data-ps="${i}" aria-label="${escapeHtml(x.name)}"><span class="pc-nm">${escapeHtml(x.name)}</span><span class="pc-q">×${x.qty}</span></div>`).join('')}</div></div>
-    <div class="sa-sec"><div class="sa-sec-h"><span class="sa-sec-n">2</span><span class="sa-sec-t">Ямар хэмжээний асуудал вэ? <span class="sa-req">*</span></span></div>
-      <div class="ps-lv"><label class="ps-opt"><input type="radio" class="ui-raw" name="ps-lv" value="miss" checked><span><b>Дутуу байсан, засагдсан</b><small>Бэлтгэлийн онооноос дутсан хувиар хасна</small></span></label>
-      <label class="ps-opt ps-opt-fail"><input type="radio" class="ui-raw" name="ps-lv" value="fail"><span><b>Асуудал гарсан / бараа цуцлагдсан</b><small>Бэлтгэлийн оноо огт өгөхгүй, бүр хасна</small></span></label>
-      ${cur ? '<label class="ps-opt"><input type="radio" class="ui-raw" name="ps-lv" value="none"><span><b>Хасалтыг цуцлах</b><small>Өмнөх тэмдэглэлийг буруу гэж үзнэ</small></span></label>' : ''}</div></div>
-    <div class="sa-sec"><div class="sa-sec-h"><span class="sa-sec-n">3</span><span class="sa-sec-t">📝 Юу болсон бэ?</span></div>
-      <textarea id="ps-note" class="ui-raw sa-note" rows="2" placeholder="Жиш. Пульт ирээгүй тул гэрлийн шоу цуцлагдсан"></textarea></div>
+    <div class="modal-head"><b>⚠ Ажлын алдаа · #${escapeHtml(String(o.number ?? ''))}</b><button class="btn modal-x" data-ps-x>✕</button></div>
+    ${marked.map(k => `<div class="sm-pen">Өмнө тэмдэглэсэн: ${escapeHtml(stagePenReason(stageBadShare(o, k, null), k))}</div>`).join('')}
+    <div class="sa-sec"><div class="sa-sec-h"><span class="sa-sec-n">1</span><span class="sa-sec-t">Алдаа хаана илэрсэн бэ? <span class="sa-req">*</span></span></div>
+      <div class="ps-lv">
+      ${opt('wh', '🏬 Агуулахаас гарахаас өмнө', 'Бараа гарахаас өмнө олж зассан')}
+      ${opt('site', '🚚 Талбай дээр, амжиж зассан', 'Захиалагчид нөлөөлөөгүй')}
+      ${opt('client', '❌ Захиалагчид нөлөөлсөн', 'Гомдол гарсан, эсвэл бараа дутуу ашигласан', 'ps-opt-fail')}
+      ${marked.length ? opt('none', 'Хасалтыг цуцлах', 'Өмнөх тэмдэглэлийг буруу гэж үзнэ') : ''}</div></div>
+    <div class="sa-sec"><div class="sa-sec-h"><span class="sa-sec-n">2</span><span class="sa-sec-t">Аль ажил, юу дутуу байсан бэ? <span class="sa-req">*</span></span></div>
+      <div id="ps-form"></div></div>
     <div class="ps-calc" id="ps-calc"></div>
     <div class="modal-foot modal-foot-r"><button class="btn" data-ps-x>Болих</button><button class="btn btn-primary" id="ps-save">Хадгалах</button></div>
   </div>`;
   document.body.appendChild(modal);
   const $ = q => modal.querySelector(q);
-  const boxes = [...modal.querySelectorAll('[data-ps]')];
-  const lv = () => (modal.querySelector('input[name="ps-lv"]:checked') || {}).value || 'miss';
+  const lv = () => (modal.querySelector('input[name="ps-lv"]:checked') || {}).value || 'site';
+  const withRec = (sm, f) => ({ ...sm, [WORK_ERR_KEY[f.stage]]: workErrPush(sm, f.stage, workErrRec(o, f, lv())) });
   const paint = () => {
-    const k = boxes.filter(b => b.checked).length, l = lv();
-    const share = l === 'fail' ? 1 : l === 'none' ? 0 : Math.min(1, Math.max(1, k) / Math.max(1, flat.length));
-    $('#ps-calc').textContent = l === 'none' ? 'Хасалт цуцлагдаж, бэлтгэлийн оноо бүтэн олгогдоно.'
-      : `Бэлтгэлийн оноо ${r1(pts)}-аас ${r1(pts * share)} нь хасах оноо болно (${names}-д хуваагдана).`;
-    $('#ps-save').disabled = l === 'miss' && !k && !$('#ps-note').value.trim();
+    const f = form.read(), l = lv();
+    // Дүн нь бонусын ИЖИЛ бодолтоос — дэлгэц ба цалин зөрөхгүй
+    const next = { ...o, stage_meta: withRec(o.stage_meta, f) }, ctx = stagePtsCtx();
+    const lines = [f.stage, 'dispatch', 'deliver'].map(k => {
+      const e = next.stage_meta[k], a = e && stageEntryPts(o, k, e, ctx), b = e && stageEntryPts(next, k, e, ctx);
+      if (!a || !b || (k !== f.stage && a.badPts === b.badPts)) return '';
+      return `${escapeHtml(stageHistLabel(k))}: ${r1(a.good - a.badPts)} оноо → <b>${r1(b.good - b.badPts)}</b> (${escapeHtml(workErrPeople(o, k).map(p => memberName(p) || p).join(', '))})`;
+    }).filter(Boolean);
+    $('#ps-calc').innerHTML = lines.join('<br>');
+    $('#ps-save').disabled = l === 'none' ? !workErrOf(o, f.stage) : !form.ready(l);
   };
-  boxes.forEach(b => { b.onchange = paint; });
-  modal.querySelectorAll('[data-psr]').forEach(r => { r.onclick = (ev) => { if (ev.target && ev.target.matches('input')) return; const b = boxes[+r.dataset.psr]; if (b) { b.checked = !b.checked; paint(); } }; });
+  const form = workErrForm($('#ps-form'), o, stages, () => paint());
   modal.querySelectorAll('input[name="ps-lv"]').forEach(x => { x.onchange = paint; });
-  $('#ps-note').oninput = paint;
   modal.querySelectorAll('[data-ps-x]').forEach(b => { b.onclick = () => modal.remove(); });
   paint();
   $('#ps-save').onclick = async () => {
-    const l = lv(), note = $('#ps-note').value.trim().slice(0, 300);
-    if (l === 'fail' && !note) { showToast('Ямар асуудал гарсныг бичнэ үү', 'warn', 3000); return; }
-    const items = boxes.map((b, i) => b.checked ? `${flat[i].name} ×${flat[i].qty}` : null).filter(Boolean).slice(0, 40);
-    const rec = { by: state.me || '', at: new Date().toISOString(), lvl: l, items, n: Math.max(1, items.length), tot: Math.max(1, flat.length), note };
+    const f = form.read(), l = lv();
     $('#ps-save').disabled = true;
     let baseSm = o.stage_meta;
     try {   // бусдын хадгалсныг дарахгүйн тулд серверийн хамгийн сүүлийн stage_meta дээр нэмнэ
@@ -38631,16 +38775,12 @@ async function openPrepShortModal(oid) {
         { headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() } }, 8000);
       if (gr.ok) { const rr = await gr.json(); if (rr && rr[0] && rr[0].stage_meta != null) baseSm = rr[0].stage_meta; }
     } catch (_) { /* сүлжээ унавал санах ойн утгаар */ }
-    const sm = (baseSm && typeof baseSm === 'object' && !Array.isArray(baseSm)) ? { ...baseSm } : {};
-    sm.prepShort = [...(Array.isArray(sm.prepShort) ? sm.prepShort : []), rec].slice(-20);
+    const sm = withRec((baseSm && typeof baseSm === 'object' && !Array.isArray(baseSm)) ? baseSm : {}, f);
     try { await patchOrderFields(o, { stage_meta: sm }); o.stage_meta = sm; }
     catch (e) { showToast('⚠ Хадгалагдсангүй: ' + (e && e.message || e), 'error', 5000); $('#ps-save').disabled = false; return; }
     modal.remove();
-    if (l !== 'none') {
-      const why = stagePenReason(prepShortShare(o), 'prepare');
-      people.forEach(k => { if (k !== String(state.me)) pushBroadcast(k, { kind: 'orders', title: `⚠ #${o.number} бэлтгэл дутуу — оноо хасагдлаа`, body: why, url: './' }); });
-      showToast('⚠ Бэлтгэл дутуу тэмдэглэгдлээ — бэлдсэн хүмүүст мэдэгдэв', 'success', 3500);
-    } else showToast('Хасалт цуцлагдлаа', 'success', 2500);
+    if (l !== 'none') { workErrNotify(o, f.stage); showToast('⚠ Ажлын алдаа тэмдэглэгдлээ — холбогдох хүмүүст мэдэгдэв', 'success', 3500); }
+    else showToast('Хасалт цуцлагдлаа', 'success', 2500);
     render();
   };
 }
@@ -38685,6 +38825,12 @@ function setupRateCan(o) {
   if (ym && monthLocked(ym)) return false;
   return prepAccCanEdit();
 }
+// Сүүлийн 7 хоногт суурилуулсан, хэн ч дүгнээгүй (цуцалсан нь дүгнэсэнд тооцогдоно).
+function setupRateDue(o, now) {
+  if (!setupRateCan(o) || !stageErrOn(o, 'setup') || (o.stage_meta.setupRate || []).length) return false;
+  const at = Date.parse(o.stage_meta.setup.at);
+  return at > now - NOTIF_KEEP_MS;
+}
 async function openSetupRateModal(oid) {
   const o = (state.appOrders || []).find(x => String(x.id) === String(oid));
   if (!o || !setupRateCan(o)) { showToast('Энэ захиалгын суурилуулалтыг үнэлэх боломжгүй', 'warn', 3000); return; }
@@ -38707,7 +38853,7 @@ async function openSetupRateModal(oid) {
       <div class="ps-lv">
       ${opt('great', '⭐ Маш сайн — захиалагч магтсан', `+${Math.round(SETUP_RATE_BONUS * 100)}% нэмэлт оноо`, '', false)}
       ${opt('ok', '✅ Стандартын дагуу, гомдолгүй', 'Оноо бүтэн олгоно', '', true)}
-      ${opt('miss', '⚠ Алдаа гарсан, газар дээр нь засагдсан', 'Зөрсөн шалгуурын хувиар хасна', '', false)}
+      ${opt('miss', '⚠ Алдаа гарсан, газар дээр нь засагдсан', stageErrOn(o, 'setup') ? 'Хагас оноо авна' : 'Зөрсөн шалгуурын хувиар хасна', '', false)}
       ${opt('fail', '❌ Захиалагч гомдол гаргасан / дахин очиж зассан', 'Суурилуулалтын оноо огт өгөхгүй, бүр хасна', 'ps-opt-fail', false)}
       ${cur ? opt('none', 'Үнэлгээг цуцлах', 'Өмнөх тэмдэглэлийг буруу гэж үзнэ', '', false) : ''}</div></div>
     <div class="sa-sec" id="sr-crit-sec"><div class="sa-sec-h"><span class="sa-sec-n">2</span><span class="sa-sec-t">Аль стандарт зөрсөн бэ?</span></div>
@@ -38724,11 +38870,11 @@ async function openSetupRateModal(oid) {
   const paint = () => {
     const k = boxes.filter(b => b.checked).length, l = lv();
     $('#sr-crit-sec').style.display = l === 'miss' ? '' : 'none';
-    const share = l === 'fail' ? 1 : l === 'miss' ? Math.min(1, Math.max(1, k) / SETUP_RATE_CRIT.length) : 0;
+    const share = l === 'fail' ? 1 : l !== 'miss' ? 0 : stageErrOn(o, 'setup') ? STAGE_ERR_SHARE.wh : Math.min(1, Math.max(1, k) / SETUP_RATE_CRIT.length);
     $('#sr-calc').textContent = l === 'none' ? 'Үнэлгээ цуцлагдаж, суурилуулалтын оноо бүтэн олгогдоно.'
       : l === 'great' ? `Суурилуулалтын оноо ${r1(pts)} дээр +${r1(pts * SETUP_RATE_BONUS)} нэмэлт оноо (${names}-д хуваагдана).`
       : l === 'ok' ? `Суурилуулалтын оноо ${r1(pts)} бүтэн олгогдоно.`
-      : `Суурилуулалтын оноо ${r1(pts)}-аас ${r1(pts * share)} нь хасах оноо болно (${names}-д хуваагдана).`;
+      : `Суурилуулалтын оноо ${r1(pts)} → ${r1(pts * (1 - 2 * share))} (${names}-д хуваагдана).`;
     $('#sr-save').disabled = l === 'miss' && !k;
   };
   boxes.forEach(b => { b.onchange = paint; });
@@ -38782,7 +38928,7 @@ function openStageAdvanceModal(oid, to) {
   const _defTargets = [];
   if (act.key === 'dispatch') {
     if (_smNow.clean && _smNow.clean.by) _defTargets.push({ k: 'clean', ratee: _smNow.clean.by, q: 'Цэвэрлэгээ хийгдээгүй, дутуу цэвэрлэсэн бүтээгдэхүүн хэд байсан бэ?' });
-    if (_smNow.prepare && _smNow.prepare.by) _defTargets.push({ k: 'prepare', ratee: _smNow.prepare.by, q: 'Ачихад зурагдах, эвдрэх эрсдэлтэй байсан бүтээгдэхүүн хэд байсан бэ?' });
+    if (_smNow.prepare && _smNow.prepare.by) _defTargets.push({ k: 'prepare', ratee: _smNow.prepare.by, q: 'Дутуу бэлдсэн, эсвэл ачихад эвдрэх эрсдэлтэй байсан бүтээгдэхүүн хэд байсан бэ?' });
   }
   /* ⛔ ★ БҮХ ДАМЖЛАГААС ХАСАГДСАН (2026-10-04, CEO: «илүү зүйлсийг хас»).
      Өмнө нь 7 дамжлага бүрд өмнөх хүнийг ЗААВАЛ ★-аар үнэлүүлдэг байв —
@@ -38831,6 +38977,10 @@ function openStageAdvanceModal(oid, to) {
      баглахад АЛЬ ХЭДИЙН бүртгэгдсэн хүн байв — нэг ачилт ХОЁР удаа
      шагнагдаж, нярав 12 нэрийн жагсаалтыг дэмий гүйлгэдэг байв. */
   const _helpAsk = stageEvidence(act.key) !== 'count';
+  /* 🔎 ИРСЭН БАРАА БҮРЭН ҮҮ (2026-12-25, COO) — талбай дахь СҮҮЛИЙН дамжлагад л
+     (суурилуулалттай бол «Суурилуулсан»), нэг захиалгад нэг удаа асууна. */
+  const _arrStages = (act.key === 'setup' || (act.key === 'deliver' && to === 'rented'))
+    ? ['prepare', 'clean'].filter(k => _smNow[k] && _smNow[k].by && !_smNow[k].skipped && stageErrOn(o, k) && !workErrOf(o, k)) : [];
   // Тэмдэглэлийн хэсэг нь АСУУДАЛ ГАРЧ БОЛОХ дамжлагад л (тоо тулгах, алдаа
   // бүртгэх). Зураг хийгээд дарах дамжлагад хоосон талбар нэмэх нь хог.
   const _needNoteSec = _isReceive || _defTargets.length > 0;
@@ -38864,6 +39014,7 @@ function openStageAdvanceModal(oid, to) {
   const _sec = (icon, title, req, hint, body) => (++_secN, `<div class="sa-sec">
     <div class="sa-sec-h"><span class="sa-sec-n">${_secN}</span><span class="sa-sec-t">${icon} ${escapeHtml(title)}${req ? ' <span class="sa-req">*</span>' : ''}</span></div>
     ${hint ? `<div class="sa-sec-hint">${escapeHtml(hint)}</div>` : ''}${body}</div>`);
+  const _ynHtml = (k, yes, no) => `<div class="sa-yn"><button type="button" class="btn ui-raw" data-yn="${k}" data-v="ok">${yes}</button><button type="button" class="btn ui-raw" data-yn="${k}" data-v="bad">${no}</button></div>`;
   const _rcHtml = (_isReceive && _rcItems.length) ? _sec('📦',
     _isDispatch ? 'Агуулахаас хэдэн ширхэг гарсан бэ?' : _isPickup ? 'Хэрэглэгчээс бараа бүрэн авсан уу?' : 'Агуулахад бараа бүрэн ирсэн үү?',
     true, [(!_isPickup && _prevPick) ? 'Жолоочийн авсан тоотой тулгана. Дутвал замд алдагдсан = жолоочийн хариуцлага.' : '',
@@ -38916,14 +39067,18 @@ function openStageAdvanceModal(oid, to) {
       <input id="sa-photo-gallery" type="file" accept="image/*" hidden>
       <div id="sa-photo-status" class="sa-ph-status"></div>`) : ''}
     ${_rcHtml}
-    ${_defTargets.length ? _sec('🔎', 'Өмнөх ажлын алдаа', false, 'Алдаа байхгүй бол 0 үлдээнэ.', `
-      ${_defTargets.map((d, i) => `<div class="sa-def-item">
+    ${_defTargets.length ? _sec('🔎', 'Өмнөх ажлын алдаа', true, 'Барааг шалгаад аль нэгийг дарна уу.', `
+      ${_ynHtml('def', '✓ Шалгасан, алдаагүй', '⚠ Алдаатай')}
+      <div id="sa-def-box" hidden>${_defTargets.map((d, i) => `<div class="sa-def-item">
         <div class="sa-def-q">${escapeHtml(d.q)}</div>
         <div class="sa-def-ctl">
           <span class="sa-def-who">${escapeHtml((typeof memberName === 'function' ? memberName(d.ratee) : '') || '')}</span>
           <input class="ui-raw sa-def-in" type="number" inputmode="numeric" min="0" step="1" data-def="${i}" value="0"><span class="sa-def-u">ш</span>
         </div></div>`).join('')}
-      <div class="sa-def-n ok" id="sa-def-note">✓ Алдаагүй</div>`) : ''}
+      <div class="sa-def-n" id="sa-def-note">Алдаатай барааны тоог бичнэ үү</div></div>`) : ''}
+    ${_arrStages.length ? _sec('📦', 'Ирсэн бараа бүрэн, цэвэр байсан уу?', true, '', `
+      ${_ynHtml('arr', '✓ Бүрэн байсан', '⚠ Дутуу байсан')}
+      <div id="sa-arr-box" class="we-box" hidden></div>`) : ''}
     ${_lateAsk && _bookedH !== null ? _sec('⏰', 'Хэдэн цагт ирсэн бэ?', false,
       `Товлосон: ${_pad2(_bookedH)}:00. Хожуу ирсэн бол ЯГ ирсэн цагийг нь сонго — ажлын бус цагийн нэмэлт зөвхөн тэгвэл бодогдоно.`, `
       <label class="sa-late">
@@ -39045,8 +39200,21 @@ function openStageAdvanceModal(oid, to) {
     const sh = _isReceive ? rcShort() : [];
     const needNote = sh.length > 0;
     const noteOk = !needNote || String(($('#sa-comment') || {}).value || '').trim().length >= 3;
-    $('#sa-submit').disabled = !((!needPhoto || photos.length > 0) && rateTargets.every((_, i) => ratings[i] > 0) && noteOk);
+    $('#sa-submit').disabled = !((!needPhoto || photos.length > 0) && rateTargets.every((_, i) => ratings[i] > 0) && noteOk && ynOk());
   };
+  /* ⛔ «Алдаагүй» нь ӨГӨГДМӨЛ БИШ (2026-12-25): хүн өөрөө дарж батална — баталсан
+     атлаа алдаа өнгөрөөсөн бол түүний оноо 0 болдог тул санамсаргүй үлдэж болохгүй. */
+  const yn = { def: '', arr: '' };
+  const _defSum = () => [...modal.querySelectorAll('[data-def]')].reduce((t, x) => t + (Number(x.value) || 0), 0);
+  const _arrForm = _arrStages.length ? workErrForm($('#sa-arr-box'), o, _arrStages, () => validate()) : null;
+  const ynOk = () => (!_defTargets.length || yn.def === 'ok' || (yn.def === 'bad' && _defSum() > 0))
+    && (!_arrForm || yn.arr === 'ok' || (yn.arr === 'bad' && _arrForm.ready('site')));
+  modal.querySelectorAll('[data-yn]').forEach(b => { b.onclick = () => {
+    const k = b.dataset.yn; yn[k] = b.dataset.v;
+    modal.querySelectorAll(`[data-yn="${k}"]`).forEach(x => { x.classList.toggle('on', x === b); });
+    $(k === 'def' ? '#sa-def-box' : '#sa-arr-box').hidden = yn[k] !== 'bad';
+    validate();
+  }; });
   // ⚠ Энэ блок rcGot / rcPaint / validate-аас ХОЙШ байх ЁСТОЙ. Өмнө нь дээр талд байсан
   // тул `rcPaint()` нь const тодорхойлогдохоос өмнө дуудагдаж ReferenceError шидэж,
   // «Агуулахад авсан» / «Хүргэлтээс авсан» цонх ОГТ нээгддэггүй байв (нярав гацсан).
@@ -39157,12 +39325,10 @@ function openStageAdvanceModal(oid, to) {
     const el = modal.querySelector('#sa-def-note'); if (!el) return;
     const tot = _rcItems.reduce((t, x, i) => t + (rcGot[i] != null ? rcGot[i] : x.qty), 0);
     const sum = [...modal.querySelectorAll('[data-def]')].reduce((t, i2) => t + (Number(i2.value) || 0), 0);
-    /* ⛔ 0 үед ХООСОН БИШ, «✓ Алдаагүй» гэж бичнэ — хоосон мөр нь «шалгасан
-       уу, үгүй юу» гэдгийг хэлдэггүй (түүх дэх ялгаатай ижил зарчим). */
     el.textContent = (sum > 0 && tot > 0)
       ? `⚠ ${sum} / ${tot}ш — ${(100 * sum / tot).toFixed(0)}% дахин ажиллана`
-      : '✓ Алдаагүй';
-    el.className = 'sa-def-n' + (sum > 0 ? '' : ' ok');
+      : 'Алдаатай барааны тоог бичнэ үү';
+    validate();
   };
   modal.querySelectorAll('[data-def]').forEach(i2 => i2.oninput = _defPaint);
   // ⏰ Ирсэн цаг солигдоход нэмэлтийг ТЭР ДОР НЬ харуулна (дарахаасаа өмнө хардаг)
@@ -39193,10 +39359,14 @@ function openStageAdvanceModal(oid, to) {
        тэмдэглэнэ — эс бөгөөс «алдаагүй» ба «шалгаагүй» хоёр ялгагдахгүй. */
     if (_defTargets.length) {
       const ds = _defTargets.map((d, i) => ({ stage: d.k, ratee: d.ratee,
-        n: Math.max(0, Number((modal.querySelector(`[data-def="${i}"]`) || {}).value) || 0) }));
+        n: yn.def === 'ok' ? 0 : Math.max(0, Number((modal.querySelector(`[data-def="${i}"]`) || {}).value) || 0) }));
       entry.defChecked = true;
       const bad = ds.filter(x => x.n > 0);
       if (bad.length) entry.defects = bad; else delete entry.defects;
+    }
+    if (_arrForm) {
+      if (yn.arr === 'ok') entry.arriveOk = true;
+      else { delete entry.arriveOk; const f = _arrForm.read(); sm2[WORK_ERR_KEY[f.stage]] = workErrPush(sm2, f.stage, workErrRec(o, f, 'site')); entry.arriveErr = f.stage; }
     }
     /* ⛔ ТЭМДЭГЛЭЛ ҮРГЭЛЖ ХАДГАЛАГДНА (2026-11-05, CEO: «тэмдэглэж авч байгаа ч харагдахгүй»). Өмнө нь энэ мөр
        `rateTargets.length` нөхцөлд байсан ба ★ 10-04-нд хасагдсанаас хойш `rateTargets` үргэлж хоосон тул нярав
@@ -39303,6 +39473,7 @@ function stagePenaltyNotify(o, key, entry) {
     return [...set];
   };
   if (key === 'deliver' || key === 'setup') {
+    if (entry && entry.arriveErr) workErrNotify(o, entry.arriveErr);
     const lt = orderLateForPenalty(o, pen.graceMin);
     if (!lt) return;
     const why = stagePenReason({ why: 'late', late: lt }, key);
@@ -41660,7 +41831,7 @@ function bqOrderCard(o) {
           creditAsk: canCreditOrder() && st === 'draft' && (Number(o.paid_mnt) || 0) <= 0 && !!(o.items && o.items.length),
           editable: appEditable,
           prepSheet: !!(next && next.key === 'prepare'),
-          prepShort: st === 'ready' && prepShortCan(o),
+          prepShort: st === 'ready' && workErrStages(o).length > 0,
           late: orderTimeGroup(o, todayStr()) === 'over', att: orderTimeGroup(o, todayStr()) === 'att',
         }));
         const rows = { pri: [], more: [] };
@@ -41668,7 +41839,7 @@ function bqOrderCard(o) {
         add('pay', appCanPay ? `<button class="btn ofb btn-primary" data-bq-pay="${id}">💵 Төлбөр бүртгэх</button>` : '');
         add('advance', advBtn);
         add('prepsheet', prepSheetAllowed(o) ? `<button class="btn ofb" data-app-prepsheet="${id}" title="Бэлтгэлийн шалгах хуудас — A4 хэвлэх">🖨 Шалгах хуудас</button>` : '');
-        add('prepshort', prepShortCan(o) ? `<button class="btn ofb ofb-danger" data-app-prepshort="${id}" title="Бэлтгэл дутуу байсныг тэмдэглэх — бэлдсэн хүмүүсээс оноо хасагдана">⚠ Бэлтгэл дутуу${prepShortOf(o) ? ' ✎' : ''}</button>` : '');
+        add('prepshort', workErrStages(o).length ? `<button class="btn ofb ofb-danger" data-app-prepshort="${id}" title="Цэвэрлэгээ, бэлтгэл дутуу байсныг тэмдэглэх — хийсэн хүмүүсээс оноо хасагдана">⚠ Ажлын алдаа${workErrOf(o, 'prepare') || workErrOf(o, 'clean') ? ' ✎' : ''}</button>` : '');
         add('setuprate', setupRateCan(o) ? `<button class="btn ofb" data-app-setuprate="${id}" title="Суурилуулалтыг үнэлэх — гомдол/алдаа гарвал суурилуулсан хүмүүсээс оноо хасна, маш сайн бол нэмэлт оноо">⭐ Суурилуулалт үнэлэх${setupRateOf(o) ? ' ✎' : ''}</button>` : '');
         add('scan', ['reserved', 'preparation', 'cleaning', 'ready', 'started', 'prepared', 'delivering', 'rented', 'returning'].includes(st) && (o.items && o.items.length) ? `<button class="btn ofb" data-bq-scan="${id}">📷 Скан</button>` : '');
         add('damage', ['rented', 'returning', 'returned', 'stowed', 'stopped', 'archived'].includes(st) && (o.items && o.items.length) && (can('orders.advance') || can('orders.dispatch') || state.isCEO) ? `<button class="btn ofb" data-app-damage="${id}" title="Эвдэрсэн/дутсан бараа, нэгж үнэ → нөхөн төлбөр (барьцаанаас суутгах эсвэл нэмж нэхэх)">⚠ Эвдрэл · нөхөн төлбөр</button>` : '');

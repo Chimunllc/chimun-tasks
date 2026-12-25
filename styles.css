@@ -12111,3 +12111,14 @@ select.no-asar-len {
 .ps-calc { margin:10px 0 0; padding:10px; border-radius: var(--r-md); background: var(--panel-hover); font-size: var(--fs-sm); color: var(--text); }
 .ps-list .pc-row:has(input:checked) .pc-nm { color: var(--danger); }
 .modal .ps-list .pc-row input { accent-color: var(--danger); }
+
+/* 🔎 Өмнөх ажлыг батлах хоёр товч + ажлын алдааны маягт (2026-12-25, COO) */
+.sa-yn { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.modal .sa-yn .btn { min-height: 48px; white-space: normal; border: 2px solid var(--border-strong); background: var(--panel); font-size: var(--fs-md); }
+.modal .sa-yn .btn.on { border-color: var(--ok); background: var(--ok-soft); font-weight: 700; }
+.modal .sa-yn .btn.on[data-v="bad"] { border-color: var(--danger); background: var(--danger-soft); }
+.we-box { margin-top: var(--space-3); }
+.we-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+.modal .we-chips .sa-help-chip { padding: 9px 14px; font-size: var(--fs-md); }
+.we-photo { margin-top: var(--space-2); }
+.modal .ps-lv .ps-opt { margin: 0; }

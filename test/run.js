@@ -9903,6 +9903,35 @@ need(['orderCustType']);
   eq(F._errIsNoise('TypeError: x is not a function', 'https://chimunllc.github.io/chimun-tasks/app.js'), false,
      'ИНВАРИАНТ: манай жинхэнэ алдаа шүүгдэхгүй');
   eq(F._errIsNoise('Unexpected end of input', 'iabjs://iab_inner_frame_ota'), true, 'алдаа: гадны схемийн эх сурвалж шүүгдэнэ');
+  eq(F._errIsNoise("undefined is not an object (evaluating 'window._META.IABInnerFrame')", 'https://mevent.mn/?fbclid=x',
+     '@https://mevent.mn/:1:51\nglobal code@https://mevent.mn/:1:136'), true,
+     'алдаа: Facebook-ийн шахсан IABInnerFrame код бүртгэгдэхгүй (fp 18b250704b0d)');
+  eq(F._errIsNoise("Cannot read properties of undefined (reading 'M_ID')", '/',
+     'TypeError: x\n    at h (chrome-extension://abc/executors/200.js:1:761)'), true,
+     'алдаа: өргөтгөлийн стектэй алдаа бүртгэгдэхгүй (fp 622954ed6271)');
+  eq(F._errIsNoise("null is not an object (evaluating 'this.closest('.card-img').classList')", 'https://mevent.mn/',
+     'onerror@https://mevent.mn/:1:26'), false, 'ИНВАРИАНТ: манай сайтын жинхэнэ алдаа шүүгдэхгүй (fp 916ed00463b0)');
+  // Issue-г «not planned» гэж хаавал `ignored`, бусад үед `fixed` — triage-ийн БОДИТ мөрийг ажиллуулна
+  {
+    const yml = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'error-triage.yml'), 'utf8');
+    const m = yml.match(/const closedStatus = ([^\n]+);\n/);
+    ok(!!m, 'triage: closedStatus олдов');
+    const closedStatus = vm.runInNewContext(m[1]);
+    eq(closedStatus({ state: 'closed', state_reason: 'not_planned' }), 'ignored', 'triage: not planned → ignored');
+    eq(closedStatus({ state: 'closed', state_reason: 'completed' }), 'fixed', 'triage: зассан → fixed');
+    eq(closedStatus({ state: 'closed', state_reason: null }), 'fixed', 'triage: шалтгаангүй хаалт → fixed (дахин гарвал нээгдэнэ)');
+    ok(/const st = closedStatus\(issue\);\s*await setState\(e\.fp, \{ status: st,/.test(yml), 'triage: төлөв closedStatus-оор бичигдэнэ');
+    // Скрипт bash-ийн '…' дотор амьдардаг — дотор нь ' орвол workflow эвдэрнэ
+    const js = [...yml.matchAll(/node --input-type=module -e '([^']*)'/g)].map(x => x[1]);
+    eq(js.length, 2, 'triage: хоёр скрипт бүтэн');
+    for (const c of js) {
+      const t = path.join(require('os').tmpdir(), `triage-${process.pid}.mjs`);
+      fs.writeFileSync(t, c);
+      try { require('child_process').execFileSync(process.execPath, ['--check', t], { stdio: 'pipe' }); ok(true, 'triage: синтакс'); }
+      catch (e) { ok(false, 'triage: синтакс — ' + String(e.stderr || e)); }
+      finally { fs.unlinkSync(t); }
+    }
+  }
 
   // ── 401 = НЭВТРЭЛТ дууссан, «дата алга» БИШ (2026-10-07, амьд логоос) ───
   {

@@ -27,7 +27,8 @@ jobs:
       # ─────── ТӨЛӨВИЙГ ӨӨРӨӨ ШИЙДНЭ (хүн товч дарахгүй) ───────
       # Яагаад: «зассан» гэдгийг эзэн мэдэх боломжгүй — код зассан эсэхийг тэр
       # шалгаж чадахгүй. Тиймээс товчийг хүнээс АВЧ, хоёр МЕХАНИК дүрэмд шилжүүлэв:
-      #   ① Issue хаагдсан = зассан гэж тэмдэглэнэ.
+      #   ① Issue хаагдсан = зассан гэж тэмдэглэнэ. «Not planned» гэж хаасан бол
+      #      `ignored` — засах код байхгүй (гадны код). «Зассан» гэвэл худал болно.
       #   ② Тэмдэглэсний ДАРАА алдаа ДАХИН гарвал → буцаад `new`, Issue дахин нээгдэнэ.
       # ②-гүй бол «зассан» гэдэг нь ердөө ТААМАГ байна. Дахин гарсан алдаа л
       # засвар бүтэлгүйтсэнийг батлах цорын ганц нотолгоо.
@@ -63,6 +64,7 @@ jobs:
               });
               if (!res.ok) throw new Error(`app_error_state бичигдсэнгүй: ${res.status}`);
             };
+            const closedStatus = (issue) => issue.state_reason === "not_planned" ? "ignored" : "fixed";
             let fixed = 0, reopened = 0;
             for (const e of rows) {
               const no = e.issue_no;
@@ -94,13 +96,14 @@ jobs:
 
               // ① Issue хаагдсан = зассан. Хүн товч дарах шаардлагагүй.
               if (e.status !== "fixed" && issue.state === "closed") {
-                await setState(e.fp, { status: "fixed", issue_no: no,
-                  fixed_ver: e.last_ver || "", note: `Issue #${no} хаагдсан` });
-                console.log(`✓ ${e.fp} → fixed (#${no} хаагдсан)`);
+                const st = closedStatus(issue);
+                await setState(e.fp, { status: st, issue_no: no,
+                  fixed_ver: st === "fixed" ? (e.last_ver || "") : null, note: `Issue #${no} хаагдсан` });
+                console.log(`✓ ${e.fp} → ${st} (#${no} хаагдсан)`);
                 fixed++;
               }
             }
-            console.log(`Дүн: ${fixed} зассан, ${reopened} дахин нээгдсэн.`);
+            console.log(`Дүн: ${fixed} хаагдсан, ${reopened} дахин нээгдсэн.`);
           '
 
       - name: Шинэ алдаа татаж, Issue үүсгэх

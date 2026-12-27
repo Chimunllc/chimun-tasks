@@ -1330,7 +1330,7 @@ need(['parseVat', 'encodeVat', 'custInfoOf', 'setCustInfo', 'parsePaidRef', 'par
   const G = n => vm.runInContext(n, sandbox);
   const keys = G('ORDER_TIME_GROUPS').map(x => x[0]);
   // 2026-12-20 (COO): хугацаа хэтэрсэн ХАМГИЙН ДЭЭР (доор байхад 2-р хуудсанд орж харагддаггүй байв)
-  eq(keys.slice(0, 6).join(','), 'att,over,notpick,today,tomorrow,date', 'бүлэг: анхаарах → ирээгүй → аваагүй → өнөөдөр → маргааш → огноо');
+  eq(keys.slice(0, 7).join(','), 'att,over,notpick,today,tomorrow,uncount,date', 'бүлэг: анхаарах → ирээгүй → аваагүй → өнөөдөр → маргааш → тоолоогүй → огноо');
   eq(F.orderTimeGroup({ status: 'reserved', starts_at: '2026-09-08' }, T), 'd:2026-09-08', 'бүлэг: «3 хоногт/7 хоногт/Дараа» биш — огноогоор');
   eq(keys[keys.length - 1], 'closed', 'бүлэг: дууссан нь хамгийн сүүлд');
   eq(G('ORDER_SORT_OPTS')[0][0], 'smart', 'бүлэг: эрэмбийн default = хугацаагаар');
@@ -30893,5 +30893,41 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
     ok(/38 ш/.test(gh) && !/₮|777|555|undefined|NaN|⟦/.test(gh), 'гарсан бараа: мөнгөн дүн, хоосон утга гарахгүй');
     ok(seen('goods')[0].includes('outg-list') && !seen('goods')[1].length, 'гарсан: «Бараагаар» дарахад барааны жагсаалт');
     st.ordersFilter = 'all'; ok(!/data-oout=/.test(F.renderOrders()), 'гарсан: дэд шүүлт бусад табад гарахгүй');
+  } finally { KEYS.forEach(k => { st[k] = keep[k]; }); }
+}
+
+// ═══ ТООЛЖ ХҮЛЭЭН АВААГҮЙ захиалга «Дууссан»-д нуугдахгүй (2026-12-27, ҮАХ захирал) ═══
+{
+  const st = vm.runInContext('state', sandbox);
+  const KEYS = ['appOrders', 'bqOrders', 'products', 'me', 'isCEO', 'memberPerms', 'rolePerms', 'ordersFilter', 'ordersSearch', 'ordersCal', 'ordersPeriod', 'ordersPay', 'ordersDep', 'ordersCust', 'ordersSort', 'ordersPage', 'view'];
+  const keep = {}; KEYS.forEach(k => { keep[k] = st[k]; });
+  try {
+    const D = (n) => F.addDays(F.todayStr(), n), T = F.todayStr();
+    const O = (number, status, s, e, x) => ({ id: 'o' + number, number, status, starts_at: D(s), stops_at: D(e), customer: 'Зочин ' + number, phone: '99112233', paid_mnt: 100000, total_mnt: 100000, note: '', items: [{ sku: 'S1', name: 'Сандал', qty: 10 }], ...x });
+    const RC = { stage_meta: { received: { by: 'нярав', at: D(-1) } } };
+    const u = (x) => F.orderUncounted({ _app: true, status: 'stowed', ...x });
+    eq([u({}), u(RC), u({ status: 'returned' }), u({ status: 'returning' }), u({ _app: false }), F.orderUncounted(null)], [true, false, false, false, false, false], 'тоолоогүй: зөвхөн байршуулсан, хүлээн авсан бичлэггүй апп-захиалга');
+    eq(F.orderTimeGroup({ _app: true, status: 'stowed', stops_at: D(-3) }, T), 'uncount', 'тоолоогүй: өөрийн бүлэгт');
+    eq(F.orderTimeGroup({ _app: true, status: 'stowed', stops_at: D(-3), ...RC }, T), 'closed', 'тоолоогүй: хүлээн авсан бол дууссан бүлэгт');
+    eq(F.orderUncountedDays({ stops_at: D(-9), stage_meta: { stow: { at: D(-4) + 'T10:00:00Z' } } }, T), 4, 'тоолоогүй: байршуулсан өдрөөс тоолно');
+    eq([F.orderUncountedDays({ stops_at: D(-9) }, T), F.orderUncountedDays({}, T)], [9, 0], 'тоолоогүй: бичлэггүй бол буцах өдрөөс, огноогүй бол 0');
+    eq([F.orderStatusText({ _app: true, status: 'stowed' }), F.orderStatusText({ _app: true, status: 'stowed', ...RC }), F.orderStatusText({ status: 'rented' })], ['Тоолоогүй', 'Дууссан', 'Түрээсэнд'], 'тоолоогүй: төлвийн нэр');
+    Object.assign(st, { isCEO: true, bqOrders: [], view: 'orders', ordersFilter: 'all', ordersSearch: '', ordersCal: false, ordersPeriod: 'this', ordersPay: '', ordersDep: '', ordersCust: '', ordersSort: 'smart', ordersPage: 1 });
+    st.appOrders = [O(8001, 'reserved', 0, 1), O(8002, 'stowed', -95, -90), O(8003, 'stowed', -4, -3, RC), O(8004, 'returned', -4, -3, RC)];
+    const seen = (f) => { st.ordersFilter = f; const h = F.renderOrders(); return [h, st.appOrders.map(o => o.number).filter(n => new RegExp('data-row-oid="o' + n + '"').test(h))]; };
+    const [h, all] = seen('all');
+    eq(all, [8001, 8002], 'тоолоогүй: «Бүгд»-д хугацаанаас үл хамааран харагдана, хүлээн авсан нь харагдахгүй');
+    ok(/og-uncount[\s\S]{0,300}Тоолж хүлээн аваагүй[\s\S]{0,120}буцаж ирсэн, нярав тоолоогүй · 1 захиалга/.test(h), 'тоолоогүй: бүлгийн гарчиг');
+    ok(/br-status st-uncount">Тоолоогүй</.test(h) && /90 хоног хүлээсэн/.test(h), 'тоолоогүй: мөрөнд төлөв ба хүлээсэн хоног');
+    st.appOrders.push(O(8005, 'stowed', -4, -2)); { const h2 = seen('all')[0]; ok(h2.indexOf('data-row-oid="o8002"') < h2.indexOf('data-row-oid="o8005"'), 'тоолоогүй: хамгийн удаан хүлээсэн нь эхэнд'); }
+    st.ordersPeriod = 'all';
+    eq(seen('done')[1], [8003, 8004], 'тоолоогүй: «Дууссан»-д орохгүй');
+    ok(/order-st">[\s\S]{0,400}Тоолоогүй</.test(F.bqOrderCard({ ...st.appOrders[1], _app: true })), 'тоолоогүй: картын төлөв ижил нэртэй');
+    // Мөнгө, дамжлага хөндөгдөөгүй
+    ok(vm.runInContext("RECEIVABLE_ORDER_ST.has('stowed')", sandbox) && F.bucketOf('stowed') === 'done', 'тоолоогүй: авлага, бүлгийн тодорхойлолт хэвээр');
+    eq((F.orderNextStep({ _app: true, status: 'stowed', items: [] }) || {}).to, 'returned', 'тоолоогүй: дараагийн алхам = хүлээн авах, хэвээр');
+    // Гүйцэтгэгч ажилтан ч харна
+    Object.assign(st, { isCEO: false, me: 'nobody', rolePerms: {}, memberPerms: { nobody: { orders: true, 'orders.dispatch': true, 'orders.pay': false } } });
+    ok(seen('all')[1].includes(8002), 'тоолоогүй: мөнгө хардаггүй ажилтанд ч харагдана');
   } finally { KEYS.forEach(k => { st[k] = keep[k]; }); }
 }

@@ -31003,3 +31003,21 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   eq(['draft', 'returned', 'stowed', 'archived', 'canceled'].map(s => W({ status: s })).join(''), '', 'мөр: ноорог, дууссан, цуцалсанд тайлбаргүй');
   eq(F.orderGroupMix([{ status: 'reserved' }, { status: 'ready' }, { status: 'rented' }, { status: 'draft' }]), '2 гарна, 1 буцаж ирнэ, 1 ноорог', 'бүлэг: гарах, буцаж ирэх тоо');
 }
+
+// ═══ ИРЭХ САРЫН ЗАХИАЛГА «ЭНЭ САР»-Д Ч ХАРАГДАНА (2026-12-27, ҮАХ захирал) ═══
+{
+  const st = vm.runInContext('state', sandbox);
+  const KEYS = ['appOrders', 'bqOrders', 'isCEO', 'ordersFilter', 'ordersSearch', 'ordersCal', 'ordersPeriod', 'ordersPay', 'ordersDep', 'ordersCust', 'ordersSort', 'ordersPage', 'view'];
+  const keep = {}; KEYS.forEach(k => { keep[k] = st[k]; });
+  try {
+    const m = F.todayStr().slice(0, 7), y = +m.slice(0, 4), mo = +m.slice(5, 7), nx = mo === 12 ? (y + 1) + '-01' : y + '-' + String(mo + 1).padStart(2, '0');
+    const O = (number, status, d) => ({ id: 'o' + number, number, status, starts_at: d, stops_at: d, created_at: d, customer: 'Зочин ' + number, paid_mnt: 100000, total_mnt: 100000, note: '', items: [{ name: 'Сандал', qty: 1 }] });
+    Object.assign(st, { isCEO: true, bqOrders: [], view: 'orders', ordersFilter: 'all', ordersSearch: '', ordersCal: false, ordersPeriod: 'this', ordersPay: '', ordersDep: '', ordersCust: '', ordersSort: 'smart', ordersPage: 1 });
+    st.appOrders = [O(8101, 'reserved', F.todayStr()), O(8102, 'reserved', nx + '-15'), O(8103, 'draft', nx + '-16'), O(8104, 'canceled', nx + '-17')];
+    const run = (p) => { st.ordersPeriod = p; const h = F.renderOrders(); return [h, [8101, 8102, 8103, 8104].filter(n => h.includes('data-row-oid="o' + n + '"'))]; };
+    const [h, seen] = run('this');
+    eq(seen, [8101, 8102, 8103], 'ирэх сар: «Энэ сар»-д ирэх сарын нээлттэй захиалга харагдана, цуцалсан нь үгүй');
+    ok(/okpi-n[^>]*>\s*<span class="okpi-l">[^<]*<\/span><b class="okpi-v">1</.test(h), 'ирэх сар: тойм картын тоо зөвхөн энэ сарынх хэвээр');
+    eq(run('prev')[1], [], 'ирэх сар: «Өмнөх сар» сонгосон бол нэмэгдэхгүй');
+  } finally { KEYS.forEach(k => { st[k] = keep[k]; }); }
+}

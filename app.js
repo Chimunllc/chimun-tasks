@@ -12601,7 +12601,10 @@ function renderOrders() {
   // бусад таб → сонгосон хугацаа + «Хугацаа хэтэрсэн» (хугацаанаас гадна ч). Тойм карт → ЗӨВХӨН хугацаа.
   const baseAll = combined.filter(e => (!q || e.hay.includes(q)) && (!payF || payOf(e) === payF) && depMatch(e) && custMatch(e));
   // ⚠ Хайлт бичсэн үед хугацаа ҮЙЛЧЛЭХГҮЙ — хуучин захиалгыг дугаар/нэрээр нь хайхад олдох ёстой.
-  const basePer = q ? baseAll : baseAll.filter(e => orderInPeriod(e, _pr) || ['over', 'notpick', 'att', 'uncount'].includes(orderTimeGroup(e.o, todayStr)));
+  // 2026-12-27 (ҮАХ захирал): «Энэ сар / Энэ жил»-д ИРЭХ сарын нээлттэй захиалга ч харагдана — эс бөгөөс сарын сүүлээр
+  //   1-ний ажил нуугдаж байв. Өнгөрсөн сар тусгайлан сонгосон бол нэмэхгүй. Тойм карт ӨӨРЧЛӨГДӨХГҮЙ (orderInPeriod).
+  const _ahead = (e) => ['this', 'year'].includes(_pr.key) && _OPEN_B.includes(bucketOf(e.o.status)) && String(e.ym || '') > _pr.to;
+  const basePer = q ? baseAll : baseAll.filter(e => orderInPeriod(e, _pr) || _ahead(e) || ['over', 'notpick', 'att', 'uncount'].includes(orderTimeGroup(e.o, todayStr)));
   const baseOf = (k) => ORDER_PERIOD_FREE_TABS.has(k) ? baseAll : basePer;
   const _nOf = (k) => baseOf(k).filter(e => matchFilter(e, k)).length;
   // «Өнөөдөр» доторх дэд шүүлт (2026-12-11): Бүгд · Өнөөдөр гарах (эхлэх өдөр) · Өнөөдөр буцаж ирэх (дуусах өдөр)

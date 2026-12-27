@@ -27496,7 +27496,7 @@ async function swFetchTests() {
   const at = src.indexOf('const itemsSection = isApp');
   ok(at > 0, 'scan: картын барааны хэсэг олдов');
   const seg = src.slice(at, at + 1600);
-  ok(/orderItemRowHtml\(orderItemView\(o, it\)\)/.test(seg), 'scan: картын барааны мөр ганц view-model-оос зурагдана');
+  ok(/orderItemRowHtml\(orderItemView\(o, it\), !_mgrMoney\)/.test(seg), 'scan: картын барааны мөр ганц view-model-оос зурагдана');
   // 2026-12-20 (ҮАХ захирал): картын мөнгө/e-barimt зөвхөн менежер (≥55) ба түүнээс дээш
   ok(/const _mgrMoney = canSeeOrderMoney\(\) && orderCardMgr\(\);/.test(src) && /const _cardMoney = _mgrMoney;/.test(src), 'scan: картын мөнгө = мөнгө харах эрх БА менежер түвшин');
   ok(/lv >= 55/.test(src.slice(src.indexOf('function orderCardMgr('), src.indexOf('function canSeeOrderMoney('))), 'scan: orderCardMgr — түвшин 55-аас дээш');
@@ -30929,5 +30929,30 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
     // Гүйцэтгэгч ажилтан ч харна
     Object.assign(st, { isCEO: false, me: 'nobody', rolePerms: {}, memberPerms: { nobody: { orders: true, 'orders.dispatch': true, 'orders.pay': false } } });
     ok(seen('all')[1].includes(8002), 'тоолоогүй: мөнгө хардаггүй ажилтанд ч харагдана');
+  } finally { KEYS.forEach(k => { st[k] = keep[k]; }); }
+}
+
+// ═══ АЖИЛТНЫ КАРТАД НЭГ Ч ҮНЭ ҮЛДЭХГҮЙ (2026-12-27, ҮАХ захирал) ═══
+{
+  const st = vm.runInContext('state', sandbox);
+  const KEYS = ['me', 'isCEO', 'memberPerms', 'rolePerms', 'products'];
+  const keep = {}; KEYS.forEach(k => { keep[k] = st[k]; });
+  try {
+    const D = (n) => F.addDays(F.todayStr(), n);
+    const o = { _app: true, id: 'p1', number: 7001, status: 'stowed', starts_at: D(-3), stops_at: D(-1), customer: 'Зочин', phone: '99112233', total_mnt: 654321, paid_mnt: 654321, deposit_mnt: 111000,
+      delivery_address: 'Баянгол', items: [{ sku: 'S1', name: 'Сандал', qty: 10, price: 5550 }], stage_meta: { discount: { amount: 22000, reason: 'Байнгын харилцагч', by: 'x' } },
+      note: F.encodeDelivery('city', 5, 150000) + ' ⟦SET|1|80000⟧ ⟦DMG|33000|хөл хугарсан⟧ ⟦RF|44000|илүү төлсөн⟧ ⟦CMP|хоцорсон|55000⟧' };
+    Object.assign(st, { products: [], isCEO: true });
+    const boss = F.bqOrderCard(o);
+    ok(['150', '80', '33', '44', '55', '22'].every(n => new RegExp(n + '[,.\\s]?000').test(boss)) && /data-app-contract/.test(boss) && /data-app-quote/.test(boss) && /oi-amt/.test(boss), 'ажилтны карт: захиралд дүн, гэрээ, үнийн санал хэвээр');
+    Object.assign(st, { isCEO: false, me: 'nobody', rolePerms: {}, memberPerms: { nobody: { orders: true, 'orders.advance': true, 'orders.dispatch': true, 'orders.pay': false } } });
+    const h = F.bqOrderCard(o);
+    ok(!/₮/.test(h) && !/oi-amt/.test(h) && !['654', '111', '150', '80', '55', '44', '33', '22'].some(n => new RegExp('\\b' + n + '[,.\\s]?\\d{3}\\b').test(h)), 'ажилтны карт: нэг ч мөнгөн дүн гарахгүй');
+    ok(!/data-app-contract|data-app-quote|data-app-invoice/.test(h), 'ажилтны карт: үнэтэй бичиг баримтын товч гарахгүй');
+    ok(/Сандал/.test(h) && /Баянгол/.test(h) && /Суурилуулалт/.test(h) && /Барьцаатай/.test(h) && /Эвдрэл, дутагдал бүртгэсэн/.test(h), 'ажилтны карт: бараа, хаяг, суурилуулалт, барьцаатай, эвдрэлтэй гэдэг нь харагдсаар');
+    // Төлбөрийн эрхтэй ч менежер биш хүн: дүн картад харагдахгүй ч баримтын товч үлдэнэ
+    st.memberPerms = { nobody: { orders: true, 'orders.pay': true } };
+    const p = F.bqOrderCard(o);
+    ok(/data-app-contract/.test(p) && /data-app-quote/.test(p) && !/oi-amt/.test(p), 'ажилтны карт: төлбөрийн эрхтэй хүнд гэрээ, үнийн санал үлдэнэ');
   } finally { KEYS.forEach(k => { st[k] = keep[k]; }); }
 }

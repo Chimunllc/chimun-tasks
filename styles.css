@@ -5281,6 +5281,8 @@ body:not(.view-task) #new-task-btn { display: none; }
 .og-att .og-dot { background: var(--danger); }
 .ord-attn { color: var(--danger); font-weight: 600; }
 .og-soon .og-dot { background: var(--warn); }
+.og-uncount .og-dot { background: var(--st-site); }
+.br-days.br-days-wait { color: var(--warn-ink); font-weight: 600; }
 .og-sub { font-weight: 400; color: var(--muted); }
 .og-closed { color: var(--muted); }
 
@@ -5336,6 +5338,7 @@ body:not(.view-task) #new-task-btn { display: none; }
 .br-status.st-started   { --st-fg: var(--st-started); }
 .br-status.st-picked    { --st-fg: var(--st-picked); }
 .br-status.st-cleaned   { --st-fg: var(--st-cleaned); }
+.br-status.st-uncount   { --st-fg: var(--st-site); }   /* буцаж ирсэн, нярав тоолоогүй (2026-12-27) */
 .br-status.st-done      { color: var(--on-primary); background: var(--st-done); }
 .br-status.st-cancelled { --st-fg: var(--muted); text-decoration: line-through; }
 .br-status.st-x-delivering { --st-fg: var(--st-out); }
@@ -5507,6 +5510,8 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
   .olist-row > summary .br-sel:not(:empty) ~ .br-mtag { grid-column: 3 / 5; }
   .olist-row.sf-booked > summary { box-shadow: inset 4px 0 0 var(--st-booked); }
   .olist-row.sf-started > summary { box-shadow: inset 4px 0 0 var(--st-started-solid); }
+  .olist-row.sf-uncount > summary { box-shadow: inset 4px 0 0 var(--st-site); }
+  .olist-row > summary .br-status.st-uncount { color: var(--on-primary); background: var(--st-site-solid); }
   .olist-row.sx-delivering > summary { box-shadow: inset 4px 0 0 var(--st-out); }
   .olist-row.sx-installing > summary { box-shadow: inset 4px 0 0 var(--st-site); }
   .olist-row.sx-teardown > summary { box-shadow: inset 4px 0 0 var(--st-down); }

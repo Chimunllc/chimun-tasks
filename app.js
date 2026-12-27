@@ -11675,6 +11675,24 @@ const ORDER_BUCKETS = [
 const _BUCKET_OF = {};
 ORDER_BUCKETS.forEach(b => b.st.forEach(x => { _BUCKET_OF[x] = b.key; }));
 function bucketOf(status) { return _BUCKET_OF[String(status || '')] || 'active'; }
+// «Тоолоогүй» (2026-12-27, ҮАХ захирал): агуулахад буцаж байршсан ч нярав ТООЛЖ ХҮЛЭЭН АВААГҮЙ захиалга.
+// Төлөв нь `stowed` («Дууссан») тул архивт орж, хүлээн авах ажил (барьцаа буцаах цоожтой) нүднээс алга болдог байв.
+// ⛔ Зөвхөн ХАРАГДАЦ: төлөв, дамжлага, авлага, борлуулалт, барьцааны цоож ӨМНӨХ ХЭВЭЭР.
+function orderUncounted(o) {
+  return !!(o && o._app && String(o.status || '') === 'stowed' && !(o.stage_meta && o.stage_meta.received));
+}
+// Байршуулснаас хойш хэдэн хоног хүлээсэн. Бичлэггүй (шат алгассан) бол буцах өдрөөс.
+function orderUncountedDays(o, todayStr) {
+  const st = o && o.stage_meta && o.stage_meta.stow;
+  const from = String((st && st.at) || (o && o.stops_at) || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(from) && todayStr ? Math.max(0, daysBetween(from, todayStr)) : 0;
+}
+// Захиалгын төлвийн ХАРАГДАХ нэр (жагсаалт, карт, тайлан).
+function orderStatusText(o) {
+  if (orderUncounted(o)) return 'Тоолоогүй';
+  const st = String((o && o.status) || '');
+  return (BQ_STATUS[st] || {}).label || st;
+}
 // ── ТӨЛӨВИЙН ӨНГӨНИЙ 7 ГЭР БҮЛ (2026-12-10, батлагдсан загвар) ──────────────────
 // Нарийн төлөв бүр (15+) өөрийн өнгөтэй байсан тул улаан/шар нь ТӨЛӨВТ ч (Захиалсан = шар,
 // Цуцалсан = улаан), АНХААРУУЛГАД ч хэрэглэгдэж юу яаралтай нь ялгарахгүй байв.
@@ -11889,12 +11907,14 @@ function orderListRow(e, k, todayStr) {
   const _d2 = String(o.stops_at || '').slice(5, 10).replace('-', '/');
   // «N хоног» — түрээсийн хоног КАЛЕНДАРИЙН ӨДРӨӨР, доод тал 1 (`rentalDays`-тай ижил дүрэм: 13→14 = 1).
   const _span = (o.starts_at && o.stops_at) ? Math.max(1, daysBetween(o.starts_at, o.stops_at)) : null;
+  const _waitD = orderUncountedDays(o, todayStr);
   // Төлөв = өөрийн багана: НАРИЙН статусын нэр хэвээр, ӨНГӨ нь 7 гэр бүлийн нэг (`orderStatusFamily`).
-  const _st = (typeof BQ_STATUS === 'object' && BQ_STATUS[o.status]) || {};
   // 2026-12-15 (CEO): «Түрээсэнд»-ийн хажууд буцах өдөр. Хоцорсон бол ЗӨВХӨН тайлбар улаан —
   // төлөвийн товч нил ягаан хэвээр (Түрээсэнд ХЭЗЭЭ Ч улаан биш). «Захиалсан»-д «гарна» тайлбар БАЙХГҮЙ.
   const _retHint = orderRentHint(o, todayStr);
-  const statusCell = `<span class="br-status-cell"><span class="br-status st-${orderStatusFamily(o.status)}${orderStatusHueCls(o.status, 'st-x-')}">${escapeHtml(_st.label || o.status || '')}</span>${_retHint}</span>`;
+  const _unc = orderUncounted(o);   // буцаж ирсэн, нярав тоолоогүй → өөрийн өнгө, хүлээсэн хоног
+  const _fam = _unc ? 'uncount' : orderStatusFamily(o.status);
+  const statusCell = `<span class="br-status-cell"><span class="br-status st-${_fam}${orderStatusHueCls(o.status, 'st-x-')}">${escapeHtml(orderStatusText(o))}</span>${_retHint}</span>`;
   // Шошгууд харилцагчийн нүдэнд — нээхгүйгээр харагдана (цуцлах хүсэлт өмнө ЗӨВХӨН
   // самбарын мөрөнд гардаг байсан тул жагсаалтад үл үзэгдэж байв).
   // Цуцалсан/устгасан мөрөнд шалтгааныг ЖАГСААЛТААС харагдуулна (нээх шаардлагагүй)
@@ -11914,7 +11934,7 @@ function orderListRow(e, k, todayStr) {
   // «N мессеж» нь ердийн тохиолдол тул утсанд гаргахгүй. Өргөн дэлгэцэд нуугдана (CSS).
   const _mtag = (_money ? [badChip, cxChip, cxReasonChip] : [badChip, cxChip]).find(Boolean) || '';
   const _custNm = orderCustName(o);   // байгууллагын захиалгад = байгууллага (гэрээний тал)
-  return `<details class="olist-row${_money ? '' : ' compact'}${String(o.status) === 'draft' ? ' is-draft' : ''} sf-${orderStatusFamily(o.status)} ${urgCls}${orderStatusHueCls(o.status, 'sx-')}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
+  return `<details class="olist-row${_money ? '' : ' compact'}${String(o.status) === 'draft' ? ' is-draft' : ''} sf-${_fam} ${urgCls}${orderStatusHueCls(o.status, 'sx-')}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
     <span class="br-sel">${selBox}</span>
     <span class="br-id"><span class="br-num">#${o.number ?? ''}</span></span>
     <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust-txt"><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${chips}</span></span>
@@ -11924,7 +11944,7 @@ function orderListRow(e, k, todayStr) {
     <span class="br-dates"${(() => {
       const ld = orderLeadDays(o);
       return ld == null ? '' : ` title="Захиалга ${escapeHtml(String(o.created_at || '').slice(0, 10))}-нд ирсэн — арга хэмжээнээс ${ld} хоногийн өмнө"`;
-    })()}><span class="br-dr">${_d1 || '—'}<span class="br-arrow">→</span>${_d2 || '—'}</span>${_span ? `<span class="br-days">${_span} хоног</span>` : ''}</span>
+    })()}><span class="br-dr">${_d1 || '—'}<span class="br-arrow">→</span>${_d2 || '—'}</span>${_unc ? `<span class="br-days br-days-wait">${_waitD ? `${_waitD} хоног хүлээсэн` : 'өнөөдөр ирсэн'}</span>` : _span ? `<span class="br-days">${_span} хоног</span>` : ''}</span>
     <span class="br-amt"${_money && _rev !== _tot ? ` title="Борлуулалт ${escapeHtml(fmtMoney(_rev))} · нийт авах ${escapeHtml(fmtMoney(_tot))} (барьцаа ${escapeHtml(fmtMoney(_depAmt))} багтсан)"` : ''}>${_money ? fmtMoney(_rev) : ''}</span>
     <span class="br-pay-cell">${actBtn || stepBtn || payPill}${_money && depWarn ? `<span class="br-pay-dep">${depWarn}</span>` : ''}</span>
   </summary><div class="olist-detail">${bqOrderCard(o)}</div></details>`;
@@ -11943,6 +11963,8 @@ const ORDER_TIME_GROUPS = [
   ['notpick',  'Аваагүй · эхлэх өдөр өнгөрсөн', 'og-notpick'],
   ['today',    'Өнөөдөр',          'og-today'],
   ['tomorrow', 'Маргааш',          'og-soon'],
+  // Маргаашийн ДАРАА, огнооны бүлгүүдийн ӨМНӨ — доор тавибал 30-тай хуудасны 2-рт орж нуугдана.
+  ['uncount',  'Тоолж хүлээн аваагүй', 'og-uncount'],
   ['date',     '',                 ''],   // түлхүүр нь 'd:YYYY-MM-DD' (orderGroupInfo)
   ['odraft',   'Хугацаа өнгөрсөн ноорог', 'og-closed'],
   ['none',     'Огноогүй',         ''],
@@ -11975,6 +11997,7 @@ function orderIsAttention(o, todayStr) {
   return (Date.parse(String(todayStr).slice(0, 10)) - Date.parse(d)) / 86400000 > ORDER_ATT_DAYS;
 }
 function orderTimeGroup(o, todayStr) {
+  if (orderUncounted(o)) return 'uncount';
   if (_OTG_CLOSED.has(bucketOf(o.status))) return 'closed';
   if (orderIsAttention(o, todayStr)) return 'att';
   const st = String(o.status || '');
@@ -12013,6 +12036,7 @@ function orderGroupSub(g, todayStr, n) {
     const wd = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay();
     day = `${d.slice(5, 7)}/${d.slice(8, 10)}, ${_OG_WD[wd]} · `;
   }
+  if (g === 'uncount') day = 'буцаж ирсэн, нярав тоолоогүй · ';
   return `· ${day}${n} захиалга`;
 }
 // «7 хоног» таб (2026-12-11): бүлэг = ЭХЛЭХ ӨДӨР бүр. Гарчиг: Өнөөдөр / Маргааш / гараг.
@@ -12159,7 +12183,7 @@ function openCompletedReport() {
           <span style="font-weight:700;flex:0 0 52px;">#${o.number ?? ''}</span>
           <span style="flex:0 0 78px;color:var(--muted);">${escapeHtml(_crDate(e))}</span>
           <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(orderCustName(o) || '—')}</span>
-          <span style="flex:0 0 auto;color:var(--muted);">${escapeHtml((BQ_STATUS[o.status] || {}).label || o.status || '')}</span>
+          <span style="flex:0 0 auto;color:var(--muted);">${escapeHtml(orderStatusText(o))}</span>
           <span style="flex:0 0 auto;font-weight:700;font-variant-numeric:tabular-nums;">${fmtMoney(e.total)}</span>
         </div>`;
       }).join('')}</div>` : '';
@@ -12193,7 +12217,7 @@ function downloadCompletedCsv(list) {
   const rows = list.slice().sort((a, c) => String(_crDate(c)).localeCompare(_crDate(a))).map(e => {
     const o = e.o, tot = orderBilled(o), paid = Number(o.paid_mnt) || 0;
     return [o.number ?? '', _crDate(e), String(o.stops_at || '').slice(0, 10), o.customer || '', o.phone || '', o.email || '',
-      (BQ_STATUS[o.status] || {}).label || o.status || '', tot, paid, orderOwed(o),
+      orderStatusText(o), tot, paid, orderOwed(o),
       isDeliveryOrder(o) ? 'Хүргэлт' : 'Өөрөө авах'].map(csvCell).join(',');
   });
   const csv = '﻿' + header + '\n' + rows.join('\n');
@@ -12481,7 +12505,8 @@ function renderOrders() {
     const b = bucketOf(e.o.status);
     // 🚚 Хүргэлттэй / 🏬 Ирж авна (2026-12-11) — идэвхтэй (ноорог + захиалсан) захиалгаас, авах хэлбэрээр
     if (f === 'dlv' || f === 'pick') return _OPEN_B.includes(b) && isDeliveryOrder(e.o) === (f === 'dlv');
-    if (f === 'all') return q ? !['canceled', 'deleted'].includes(b) : _OPEN_B.includes(b);
+    if (f === 'all') return q ? !['canceled', 'deleted'].includes(b) : (_OPEN_B.includes(b) || orderUncounted(e.o));
+    if (f === 'done') return b === 'done' && !orderUncounted(e.o);   // тоолоогүй нь «Бүгд»-д, дуусаагүй ажил
     if (f === 'today' || f === 'tomorrow') return _OPEN_B.includes(b) && orderTimeGroup(e.o, todayStr) === f;
     // 📅 7 хоног (2026-12-11) — идэвхтэй, ЭХЛЭХ өдөр нь өнөөдрөөс +6 хоног хүртэл (Өнөөдөр/Маргааштай ижил хасалт)
     if (f === 'week') { const s = orderStartDay(e.o); return _OPEN_B.includes(b) && s >= todayStr && s <= _wkEnd; }
@@ -12551,7 +12576,7 @@ function renderOrders() {
   // бусад таб → сонгосон хугацаа + «Хугацаа хэтэрсэн» (хугацаанаас гадна ч). Тойм карт → ЗӨВХӨН хугацаа.
   const baseAll = combined.filter(e => (!q || e.hay.includes(q)) && (!payF || payOf(e) === payF) && depMatch(e) && custMatch(e));
   // ⚠ Хайлт бичсэн үед хугацаа ҮЙЛЧЛЭХГҮЙ — хуучин захиалгыг дугаар/нэрээр нь хайхад олдох ёстой.
-  const basePer = q ? baseAll : baseAll.filter(e => orderInPeriod(e, _pr) || ['over', 'notpick', 'att'].includes(orderTimeGroup(e.o, todayStr)));
+  const basePer = q ? baseAll : baseAll.filter(e => orderInPeriod(e, _pr) || ['over', 'notpick', 'att', 'uncount'].includes(orderTimeGroup(e.o, todayStr)));
   const baseOf = (k) => ORDER_PERIOD_FREE_TABS.has(k) ? baseAll : basePer;
   const _nOf = (k) => baseOf(k).filter(e => matchFilter(e, k)).length;
   // «Өнөөдөр» доторх дэд шүүлт (2026-12-11): Бүгд · Өнөөдөр гарах (эхлэх өдөр) · Өнөөдөр буцаж ирэх (дуусах өдөр)
@@ -39533,8 +39558,8 @@ function stagePenaltyNotify(o, key, entry) {
   }
 }
 // Badge — цэг + бараан текст (өнгөнд бус, текст+цэгээр ялгана). pill хэлбэр.
-function bqStatusBadge(raw) {
-  const s = BQ_STATUS[raw] || { label: raw || '—', dot: '#9CA3AF', bg: '#F3F4F6', tx: '#374151' };
+function bqStatusBadge(raw, o) {
+  const s = orderUncounted(o) ? { ...BQ_STATUS.installing, label: orderStatusText(o) } : BQ_STATUS[raw] || { label: raw || '—', dot: '#9CA3AF', bg: '#F3F4F6', tx: '#374151' };
   return `<span class="bq-badge" style="display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600;line-height:1.7;background:${s.bg};color:${s.tx};white-space:nowrap;">
     <span style="width:6px;height:6px;border-radius:50%;flex:0 0 auto;background:${s.dot};"></span>${escapeHtml(s.label)}</span>`;
 }
@@ -42003,7 +42028,7 @@ function bqOrderCard(o) {
   const _lastStage = orderLastStageHtml(o, slog, slogKeys);
   const _moreOpen = state.ordersMoreOpen instanceof Set && state.ordersMoreOpen.has(String(o.id));
   return `<div class="order-card bq-order" data-oid="${id}">
-    <div class="order-head"><div class="order-head-l"><span class="order-no">#${o.number ?? '—'}</span><span class="order-st">${bqStatusBadge(st)}</span>${delivBadge}${_noStage}${dispatchChipHtml(o)}${credBadge}</div>${_cardMoney ? `<div class="order-total" title="Нийт авах төлбөр${_depIn > 0 ? ` — барьцаа ${escapeHtml(fmtMoney(_depIn))} багтсан` : ''}">${fmtMoney(billed)}</div>` : ''}</div>
+    <div class="order-head"><div class="order-head-l"><span class="order-no">#${o.number ?? '—'}</span><span class="order-st">${bqStatusBadge(st, o)}</span>${delivBadge}${_noStage}${dispatchChipHtml(o)}${credBadge}</div>${_cardMoney ? `<div class="order-total" title="Нийт авах төлбөр${_depIn > 0 ? ` — барьцаа ${escapeHtml(fmtMoney(_depIn))} багтсан` : ''}">${fmtMoney(billed)}</div>` : ''}</div>
     <div class="order-cust"><b>${escapeHtml(orderCustName(o) || 'Нэргүй')}</b>${_custPerson ? ` · <span class="order-rep">👤 ${escapeHtml(_custPerson)}</span>` : ''}${o.phone ? ` · <a href="tel:${escapeHtml(o.phone)}">${escapeHtml(o.phone)}</a>` : ''}</div>
     ${_addrLine}
     ${_subLine.length ? `<div class="order-meta ocard-sub">${_subLine.map(escapeHtml).join(' · ')}</div>` : ''}

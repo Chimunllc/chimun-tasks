@@ -3530,7 +3530,8 @@ function finish() {
   // 2) Дамжлагын товч = өнгөгүй хүрээтэй (сонголт Б)
   ok(/\.br-pay-btn\.br-step \{ background: transparent;/.test(css) && /\.order-foot \.btn\.ofb-step \{ background: transparent;/.test(css), 'дамжлагын товч: өнгөгүй хүрээтэй');
   const hc = String(CARD(mk(7, 'reserved', day(1), day(2))));
-  ok(/class="btn ofb ofb-step"[^>]*data-bq-advance/.test(hc) && !/btn-primary"[^>]*data-bq-advance/.test(hc), 'карт: дамжлагын товч цэнхэр биш');
+  // 2026-12-27 (ҮАХ захирал): картын дараагийн алхам = дүүрэн товч (.ofb-go); төлбөр дутуу бол дүүрэн нь ганц «Төлбөр бүртгэх»
+  ok(/class="btn ofb ofb-step( ofb-go)?"[^>]*data-bq-advance/.test(hc) && /class="br-pay-btn br-step"/.test(src), 'карт: дамжлагын товч картад дүүрэн, жагсаалтад хүрээтэй хэвээр');
   Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, appOrders: saved.ao, bqOrders: saved.bo, orders: saved.o,
     ordersFilter: saved.f, ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt });
 }
@@ -8433,10 +8434,10 @@ need(['orderCustType']);
 {
   const start = src.indexOf('function bqOrderCard(');
   const card = src.slice(start, src.indexOf('\nfunction ', start + 10));
-  ok(/const setupMeta = \(isApp && _isDeliv && orderNeedsSetup\(o\)\)/.test(card),
+  ok(/\(isApp && _isDeliv && orderNeedsSetup\(o\) \? _svc\(/.test(card),
      'scan: карт — суурилуулалтын мөр зөвхөн хүргэлттэй + суурилуулалттай (дамжлагын дүрэмтэй ижил) үед');
   ok(/setupFeeOf\(o\.note\)/.test(card), 'scan: карт — хөлсийг ⟦SET⟧ token-оос (setupFeeOf) уншина');
-  ok(/\$\{offMeta\}\s*\n\s*\$\{setupMeta\}/.test(card), 'scan: карт — суурилуулалтын мөр ажлын бус цагийн мөрийн ДООР гарна');
+  ok(/_offFee\) : ''\)\s*\n\s*\+ \(isApp && _isDeliv && orderNeedsSetup/.test(card), 'scan: карт — суурилуулалтын мөр ажлын бус цагийн мөрийн ДООР гарна');
 }
 
 // ── ХЭРЭГЛЭГЧИД ЯВАХ ИМЭЙЛ: зөвхөн 3 шат (2026-09-10) ──────────────────────
@@ -10595,8 +10596,8 @@ need(['orderCustType']);
       st5.isCEO = k5.ceo; st5.appOrders = k5.ao;
       eq(err, '', 'карт: шинэ загвар алдаагүй зурагдана');
       const top = h.slice(0, h.indexOf('<details class="ocard-more"'));
-      const more = h.slice(h.indexOf('<details class="ocard-more"'), h.indexOf('</div></details>') + 16);
-      ok(/class="ocm"/.test(top) && /Төлсөн/.test(top) && /Барьцаа/.test(top) && /Борлуулалт/.test(top), 'карт: 3 нүдтэй мөнгөний мөр ил');
+      const _mi = h.indexOf('<details class="ocard-more"'), more = h.slice(_mi, h.indexOf('</div></details>', _mi) + 16);
+      ok(/class="ocm"/.test(top) && /✓ Бүрэн төлсөн/.test(top) && (h.match(/590,000₮/g) || []).length === 1 && /Барьцаа/.test(top) && /Борлуулалт/.test(top), 'карт: мөнгөний багана ил, нийт дүн нэг л удаа');
       ok(/br-dlv br-dlv-pick/.test(top) && /Ирж авна/.test(top), 'карт: авах хэлбэр жагсаалттай ижил шошготой');
       // 2026-12-20 (ҮАХ захирал): «Гэрээ ME-…» картын ил хэсгээс хасагдаж «Дэлгэрэнгүй» дотор орсон.
       ok(/ШИЙЛЭГБАТ ХХК/.test(top) && (top.slice(0, top.indexOf('class="order-period"')).match(/ШИЙЛЭГБАТ ХХК/g) || []).length === 1, 'карт: байгууллага (нэрэнд гараагүй бол) нэг мөрөнд, давхардахгүй');
@@ -23941,7 +23942,7 @@ async function swFetchTests() {
     items: [{ name: 'Тест сандал', qty: 3, price: 10000 }, { name: 'Тест ширээ', qty: 1, price: 22800 }] }];
   vm.runInContext('state.appOrders = __calOrders; state.ordersCalYm = "2026-10"; state.ordersCalDay = "2026-10-09"; state.isCEO = true;', sandbox);
   const h = vm.runInContext('ordersCalendarHtml(state.appOrders)', sandbox);
-  ok(/2 бараа/.test(h) && /Тест сандал/.test(h), 'календарь: аппын захиалгын бараа картад харагдана');
+  ok(/Бараа · 2 төрөл/.test(h) && /Тест сандал/.test(h), 'календарь: аппын захиалгын бараа картад харагдана');
   ok(!/bqa-items-toggle/.test(h), 'календарь: аппын захиалгыг Booqable түүх гэж андуурахгүй');
   vm.runInContext(`state.appOrders = __k.a; state.ordersCalDay = __k.d; state.ordersCalYm = __k.y; state.isCEO = __k.c;`, Object.assign(sandbox, { __k: keep }));
   delete sandbox.__calOrders; delete sandbox.__k;
@@ -30954,5 +30955,38 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
     st.memberPerms = { nobody: { orders: true, 'orders.pay': true } };
     const p = F.bqOrderCard(o);
     ok(/data-app-contract/.test(p) && /data-app-quote/.test(p) && !/oi-amt/.test(p), 'ажилтны карт: төлбөрийн эрхтэй хүнд гэрээ, үнийн санал үлдэнэ');
+  } finally { KEYS.forEach(k => { st[k] = keep[k]; }); }
+}
+
+// ═══ ЗАХИАЛГЫН КАРТЫН ШИНЭ БАЙРЛАЛ (2026-12-27, ҮАХ захирал) ═══
+{
+  const st = vm.runInContext('state', sandbox);
+  const KEYS = ['me', 'isCEO', 'memberPerms', 'rolePerms', 'products', 'vatReceipts'];
+  const keep = {}; KEYS.forEach(k => { keep[k] = st[k]; });
+  try {
+    const D = (n) => F.addDays(F.todayStr(), n);
+    const mk = (x) => ({ _app: true, id: 'n1', number: 7101, status: 'reserved', starts_at: D(1), stops_at: D(2), customer: 'Зочин', phone: '99112233', email: 'z@example.com', contract_no: 'ME-1', total_mnt: 590000, paid_mnt: 590000, deposit_mnt: 0,
+      delivery_address: 'Баянгол', items: [{ sku: 'S1', name: 'Сандал', qty: 10, price: 44000 }], note: '⟦RT|9|18⟧ ' + F.encodeDelivery('city', 0, 150000), ...x });
+    Object.assign(st, { products: [], vatReceipts: [], isCEO: true });
+    const h = F.bqOrderCard(mk());
+    eq((h.match(/590,000₮/g) || []).length, 1, 'шинэ карт: нийт дүн нэг л удаа');
+    ok(!/ШИНЭ</.test(h) && !/<small>Барьцаа/.test(h) && !/<small>Борлуулалт/.test(h), 'шинэ карт: «ШИНЭ», хоосон барьцаа, давхар борлуулалт алга');
+    ok(/Хүргэлт, хот дотор \(очих\+буцах\)[\s\S]{0,80}150,000₮/.test(h), 'шинэ карт: хүргэлт барааны мөр шиг, дүнтэй');
+    ok(/🚚 Маргааш \d\d:\d\d гэхэд гарна/.test(h), 'шинэ карт: гарах цаг өдөртэйгөө');
+    ok(!/гэхэд гарна/.test(F.bqOrderCard(mk({ status: 'rented' }))) && !/гэхэд гарна/.test(F.bqOrderCard(mk({ status: 'canceled' }))), 'шинэ карт: явсан, цуцалсан захиалгад «гарна» гэж бичихгүй');
+    ok(/ofb-go"[^>]*data-bq-advance[^>]*>🧹 Цэвэрлэж дууссан</.test(h), 'шинэ карт: дараагийн алхам дүүрэн товч, ойлгомжтой нэртэй');
+    ok(h.indexOf('ocard-l') < h.indexOf('order-items-det') && h.indexOf('order-items-det') < h.indexOf('ocard-r') && h.indexOf('ocard-r') < h.indexOf('class="ocm"'), 'шинэ карт: зүүнд бараа, баруунд мөнгө');
+    const dep = F.bqOrderCard(mk({ total_mnt: 690000, paid_mnt: 690000, deposit_mnt: 100000 }));
+    ok(/<small>Барьцаа<\/small><strong>100,000₮/.test(dep) && /<small>Борлуулалт<\/small><strong[^>]*>590,000₮/.test(dep) && /Нийт \(барьцаатай\)<\/small><strong>690,000₮/.test(dep), 'шинэ карт: барьцаатай бол барьцаа, цэвэр борлуулалт тусдаа');
+    const part = F.bqOrderCard(mk({ paid_mnt: 200000 }));
+    ok(/200,000₮ төлсөн/.test(part) && /Үлдэгдэл 390,000₮/.test(part) && /btn-primary" data-bq-pay/.test(part) && !/ofb-go/.test(part), 'шинэ карт: дутуу төлсөн бол үлдэгдэл, дүүрэн товч нь «Төлбөр бүртгэх»');
+    ok(/Төлөөгүй/.test(F.bqOrderCard(mk({ paid_mnt: 0, status: 'draft' }))), 'шинэ карт: төлөөгүй');
+    ok(!/Бүрэн төлсөн|Үлдэгдэл/.test(F.bqOrderCard(mk({ status: 'canceled' }))), 'шинэ карт: цуцалсанд «Бүрэн төлсөн», «Үлдэгдэл» гарахгүй');
+    Object.assign(st, { isCEO: false, me: 'nobody', rolePerms: {}, memberPerms: { nobody: { orders: true, 'orders.clean': true, 'orders.prepare': true, 'orders.advance': true, 'orders.pay': false } } });
+    const s = F.bqOrderCard(mk());
+    ok(!/class="ocm"|z@example\.com|ME-1|📥 Ирсэн/.test(s) && /ocard-cols solo/.test(s), 'шинэ карт: ажилтанд мөнгө, имэйл, гэрээний дугаар гарахгүй');
+    ok(/href="tel:99112233">📞 Залгах/.test(s) && /Бэлдэх бараа · 1 төрөл/.test(s), 'шинэ карт: ажилтанд «Залгах», «Бэлдэх бараа»');
+    const pri = s.slice(s.indexOf('class="order-foot"'), s.indexOf('class="ord-more"'));
+    ok(/data-bq-scan/.test(pri) && /data-app-note/.test(pri) && /data-bq-advance/.test(pri), 'шинэ карт: ажилтны өдөр тутмын товч ил');
   } finally { KEYS.forEach(k => { st[k] = keep[k]; }); }
 }

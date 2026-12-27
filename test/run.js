@@ -3110,7 +3110,7 @@ function finish() {
   let hp = String(RO());
   eq((hp.match(/<details class="olist-row/g) || []).length, 30, 'хуудаслалт: 1-р хуудас 30 мөр');
   ok(/1–30 \/ 35 захиалга/.test(hp) && /data-opage="2"/.test(hp), 'хуудаслалт: «1–30 / 35» + 2-р хуудасны товч');
-  ok(/· 35 захиалга/.test(hp), 'хуудаслалт: бүлгийн гарчгийн тоо БҮХ жагсаалтаас');
+  ok(/· 35 ноорог/.test(hp), 'хуудаслалт: бүлгийн гарчгийн тоо БҮХ жагсаалтаас');
   st.ordersPage = 2; hp = String(RO());
   eq((hp.match(/<details class="olist-row/g) || []).length, 5, 'хуудаслалт: 2-р хуудас үлдсэн 5');
   st.ordersSearch = '1'; RO(); eq(st.ordersPage, 1, 'хуудаслалт: шүүлт өөрчлөгдвөл 1-р хуудас руу');
@@ -3373,7 +3373,7 @@ function finish() {
     const nx = NX(ro);
     const hS = String(ROW({ o: ro }, 'reserved', today));
     const sum = hS.slice(0, hS.indexOf('</summary>'));
-    ok(!!nx && sum.includes('class="br-pay-btn br-step" data-bq-advance="p3_11" data-to="' + nx.to + '"') && sum.includes('>' + nx.label + '</button>'), 'ажилтан: төлбөрийн оронд дараагийн алхам «' + (nx && nx.label) + '» (картынхтай ижил data-bq-advance)');
+    ok(!!nx && sum.includes('class="br-pay-btn br-step" data-bq-advance="p3_11" data-to="' + nx.to + '"') && sum.includes('>' + F.orderStepBtnText(nx) + '</button>'), 'ажилтан: төлбөрийн оронд дараагийн алхам «' + (nx && nx.label) + '» (картынхтай ижил data-bq-advance)');
     ok(!/data-bq-pay=/.test(sum), 'ажилтан: төлбөр бүртгэх товч гарахгүй');
     ok(!/br-step/.test(String(ROW({ o: mk(12, 'draft', day(1), day(2), { _app: true }) }, 'draft', today))), 'ажилтан: ноорогт алхмын товчгүй');
     vm.runInContext('can = (k) => (k === "orders.pay" || k === "orders.clean" || k === "orders.prepare" || k === "orders.dispatch" || k === "orders.deliver" || k === "orders.advance" || k === "orders.setup") ? false : true;', sandbox);
@@ -30989,4 +30989,17 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
     const pri = s.slice(s.indexOf('class="order-foot"'), s.indexOf('class="ord-more"'));
     ok(/data-bq-scan/.test(pri) && /data-app-note/.test(pri) && /data-bq-advance/.test(pri), 'шинэ карт: ажилтны өдөр тутмын товч ил');
   } finally { KEYS.forEach(k => { st[k] = keep[k]; }); }
+}
+
+// ═══ ЖАГСААЛТАД ГАРАХ / БУЦАЖ ИРЭХ ЦАГ (2026-12-27, ҮАХ захирал) ═══
+{
+  const T = '2026-10-10', W = (x) => String(F.orderRowWhen({ starts_at: '2026-10-10', stops_at: '2026-10-12', note: '⟦RT|9|18⟧', ...x }, T)).replace(/<[^>]*>/g, '');
+  const DL = (km) => '⟦RT|9|18⟧ ' + F.encodeDelivery(km ? 'out' : 'city', km || 0, 1000);
+  eq(W({ status: 'reserved', note: DL() }), '🚚 06:30 гарна', 'мөр: хүргэлт → гарах цаг (карттай ижил тооцоо)');
+  ok(/^🚚 10\/0\d \d\d:\d\d гарна$/.test(W({ status: "ready", note: DL(900) })), 'мөр: холын хүргэлт өмнөх өдөр нь гарвал огноотой');
+  eq([W({ status: 'reserved' }), W({ status: 'ready', note: '' })], ['🏬 09:00 ирж авна', ''], 'мөр: ирж авах, цаггүй бол цаг таамаглахгүй');
+  eq([W({ status: 'rented' }), W({ status: 'delivering', note: '' })], ['↩ 18:00 буцаж ирнэ', '↩ буцаж ирнэ'], 'мөр: гарсан → буцаж ирэх');
+  eq([W({ status: 'rented', stops_at: '2026-10-07' }), W({ status: 'reserved', starts_at: '2026-10-08' })], ['⚠ 3 хоног хоцорсон', '⚠ 2 хоног өнгөрсөн'], 'мөр: хоцорсон хоног компьютерт ч');
+  eq(['draft', 'returned', 'stowed', 'archived', 'canceled'].map(s => W({ status: s })).join(''), '', 'мөр: ноорог, дууссан, цуцалсанд тайлбаргүй');
+  eq(F.orderGroupMix([{ status: 'reserved' }, { status: 'ready' }, { status: 'rented' }, { status: 'draft' }]), '2 гарна, 1 буцаж ирнэ, 1 ноорог', 'бүлэг: гарах, буцаж ирэх тоо');
 }

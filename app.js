@@ -11824,6 +11824,25 @@ function orderRentHint(o, todayStr) {
   }
   return `<span class="br-rhint">↩ ${d.slice(5).replace('-', '/')} буцаж ирнэ</span>`;
 }
+// Мөрийн «хэзээ, юу болох» (2026-12-27, ҮАХ захирал): «🚚 06:30 гарна» · «🏬 10:00 ирж авна» · «↩ 12:00 буцаж ирнэ» · «⚠ 3 хоног хоцорсон».
+// Гарах цаг = `orderDispatchPlan` (карттай ИЖИЛ). Цаггүй захиалгад цаг ТААМАГЛАХГҮЙ. Дууссан/цуцалсан/ноорогт хоосон.
+function orderRowWhen(o, todayStr) {
+  const st = String((o && o.status) || ''), t = parseOrderTimes(o && o.note);
+  const out = ORDER_OUT_ST.has(st);
+  if (!out && !ORDER_PREOUT_ST.has(st)) return '';
+  const day = String((out ? o.stops_at : o.starts_at) || '').slice(0, 10);
+  const late = day && todayStr && day < todayStr ? daysBetween(day, todayStr) : 0;
+  // Хоцорсон/буцах түрээс утсанд төлөвийн хажууд (.br-rhint) аль хэдийн бичигддэг → утсанд давтахгүй
+  const cls = 'br-when' + (st === 'rented' ? ' br-when-w' : '');
+  if (late > 0) return `<span class="${cls} br-when-late">⚠ ${late} хоног ${out ? 'хоцорсон' : 'өнгөрсөн'}</span>`;
+  if (out) return day ? `<span class="${cls} br-when-back">↩ ${t ? _pad2(t.eh) + ':00 ' : ''}буцаж ирнэ</span>` : '';
+  const plan = orderDispatchPlan(o);
+  if (plan) {
+    const s = ubStamp(new Date(plan.needMs).toISOString()), d = s.slice(0, 5);   // холын хүргэлт өмнөх өдөр нь гарч болно
+    return `<span class="${cls}" title="Эвент ${_pad2(t.sh)}:00-д эхэлнэ">🚚 ${d !== day.slice(5) ? d.replace('-', '/') + ' ' : ''}${s.slice(6)} гарна</span>`;
+  }
+  return day && t && !isDeliveryOrder(o) ? `<span class="${cls}">🏬 ${_pad2(t.sh)}:00 ирж авна</span>` : '';   // цаггүй бол «N хоног» хэвээр
+}
 function orderListRow(e, k, todayStr) {
   const o = e.o;
   const rank = orderUrgRank(o, k, todayStr);
@@ -11901,7 +11920,7 @@ function orderListRow(e, k, todayStr) {
   if (!can('orders.pay') && String(o.status) !== 'draft') {
     const _nx = o._app ? orderNextStep(o) : BQ_NEXT[String(o.status || '')];
     const _cap = _nx ? (_nx.cap || 'orders.advance') : null;
-    if (_nx && canStage(_cap)) stepBtn = `<button type="button" class="br-pay-btn br-step" data-bq-advance="${id}" data-to="${escapeHtml(String(_nx.to))}" data-cap="${escapeHtml(_cap)}">${_nx.label}</button>`;
+    if (_nx && canStage(_cap)) stepBtn = `<button type="button" class="br-pay-btn br-step" data-bq-advance="${id}" data-to="${escapeHtml(String(_nx.to))}" data-cap="${escapeHtml(_cap)}">${o._app ? orderStepBtnText(_nx) : _nx.label}</button>`;
   }
   const _d1 = String(o.starts_at || '').slice(5, 10).replace('-', '/');
   const _d2 = String(o.stops_at || '').slice(5, 10).replace('-', '/');
@@ -11944,7 +11963,7 @@ function orderListRow(e, k, todayStr) {
     <span class="br-dates"${(() => {
       const ld = orderLeadDays(o);
       return ld == null ? '' : ` title="Захиалга ${escapeHtml(String(o.created_at || '').slice(0, 10))}-нд ирсэн — арга хэмжээнээс ${ld} хоногийн өмнө"`;
-    })()}><span class="br-dr">${_d1 || '—'}<span class="br-arrow">→</span>${_d2 || '—'}</span>${_unc ? `<span class="br-days br-days-wait">${_waitD ? `${_waitD} хоног хүлээсэн` : 'өнөөдөр ирсэн'}</span>` : _span ? `<span class="br-days">${_span} хоног</span>` : ''}</span>
+    })()}><span class="br-dr">${_d1 || '—'}<span class="br-arrow">→</span>${_d2 || '—'}</span>${_unc ? `<span class="br-days br-days-wait">${_waitD ? `${_waitD} хоног хүлээсэн` : 'өнөөдөр ирсэн'}</span>` : _span ? `<span class="br-days">${_span} хоног</span>` : ''}${orderRowWhen(o, todayStr)}</span>
     <span class="br-amt"${_money && _rev !== _tot ? ` title="Борлуулалт ${escapeHtml(fmtMoney(_rev))} · нийт авах ${escapeHtml(fmtMoney(_tot))} (барьцаа ${escapeHtml(fmtMoney(_depAmt))} багтсан)"` : ''}>${_money ? fmtMoney(_rev) : ''}</span>
     <span class="br-pay-cell">${actBtn || stepBtn || payPill}${_money && depWarn ? `<span class="br-pay-dep">${depWarn}</span>` : ''}</span>
   </summary><div class="olist-detail">${bqOrderCard(o)}</div></details>`;
@@ -12029,7 +12048,13 @@ function orderKeyAt(o) {
 // байна — бүлэг солигдох бүрд шинэ .otable нээгддэг тул гарчиг наалдацтай (sticky) байж чадна.
 // Бүлгийн гарчгийн дэд мөр: «· 12/10, Пүрэв · 5 захиалга» (өнөөдөр/маргаашид огноо + гараг).
 const _OG_WD = ['Ням', 'Даваа', 'Мягмар', 'Лхагва', 'Пүрэв', 'Баасан', 'Бямба'];
-function orderGroupSub(g, todayStr, n) {
+// Огнооны бүлэгт «2 гарна, 1 буцаж ирнэ» (2026-12-27): өглөө юу ачиж, юу хүлээж авахыг гарчгаас шууд харна.
+function orderGroupMix(list) {
+  let out = 0, back = 0, dr = 0;
+  (list || []).forEach(o => { const st = String((o && o.status) || ''); if (ORDER_OUT_ST.has(st)) back++; else if (st === 'draft') dr++; else out++; });
+  return [out ? `${out} гарна` : '', back ? `${back} буцаж ирнэ` : '', dr ? `${dr} ноорог` : ''].filter(Boolean).join(', ');
+}
+function orderGroupSub(g, todayStr, n, mix) {
   let day = '';
   if (g === 'today' || g === 'tomorrow') {
     const d = g === 'today' ? todayStr : addDays(todayStr, 1);
@@ -12037,7 +12062,7 @@ function orderGroupSub(g, todayStr, n) {
     day = `${d.slice(5, 7)}/${d.slice(8, 10)}, ${_OG_WD[wd]} · `;
   }
   if (g === 'uncount') day = 'буцаж ирсэн, нярав тоолоогүй · ';
-  return `· ${day}${n} захиалга`;
+  return `· ${day}${mix || `${n} захиалга`}`;
 }
 // «7 хоног» таб (2026-12-11): бүлэг = ЭХЛЭХ ӨДӨР бүр. Гарчиг: Өнөөдөр / Маргааш / гараг.
 function orderStartDay(o) { return String((o && o.starts_at) || '').slice(0, 10); }
@@ -12064,7 +12089,7 @@ function orderListHtml(shown, todayStr, cap, grouped, headHtml, from) {
       if (g !== cur) {
         cur = g;
         const m = byDay ? orderDayGroupMeta(g, todayStr) : orderGroupInfo(g);
-        const sub = byDay ? (m.dated ? `· ${nOf[g]} захиалга` : `· ${orderDateLabel(g)} · ${nOf[g]} захиалга`) : orderGroupSub(g, todayStr, nOf[g]);
+        const sub = byDay ? (m.dated ? `· ${nOf[g]} захиалга` : `· ${orderDateLabel(g)} · ${nOf[g]} захиалга`) : orderGroupSub(g, todayStr, nOf[g], g === 'today' || g === 'tomorrow' || String(g).startsWith('d:') ? orderGroupMix(shown.filter(x => gOf(x.o) === g).map(x => x.o)) : '');
         out += (open ? '</div>' : '') + `<div class="ogroup ${m.cls}"><span class="og-dot"></span><span class="og-l">${m.label}</span><span class="og-sub">${escapeHtml(sub)}</span></div><div class="otable">${_head()}`;
         open = true;
       }

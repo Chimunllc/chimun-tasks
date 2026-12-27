@@ -82,11 +82,11 @@
        Сүүлийн багана ТОГТМОЛ: «auto» байхад «💵 Төлбөр авах» товчтой мөр
        өргөн, товчгүй мөр 0 болж, 1fr өөр тооцогдон бүх багана мөр бүрт
        өөр байрлалд шилждэг байв (2026-09-04 алдаа). */
-    --otable-cols: 20px 56px minmax(160px, 1fr) 140px 120px 96px 100px 132px;
+    --otable-cols: 20px 56px minmax(160px, 1fr) 140px 120px 112px 100px 132px;
     /* Төлбөрийн товч — «✓ Төлсөн / Дутуу · бүртгэх / + Төлбөр бүртгэх» бүгд ИЖИЛ өргөн */
     --pay-btn-w: 128px;
     --pay-part: color-mix(in srgb, var(--warn) 62%, var(--danger));   /* 2026-12-15: «Дутуу» = улбар шар (шар = Захиалсан) */
-    --otable-cols-side: 20px 56px minmax(96px, 1fr) 124px 112px 92px 100px 128px;   /* зүүн цэстэй үеийн хүснэгт (>1320px) */
+    --otable-cols-side: 20px 56px minmax(96px, 1fr) 124px 112px 108px 100px 128px;   /* зүүн цэстэй үеийн хүснэгт (>1320px) */
     --ord-side-w: 184px;                    /* 2026-12-15: компьютерийн зүүн цэсний өргөн */
     --m-dlv-w: 104px;                       /* утасны картын «Авах хэлбэр» шошгоны өргөн */
 
@@ -5282,6 +5282,11 @@ body:not(.view-task) #new-task-btn { display: none; }
 .ord-attn { color: var(--danger); font-weight: 600; }
 .og-soon .og-dot { background: var(--warn); }
 .og-uncount .og-dot { background: var(--st-site); }
+.br-when { font-size: var(--fs-xs); font-weight: 600; color: var(--text-soft); }
+.br-when-back { color: var(--st-started); }
+.br-when-late { color: var(--warn-ink); }
+.br-when-w.br-when-late { color: var(--danger); }
+.br-days:has(+ .br-when) { display: none; }   /* хоног нь нээсэн картад бий — мөр 3 давхар болохгүй */
 .br-days.br-days-wait { color: var(--warn-ink); font-weight: 600; }
 .og-sub { font-weight: 400; color: var(--muted); }
 .og-closed { color: var(--muted); }
@@ -5513,6 +5518,8 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
   .olist-row > summary .br-status.st-booked { color: color-mix(in srgb, var(--warn) 25%, black); }   /* шар дээр бараан бичвэр */
   .olist-row > summary .br-rhint { display: inline; }
   .olist-row > summary .br-sel { display: none; }
+  .br-when { font-size: var(--fs-sm); }
+  .olist-row > summary .br-when-w { display: none; }   /* түрээсийн тайлбар төлөвийн хажууд (.br-rhint) бий */
   .olist-row > summary .br-sel:not(:empty) ~ .br-mtag { grid-column: 3 / 5; }
   .olist-row.sf-booked > summary { box-shadow: inset 4px 0 0 var(--st-booked); }
   .olist-row.sf-started > summary { box-shadow: inset 4px 0 0 var(--st-started-solid); }

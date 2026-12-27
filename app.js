@@ -8429,6 +8429,12 @@ function discountForFinal(subtotal, finalAmt, vatOn, fixed) {
 }
 // Байнгын үйлчлүүлэгчийн хөнгөлөлт (%). app_config['loyalty_pct'] байвал түүгээр, эс бол 10.
 function loyaltyPct() { const v = Number(state.appConfig && state.appConfig.loyalty_pct); return (v > 0 && v <= 50) ? v : 10; }
+/* Хөнгөлөлт нь ЗӨВХӨН байнгын харилцагчийн автомат хувь мөн үү (2026-12-27, COO).
+   Мөн бол шалтгаан нь өөрөө тодорхой тул цонхоор асуухгүй. Хувийг гараар өөрчилсөн,
+   дүнгээр бичсэн, эсвэл анх удаа захиалж буй хүн бол ХЭВЭЭР асууна. Цэвэр функц. */
+function isLoyaltyOnlyDiscount(type, value, returning, pct) {
+  return !!returning && type === 'pct' && Number(value) > 0 && Number(value) === Number(pct);
+}
 // Тухайн имэйл/утас ӨМНӨ захиалга хийж байсан эсэх (M-Event app_orders + Booqable түүх). draft/цуцлалт тооцохгүй.
 function isReturningCustomer(email, phone, excludeNumber) {
   const e = String(email || '').trim().toLowerCase();
@@ -41594,7 +41600,13 @@ function openNewOrder(editOrder) {
        CLAUDE.md: «Гараар нэмэлт бичүүлдэг боломж ҮХДЭГ» — бүртгэл ажлын
        урсгалыг зогсоох ёсгүй. Цонх гарна, хоосон үлдээвэл Ч ХАДГАЛАГДАНА. */
     let _discWhy = isEdit ? orderDiscountReason(editOrder) : '';
-    if (_manualDiscUsed) {
+    const _loyOnly = _manualDiscUsed && isLoyaltyOnlyDiscount(dtype, dval,
+      isReturningCustomer($('#no-email').value, $('#no-phone').value, isEdit ? editOrder.number : null), _lp);
+    if (_loyOnly) {
+      // Өмнө нь ижил хувьд хүн шалтгаан бичсэн бол түүнийг хадгална, эс бол өөрөө бичнэ
+      const _same = isEdit && editOrder.discount_type === 'pct' && Number(editOrder.discount_value) === _lp;
+      _discWhy = (_same && _discWhy) || `Байнгын харилцагч ${_lp}%`;
+    } else if (_manualDiscUsed) {
       const _ans = await showPrompt(
         `Авто хоногийн хөнгөлөлтөөс ИЛҮҮ ${fmtMoney(discount)} хөнгөлж байна.\n\nЯагаад хямдруулсан бэ? (заавал биш)`,
         { title: '🏷 Хөнгөлөлтийн шалтгаан', placeholder: 'ж: тогтмол харилцагч / харилцагчтай тохирсон', okText: 'Хадгалах', defaultValue: _discWhy });

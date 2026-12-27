@@ -12058,7 +12058,7 @@ function orderListHtml(shown, todayStr, cap, grouped, headHtml, from) {
 //    дуусаагүй ажил (цуцлах хүсэлт, буцаалт, e-barimt, дутуу төлбөр) нүднээс алга болно.
 // Борлуулалтын тооцоо ӨМНӨХТЭЙ ЯГ ИЖИЛ (orderRevenue accrual, ноорог/цуцалсан ороогүй) — зөвхөн хугацаа өөрчлөгдөнө.
 const ORDER_PERIOD_KEYS = ['this', 'prev', 'year', 'all'];
-const ORDER_PERIOD_FREE_TABS = new Set(['cxreq', 'rfq', 'ebq', 'unpaid', 'unsent', 'today', 'tomorrow', 'week', 'att', 'late']);
+const ORDER_PERIOD_FREE_TABS = new Set(['cxreq', 'rfq', 'ebq', 'unpaid', 'unsent', 'today', 'tomorrow', 'week', 'att', 'late', 'out']);
 function orderPrevYm(m) {
   const y = Number(String(m).slice(0, 4)), mo = Number(String(m).slice(5, 7));
   return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
@@ -12378,6 +12378,38 @@ function attachOrdersCalendar(root, opts) {
     state.ordersCalDay = state.ordersCalDay === b.dataset.ocalDay ? '' : b.dataset.ocalDay; render();
   }));
 }
+/* ── ТҮРЭЭСЭНД ГАРСАН ЗАХИАЛГА → «Бараагаар» (2026-12-26, ҮАХ захирал) ────────
+   ⛔ Мөнгөн дүн гарахгүй (жолооч, нярав харна). Захиалгын тоо — дутагдлын тооцоо БИШ. */
+// Хүргэлт, суурилуулалт г.м. үйлчилгээний мөр бараа БИШ
+function orderLineIsGoods(it) {
+  const p = productOf(it);
+  return !!it && !(p ? isService(p) : (_DELIVERY_ITEM_RE.test(String(it.name || '')) || _SETUP_ITEM_RE.test(String(it.name || ''))));
+}
+// Гарсан барааны нийлбэр. Багцыг бүрэлдэхүүнээр нь задална (сандал нь багцаар ч, дангаар ч гарсан байж болно).
+function outGoods(orders) {
+  const by = {};
+  orders.forEach(o => (o.items || []).filter(orderLineIsGoods).forEach(it => {
+    const p = productOf(it), pk = p && isPackage(p) ? packageInfo(p) : null, q = Math.max(1, Number(it.qty) || 1);
+    const parts = pk && pk.parts.length ? pk.parts.map(x => ({ sku: x.sku, name: x.name, qty: x.qty * q }))
+      : [{ sku: (p && p.sku) || it.sku || '', name: (p && p.name) || it.name || '', qty: q }];
+    parts.forEach(x => {
+      const k = String(x.sku || x.name).toLowerCase();
+      const g = by[k] = by[k] || { sku: x.sku, name: x.name, qty: 0, at: {} };
+      g.qty += x.qty;
+      const e = g.at[o.id] = g.at[o.id] || { o, qty: 0 };
+      e.qty += x.qty;
+    });
+  }));
+  return Object.values(by).map(g => ({ ...g, at: Object.values(g.at).sort((a, b) => String(a.o.stops_at || '').localeCompare(String(b.o.stops_at || ''))) }))
+    .sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name));
+}
+function outGoodsHtml(goods) {
+  if (!goods.length) return '<div class="orders-empty"><div class="icon">📦</div><div>Гарсан бараа алга.</div></div>';
+  return `<div class="outg-list">${goods.map(g => `<details class="outg"><summary>${prodThumb(g)}<span class="outg-n">${escapeHtml(g.name)}</span><b class="outg-q">${g.qty.toLocaleString('mn-MN')} ш</b></summary>${g.at.map(x => {
+    const d = String(x.o.stops_at || '').slice(5, 10).replace('-', '/'), no = escapeHtml(String(x.o.number ?? ''));
+    return `<button type="button" class="ui-raw outg-r" data-outg-order="${no}"><span>#${no} ${escapeHtml(orderCustName(x.o) || '')}</span><span>${d ? `↩ ${d} · ` : ''}<b>${x.qty} ш</b></span></button>`;
+  }).join('')}</details>`).join('')}</div>`;
+}
 function renderOrders() {
   // Захиалга = нэгдсэн (app_orders). Нэгдсэн жагсаалтыг: менежер + CEO + ахлах удирдлага (level≥80)
   // + Эрх удирдах самбараар захиалга нээгдсэн роль бүгд бүтнээр харна. (Өмнө зөвхөн canManageOrders
@@ -12443,6 +12475,7 @@ function renderOrders() {
     if (f === 'ebq') return orderNeedsEbarimt(e.o, ebarimtMatchedNos());   // 🧾 e-barimt шивээгүй байгууллага
     if (f === 'att') return orderIsAttention(e.o, todayStr);   // ⚠ буцаж ирээгүй (7+ хоног) эсвэл гараар шилжүүлсэн
     if (f === 'late') return ['over', 'notpick'].includes(orderTimeGroup(e.o, todayStr));   // ирээгүй + аваагүй
+    if (f === 'out') return ORDER_OUT_ST.has(String(e.o.status));   // агуулахаас гарсан, хараахан буцаж байршаагүй (2026-12-26)
     // Захиалсан (утасны шар чип, 2026-12-15) — баталгаажсан, хараахан ГАРААГҮЙ
     if (f === 'booked') return ['reserved', 'preparation', 'prepared', 'cleaning', 'ready'].includes(String(e.o.status));
     const b = bucketOf(e.o.status);
@@ -12464,7 +12497,7 @@ function renderOrders() {
   //   «Илгээгээгүй» таб ч хасав — ноорог мөр өөрөө өнгөөр ялгагдана. Хуучин хадгалсан түлхүүр → доор «Бүгд» рүү буцна.
   // 2026-12-15 (CEO): компьютерт ЗҮҮН ЦЭС бүлэгтэй (grp); утсанд хэвээр чипийн мөр. «Захиалсан» чип — зөвхөн утсанд.
   const _TABS = [{ key: 'all', label: 'Бүгд', grp: 'work' }, { key: 'booked', label: 'Захиалсан', grp: 'work', cls: 'ordv-tab-m ordv-tab-booked' },
-    { key: 'week', label: '7 хоног', grp: 'work' }];
+    { key: 'week', label: '7 хоног', grp: 'work' }, { key: 'out', label: 'Түрээсэнд гарсан захиалга', grp: 'work' }];
   // 2026-12-17 (CEO): «Өнөөдөр» таб хасав — жагсаалтын «Өнөөдөр» бүлгийн гарчиг аль хэдийн хамгийн дээр харагдана.
   //   Хуучин хадгалсан 'today' түлхүүр → доор «Бүгд» рүү буцна (_okKeys). Дэд шүүлтийн код идэвхгүй үлдэв.
   // Гүйцэтгэгчид зөвхөн идэвхтэй ажил — ноорог/төлбөр/архив/цуцалсан бүлэг хэрэггүй
@@ -12525,7 +12558,10 @@ function renderOrders() {
   const _tdSub = state.ordersFilter === 'today' ? (state.ordersTodaySub || '') : '';
   const _tdOut = (e) => String(e.o.starts_at || '').slice(0, 10) === todayStr;
   const _tdBack = (e) => String(e.o.stops_at || '').slice(0, 10) === todayStr;
+  // «Түрээсэнд гарсан захиалга» доторх шүүлт: Бүгд · Хүргэлттэй · Ирж авсан · Бараагаар (нийлбэр)
+  const _outSub = state.ordersFilter === 'out' ? (state.ordersOutSub || '') : '';
   const shown = baseOf(state.ordersFilter).filter(e => matchFilter(e, state.ordersFilter)
+    && (_outSub === 'dlv' ? isDeliveryOrder(e.o) : _outSub === 'pick' ? !isDeliveryOrder(e.o) : true)
     && (_tdSub === 'out' ? _tdOut(e) : _tdSub === 'back' ? _tdBack(e) : true));
 
   const _inArch = _ARCH.some(a => a.key === state.ordersFilter);
@@ -12541,6 +12577,11 @@ function renderOrders() {
     const _tdAll = baseOf('today').filter(e => matchFilter(e, 'today'));
     const _chip = (k, label, n) => `<button type="button" class="ordv-chip${_tdSub === k ? ' on' : ''}" data-otoday="${k}" aria-pressed="${_tdSub === k}">${label}<span class="ordv-chip-n">${n}</span></button>`;
     tabsHtml += `<div class="ordv-sub" role="group" aria-label="Өнөөдрийн шүүлт">${_chip('', 'Бүгд', _tdAll.length)}${_chip('out', 'Өнөөдөр гарах', _tdAll.filter(_tdOut).length)}${_chip('back', 'Өнөөдөр буцаж ирэх', _tdAll.filter(_tdBack).length)}</div>`;
+  }
+  if (state.ordersFilter === 'out') {
+    const _oAll = baseOf('out').filter(e => matchFilter(e, 'out')), _oDlv = _oAll.filter(e => isDeliveryOrder(e.o)).length;
+    const _chip = (k, label, n) => `<button type="button" class="ordv-chip${_outSub === k ? ' on' : ''}" data-oout="${k}" aria-pressed="${_outSub === k}">${label}${n == null ? '' : `<span class="ordv-chip-n">${n}</span>`}</button>`;
+    tabsHtml += `<div class="ordv-sub" role="group" aria-label="Гарсан захиалгын шүүлт">${_chip('', 'Бүгд', _oAll.length)}${_chip('dlv', 'Хүргэлттэй', _oDlv)}${_chip('goods', 'Бараагаар')}${_chip('pick', 'Ирж авсан', _oAll.length - _oDlv)}</div>`;
   }
   // Компьютерт зүүн цэсний «Бусад» дотор (side), утсанд шүүлтийн мөрөнд — хоёулаа ижил бүлгүүд.
   function archMenuOf(side) { return `<details class="oarch${side ? ' oarch-side' : ''}">
@@ -12658,7 +12699,7 @@ function renderOrders() {
   const _pChip = (k, label) => `<button type="button" class="operiod-c${_pr.key === k && !_pOff ? ' on' : ''}" data-operiod="${k}" aria-pressed="${_pr.key === k && !_pOff}">${label}</button>`;
   const _pCustom = !ORDER_PERIOD_KEYS.includes(_pr.key);
   const periodHtml = `<div class="operiod${_pOff ? ' operiod-off' : ''}" role="group" aria-label="Хугацаа"${_pOff ? ' title="Энэ таб хугацаанаас үл хамаарна"' : ''}>${_pChip('this', 'Энэ сар')}${_pChip('prev', 'Өмнөх сар')}${_pChip('year', 'Энэ жил')}${_pChip('all', 'Бүх хугацаа')}<label class="operiod-c operiod-ym${_pCustom && !_pOff ? ' on' : ''}"><span aria-hidden="true">📅</span><select id="orders-period-ym" aria-label="Сар сонгох"><option value="">Сар сонгох</option>${yms.map(m => `<option value="${m}"${_pCustom && _pr.month === m ? ' selected' : ''}>${m}</option>`).join('')}</select></label></div>`;
-  const _sig = [state.ordersFilter, _tdSub, _pr.key, q, payF, depF, custF, state.ordersSort].join('|');
+  const _sig = [state.ordersFilter, _tdSub, _outSub, _pr.key, q, payF, depF, custF, state.ordersSort].join('|');
   if (state._ordersSig !== _sig) { state._ordersSig = _sig; state.ordersPage = 1; }
   const _pages = Math.max(1, Math.ceil(shown.length / ORDER_PAGE_SIZE));
   const _page = Math.min(Math.max(1, Number(state.ordersPage) || 1), _pages);
@@ -12679,7 +12720,7 @@ function renderOrders() {
       _bb('bulk-advance', 'Төлөв солих', _bp('advance'), 'Захиалга бүрийг дараагийн шат руу — шат бүрийн ердийн цонх, эрхийн шалгалттай')}<span class="obulk-sp"></span>${
       state.isCEO ? '<button class="btn btn-sm" id="bulk-restore">↩ Сэргээх</button><button class="btn btn-sm" id="bulk-archive">🗄 Архивлах</button><button class="btn btn-sm btn-danger" id="bulk-delete">🚫 Больсон</button>' : ''}<button class="btn btn-sm" id="bulk-clear">✕ Цэвэрлэх</button></div>`
     : '';
-  const body = shown.length
+  const body = _outSub === 'goods' ? outGoodsHtml(outGoods(shown.map(e => e.o))) : shown.length
     ? cxSum + orderQueueBar() + bulkBar + orderListHtml(shown, todayStr, ORDER_PAGE_SIZE, _wkDay ? 'day' : state.ordersSort === 'smart', otableHead, _from) + pager
     : cxSum + orderQueueBar() + `<div class="orders-empty"><div class="icon">🔍</div><div>Энэ шүүлтэд захиалга алга.</div></div>`;
 
@@ -12959,6 +13000,8 @@ function attachOrdersHandlers() {
 
   // Шүүлтүүр таб + анхаарлын чип → state.ordersFilter
   document.querySelectorAll('[data-otoday]').forEach(el => el.addEventListener('click', () => { state.ordersTodaySub = el.dataset.otoday || ''; render(); }));
+  document.querySelectorAll('[data-oout]').forEach(el => el.addEventListener('click', () => { state.ordersOutSub = el.dataset.oout || ''; render(); }));
+  document.querySelectorAll('[data-outg-order]').forEach(el => el.addEventListener('click', () => openOrderByNumber(el.dataset.outgOrder)));
   document.querySelectorAll('[data-ofilter]').forEach(el => {
     el.addEventListener('click', () => { state.ordersFilter = el.dataset.ofilter; render(); });
   });

@@ -30867,3 +30867,31 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   ok(/payAccrualToday\(/.test(mp), 'scan: «Миний цалин» явж буй сард ажилласан цагаар');
   ok(/pb-sum-base/.test(rs) && /payAccrualRowHtml\(/.test(rs) && /payAccrualRowHtml\(/.test(mp), 'scan: мөрөнд суурь цалин, задаргаанд «Ажилласан» мөр');
 }
+
+// ═══ ТҮРЭЭСЭНД ГАРСАН ЗАХИАЛГА — захиалгын цэсэнд (2026-12-26, ҮАХ захирал) ═══
+{
+  const st = vm.runInContext('state', sandbox);
+  const KEYS = ['appOrders', 'bqOrders', 'products', 'me', 'isCEO', 'memberPerms', 'rolePerms', 'itemAliases', 'ordersFilter', 'ordersOutSub', 'ordersSearch', 'ordersCal', 'ordersPeriod', 'ordersPay', 'ordersDep', 'ordersCust', 'ordersSort', 'ordersPage', 'view'];
+  const keep = {}; KEYS.forEach(k => { keep[k] = st[k]; });
+  try {
+    const D = (n) => F.addDays(F.todayStr(), n);
+    const O = (number, status, s, e, x) => ({ id: 'o' + number, number, status, starts_at: D(s), stops_at: D(e), customer: 'Зочин ' + number, phone: '99112233', paid_mnt: 777000, total_mnt: 777000, note: '', items: [{ sku: 'S1', name: 'Сандал', qty: 10, price: 555 }], ...x });
+    const A = { delivery_address: 'Баянгол 5-р хороо' };
+    Object.assign(st, { itemAliases: {}, isCEO: false, me: 'nobody', rolePerms: {}, memberPerms: { nobody: { orders: true, 'orders.deliver': true, 'orders.pay': false } }, bqOrders: [], view: 'orders', ordersFilter: 'out', ordersSearch: '', ordersCal: false, ordersPeriod: 'this', ordersPay: '', ordersDep: '', ordersCust: '', ordersSort: 'smart' });
+    st.products = [{ id: 'S1', sku: 'S1', name: 'Сандал' }, { id: 'P1', sku: 'P1', name: 'Багц', type: 'package', bundle_items: [{ sku: 'S1', qty: 4 }] }, { id: 'V1', sku: 'V1', name: 'Оператор', type: 'service' }];
+    st.appOrders = [O(9001, 'reserved', 0, 1, A), O(9002, 'delivering', 1, 2, A), O(9005, 'rented', -3, -1, A),
+      O(9006, 'rented', -1, 0, { items: [{ sku: 'P1', name: 'Багц', qty: 2 }, { sku: 'V1', name: 'Оператор', qty: 1 }, { name: '2 талдаа Хүргэлт', qty: 1 }], delivery_address: '' }),
+      O(9007, 'rented', -90, -80), O(9008, 'stowed', -3, -1, A), O(9009, 'canceled', 0, 1, A)];
+    const seen = (sub) => { st.ordersOutSub = sub; const h = F.renderOrders(); return [h, st.appOrders.map(o => o.number).filter(n => new RegExp('data-row-oid="o' + n + '"').test(h))]; };
+    eq(seen('')[1], [9002, 9005, 9006, 9007], 'гарсан: агуулахаас явсан бүгд (сарын чипээс үл хамаарна), байршуулсан/цуцалсан/гараагүй орохгүй');
+    ok(/data-ofilter="out"[^>]*>Түрээсэнд гарсан захиалга<span class="ordv-tab-n">4</.test(seen('')[0]), 'гарсан: зүүн цэсэнд тоотойгоо');
+    eq(seen('dlv')[1], [9002, 9005, 9006], 'гарсан: «Хүргэлттэй» шүүлт (хаягтай эсвэл хүргэлтийн мөртэй)');
+    eq(seen('pick')[1], [9007], 'гарсан: «Ирж авсан» шүүлт');
+    const g = F.outGoods(st.appOrders.filter(o => ['delivering', 'rented'].includes(o.status)));
+    eq(g.map(x => [x.name, x.qty, x.at.length]), [['Сандал', 38, 4]], 'гарсан бараа: багц задарч нийлнэ, үйлчилгээ/хүргэлтийн мөр орохгүй');
+    const gh = F.outGoodsHtml(g);
+    ok(/38 ш/.test(gh) && !/₮|777|555|undefined|NaN|⟦/.test(gh), 'гарсан бараа: мөнгөн дүн, хоосон утга гарахгүй');
+    ok(seen('goods')[0].includes('outg-list') && !seen('goods')[1].length, 'гарсан: «Бараагаар» дарахад барааны жагсаалт');
+    st.ordersFilter = 'all'; ok(!/data-oout=/.test(F.renderOrders()), 'гарсан: дэд шүүлт бусад табад гарахгүй');
+  } finally { KEYS.forEach(k => { st[k] = keep[k]; }); }
+}

@@ -5240,7 +5240,7 @@ body:not(.view-task) #new-task-btn { display: none; }
   .ordv-grp { display: flex; flex-direction: column; }
   .ordv-grp + .ordv-grp { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border); }
   .ordv-grp-h { display: block; padding: var(--space-1) var(--space-2); font-size: var(--fs-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-  .ordv-tabs .ordv-tab { justify-content: space-between; width: 100%; min-height: 34px; margin: 0; padding: 6px var(--space-2); border-bottom: none; border-radius: var(--r-md); text-align: left; }
+  .ordv-tabs .ordv-tab { justify-content: space-between; width: 100%; min-height: 34px; margin: 0; padding: 6px var(--space-2); border-bottom: none; border-radius: var(--r-md); text-align: left; white-space: normal; }
   .ordv-tabs .ordv-tab.on { background: color-mix(in srgb, var(--ord-primary) 10%, var(--panel)); }
   .ordv-tabs .ordv-tab-m:not(.ordv-tab-booked) { display: none; }
   /* «Захиалсан» компьютерт ч (2026-12-17, CEO) — зүүн цэсэнд бусад мөртэй ижил хэлбэр (утсанд шар чип хэвээр) */
@@ -12122,3 +12122,10 @@ select.no-asar-len {
 .modal .we-chips .sa-help-chip { padding: 9px 14px; font-size: var(--fs-md); }
 .we-photo { margin-top: var(--space-2); }
 .modal .ps-lv .ps-opt { margin: 0; }
+/* «Түрээсэнд гарсан захиалга» → Бараагаар (2026-12-26) */
+.outg { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg); margin-bottom: var(--space-2); font-size: var(--fs-md); color: var(--text); }
+.outg > summary { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); cursor: pointer; list-style: none; }
+.outg-n { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+.outg-q { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.outg-r { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; min-height: 40px; padding: var(--space-2) var(--space-3); border: none; border-top: 1px solid var(--border); background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.outg-r > span:last-child { white-space: nowrap; color: var(--muted); }

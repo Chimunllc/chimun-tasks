@@ -5381,6 +5381,12 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
 .br-pay-btn.br-step:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
 .order-foot .btn.ofb-step { background: transparent; border: 1px solid color-mix(in srgb, var(--text) 35%, transparent); color: var(--text); }
 .order-foot .btn.ofb-step:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.ocard-go { display: none; }   /* ≤640px-д нээгдэнэ — доорх media-аас ӨМНӨ байх ёстой */
+/* 2026-12-27: картын дараагийн алхам = ГАНЦ дүүрэн товч (төлбөр дутуу бол дүүрэн нь «Төлбөр бүртгэх»). Жагсаалтынх хүрээтэй хэвээр. */
+.order-foot .btn.ofb-step { order: 2; }
+.order-foot > .ord-more:not([open]) { order: -1; }
+.order-foot .btn.ofb-step.ofb-go { background: var(--ord-primary); border-color: var(--ord-primary); color: var(--on-primary); font-weight: 700; }
+.order-foot .btn.ofb-step.ofb-go:hover { background: color-mix(in srgb, var(--ord-primary) 88%, black); }
 .ocnt-m { display: none; }
 /* Барьцаа — нэрний доорх шошгоос Төлбөрийн нүд рүү (товчны доор жижиг) */
 .br-pay-dep { display: flex; }
@@ -5527,6 +5533,13 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
   .olist-row > summary .br-dates { margin-left: calc(21px + var(--space-2)); }
   /* Нээсэн карт: #дугаар + төлөв + авах хэлбэр дээд мөрөнд аль хэдийн байна — давхар гаргахгүй */
   .olist-detail .order-head-l > .order-no, .olist-detail .order-head-l > .order-st, .olist-detail .order-head-l > .br-dlv { display: none; }
+  /* 2026-12-27: гарах цаг бүтэн өргөнөөр дээр, залгах/зураг ба дараагийн алхам том товч */
+  .ocard-top > .dsp-need { order: -1; flex: 1 1 100%; justify-content: center; }
+  .ocard-tel, .ocard-map { display: none; }
+  .ocard-go { display: flex; gap: var(--space-2); margin: var(--space-2) 0; }
+  .ocard-go > .btn { flex: 1 1 0; text-decoration: none; min-height: var(--tap); display: flex; align-items: center; justify-content: center; }
+  .order-foot > .btn.ofb-step { flex: 1 1 100%; min-height: var(--tap); }
+  .order-foot > .ord-more:not([open]) { order: 1; }
 }
 .otab { font-family: inherit; font-size: 13px; font-weight: 500; color: var(--muted); background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 9px 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; transition: color .12s; }
 .otab:hover { color: var(--text); }
@@ -12051,26 +12064,37 @@ select.no-asar-len {
 .ocard-map:first-child::before { content: '📍 '; }
 .ocard-map { font-size: var(--fs-sm); font-weight: 600; color: var(--ord-primary); }
 .oi-noamt .oi-amt { display: none; }
-.order-card > .order-period { font-size: var(--fs-md); margin: var(--space-2) 0; }
-.ocm { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin: var(--space-2) 0; }
-.ocm-c { padding: var(--space-2) 10px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.ocm-c:last-child { border-right: 0; }
-.ocm-c small { font-size: var(--fs-xs); color: var(--muted); }
-.ocm-c strong { font-size: var(--fs-md); font-weight: 700; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ocm-c strong.ocm-ok { color: var(--ok); }
+.ocm { display: flex; flex-direction: column; }
+.ocm-r { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+.ocm-r small { flex: 1 1 auto; font-size: var(--fs-md); color: var(--text-soft); }
+.ocm-r strong { font-size: var(--fs-md); font-weight: 700; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ocm-tot strong { font-size: var(--fs-lg); font-weight: 800; }
+.ocm-r strong.ocm-ok { color: var(--ok-ink); }
+.ocm-r strong.ocm-un { color: var(--warn-ink); }
 .ocm-ded { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .ocm-owe { font-size: var(--fs-xs); font-weight: 600; color: var(--warn-ink); background: var(--warn-soft); border-radius: var(--r-sm); padding: 1px 6px; align-self: flex-start; white-space: nowrap; }
-.ocm-c .ocm-st { align-self: flex-start; font-size: var(--fs-xs); }
+.ocm-r .ocm-st { font-size: var(--fs-xs); }
 .ocard-stage { display: flex; align-items: center; gap: var(--space-2); background: var(--panel-hover); border-radius: 8px; padding: 6px var(--space-2); font-size: var(--fs-sm); color: var(--muted); margin: var(--space-2) 0; }
 .ocard-stage b { color: var(--text); }
 .ocard-stage-ph { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); cursor: pointer; flex-shrink: 0; }
 .ocard-more { margin: var(--space-2) 0; }
 .ocard-more-s { cursor: pointer; font-size: var(--fs-sm); font-weight: 600; color: var(--ord-primary); padding: var(--space-1) 0; min-height: 32px; display: flex; align-items: center; }
+.ocard-more-s::before { content: '▸'; margin-right: var(--space-1); }
+.ocard-more[open] > .ocard-more-s::before { content: '▾'; }
 .ocard-more-b { padding: var(--space-1) 0 0 var(--space-2); border-left: 2px solid var(--border); }
-@media (max-width: 480px) {
-  .ocm-c { padding: 6px var(--space-2); }
-  .ocm-c strong { font-size: var(--fs-sm); }
-}
+/* ── 2026-12-27 (ҮАХ захирал): зүүн = бараа, баруун = мөнгө, бичиг. Багтахгүй бол өөрөө нэг баганад орно (breakpoint-гүй) ── */
+.ocard-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.ocard-id { flex: 1 1 260px; min-width: 0; }
+.ocard-top > .dsp-need { font-size: var(--fs-md); padding: 6px var(--space-3); border-radius: var(--r-md); color: var(--warn-ink); background: var(--warn-soft); }
+.ocard-top .order-period { font-size: var(--fs-md); margin: var(--space-1) 0; }
+.ocard-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--space-2) var(--space-6); margin-top: var(--space-2); }
+.ocard-cols.solo { grid-template-columns: minmax(0, 1fr); }
+.ocard-l, .ocard-r { min-width: 0; }
+.ocard-l .order-items-det { margin-top: 0; }
+.ocard-h, .ocard-l .order-items-toggle { font-size: var(--fs-sm); font-weight: 700; color: var(--muted); padding: 4px 0; }
+.ocard-r > .ebq-box { border: none; border-bottom: 1px solid var(--border); border-radius: 0; background: none; color: var(--text-soft); font-size: var(--fs-md); padding: var(--space-2) 0; margin: 0; }
+.oi-ph-svc { display: flex; align-items: center; justify-content: center; }
+.oi-ph-svc::before { content: none; }
 
 /* ═══ «Миний ажил» — онооны нимгэн мөр (2026-12-17). Дарвал бүтэн `.tp-card` нээгдэнэ. ═══ */
 #task-top:empty { display: none; }

@@ -14614,6 +14614,43 @@ need(['orderCustType']);
   eq(lo('pct', 0, true, 0), false, 'хөнгөлөлтгүй: хамаарахгүй');
 }
 
+// ━━━ ДАВТАН ЗАХИАЛГА — утсаар бөглөх, хуучин захиалгаас шинээр (2026-12-28) ━━━
+{
+  const F = sandbox, prev = vm.runInContext('state.products', sandbox);
+  eq(F.phoneKeys('+976 9911-2233, 88112233'), ['99112233', '88112233'], 'давтан: утасны хэлбэр үл хамаарна');
+  eq(F.phoneKeys('9911'), [], 'давтан: дутуу дугаараар хайхгүй');
+  const ci = o => `⟦CI|${JSON.stringify(o)}⟧`;
+  const os = [
+    { id: 'a', number: 1, customer: 'Б.Тест', phone: '99112233', email: 'old@x.mn', status: 'archived', created_at: '2026-01-01', note: ci({ ovog: 'Болд', reg: '1234567', company: 'Тест ХХК', ctype: 'org' }) },
+    { id: 'b', number: 2, customer: 'Б.Тест', phone: '+976 99112233', email: 'new@x.mn', status: 'returned', created_at: '2026-06-01', note: '' },
+    { id: 'c', number: 3, customer: 'Г.Өөр', phone: '99112233', status: 'draft', created_at: '2026-03-01', note: '' },
+    { id: 'd', number: 4, customer: 'У.Устсан', phone: '99112233', status: 'deleted', created_at: '2026-09-01', note: '' },
+  ];
+  const ppl = F.customersByPhone(os, '99112233');
+  eq(ppl.map(p => p.name), ['Б.Тест', 'Г.Өөр'], 'давтан: хүнээр бүлэглэнэ, устгасан орохгүй, шинэ нь эхэнд');
+  eq(ppl.map(p => p.active), [2, 0], 'давтан: ноорог «захиалсан»-д тоологдохгүй');
+  const c = F.customerPrefill(ppl[0].orders);
+  eq([c.ovog, c.ner, c.email, c.reg, c.company], ['Болд', 'Тест', 'new@x.mn', '1234567', 'Тест ХХК'], 'давтан: талбар бүрд хамгийн сүүлийн хоосон биш утга');
+  eq(F.customerPrefill([{ customer: 'John Smith', note: '' }]).ner, '', 'давтан: кирилл биш нэр бөглөгдөхгүй');
+
+  F.__rp = [
+    { sku: 'R1', name: 'Сандал', type: 'rental', price: 1500, deposit: 500, qty_mevent: 100, qty_nomaad: 0, qty_chimun: 0 },
+    { sku: 'R2', name: 'Ширээ', type: 'rental', price: 7000, qty_mevent: 10, qty_nomaad: 0, qty_chimun: 0 },
+    { sku: 'R3', name: 'Хуучин', type: 'rental', price: 7000, qty_mevent: 0, qty_nomaad: 0, qty_chimun: 0 },
+  ];
+  vm.runInContext('state.products = __rp', sandbox);
+  const src0 = { items: [{ sku: 'R1', name: 'Сандал', qty: 40, price: 1000, deposit: 9 }, { sku: 'R2', name: 'Ширээ', qty: 5, price: 7000 }, { sku: 'R3', name: 'Хуучин', qty: 1, price: 1 }, { sku: 'ZZ', name: 'Байхгүй', qty: 1, price: 1 }] };
+  const before = JSON.stringify(src0), rep = F.repeatOrderItems(src0);
+  eq(rep.items.map(x => [x.sku, x.qty, x.price]), [['R1', 40, 1500], ['R2', 5, 7000]], 'давтан: тоо хуучнаараа, үнэ каталогийнх');
+  eq(rep.items[0].deposit, 500, 'давтан: барьцаа ч каталогийнх');
+  eq(rep.priced, [{ name: 'Сандал', was: 1000, now: 1500 }], 'давтан: үнийн зөрүү ил');
+  eq(rep.gone, ['Хуучин', 'Байхгүй'], 'давтан: түрээслэхгүй болсон бараа ил, чимээгүй алга болохгүй');
+  eq(JSON.stringify(src0), before, 'давтан: хуучин захиалга өөрчлөгдөхгүй');
+  vm.runInContext('state.products = __rp0', Object.assign(sandbox, { __rp0: prev }));
+  ok(F.orderPrimaryActions({ status: 'archived' }, {}).includes('repeat'), 'давтан: дууссан захиалгад товч ил');
+  ok(!F.orderPrimaryActions({ status: 'reserved' }, {}).includes('repeat'), 'давтан: явж буйд «Бусад» дотор');
+}
+
 // ━━━ SCAN: ХӨНГӨЛӨЛТ ЧИМЭЭГҮЙ ХАЯГДАХГҮЙ (2026-09-22) ━━━
 {
   const at = src.indexOf('function openNewOrder');

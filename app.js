@@ -25457,18 +25457,18 @@ function linkedExpenseSum(type, id) {
 /* ── БАРЬЦАА БУЦААХ ГҮЙЛГЭЭНИЙ УТГА (2026-09-11) ─────────────────────────────
    Ажилтан утгыг ГАРААР бичихэд захиалгын дугаар/нэр андуурч, харилцагч төлбөрөө
    танихгүй болдог. Тиймээс автоматаар үүсгэж, хуулах товч тавина.
-   Формат нь хэрэглэгчийн заасан: «Барьцаа буцаалт / Захиалга №1470 / Ч.Амри».
-   ⚠ Банкны утгын урт хязгаартай тул 90 тэмдэгтэд тааруулж НЭРИЙГ л хасна
-     (дугаар нь хамгийн чухал — тэр үргэлж бүтэн үлдэнэ). ── */
-const REFUND_MEMO_MAX = 90;
-function depositRefundMemo(number, customer) {
-  const base = 'Барьцаа буцаалт / Захиалга №' + String(number == null || number === '' ? '—' : number);
-  const nm = String(customer || '').replace(/\s+/g, ' ').trim();
-  if (!nm) return base;
-  const full = base + ' / ' + nm;
-  if (full.length <= REFUND_MEMO_MAX) return full;
-  const room = REFUND_MEMO_MAX - base.length - 3;      // ' / '
-  return room >= 3 ? (base + ' / ' + nm.slice(0, room)).trim() : base;
+   Формат (2026-12-30, ҮАХ захирал): «Захиалга 1470 барьцаа буцаалт» — богино, нэргүй.
+   ⚠ «барьцаа» үг + дугаар хоёр ЗААВАЛ үлдэнэ: хуулга (`depositMatchForStmt`) эдгээрээр захиалгад холбоно. ── */
+const REFUND_MEMO_MAX = 90;   // банкны утгын урт (худалдан авалтын утга `poTransferMemo` ашиглана)
+function depositRefundMemo(number, what) {
+  return 'Захиалга ' + String(number == null || number === '' ? '—' : number) + ' ' + (what || 'барьцаа буцаалт');
+}
+/* Буцаан олгох ЦОНХНЫ утга — юу буцааж байгаагаас хамаарна (2026-12-28, ҮАХ захирал).
+   ⛔ Барьцаа ОРООГҮЙ буцаалтад «барьцаа» гэж бичихгүй: хуулга оруулахад `depositMatchForStmt`
+     тэр үгээр нь барьцаа буцаалт (5810) гэж таньж, барьцааг буцаасан болгоно. */
+function refundMemoFor(o, depAmt, restAmt) {
+  const what = depAmt > 0 ? (restAmt > 0 ? 'барьцаа, төлбөр буцаалт' : 'барьцаа буцаалт') : 'төлбөр буцаалт';
+  return depositRefundMemo(o.number, what);
 }
 /* Шилжүүлэгчийн БАНК — баримтын PDF-ээс уншсан («Хаан»/«Голомт»), paid_ref-ийн
    утга хэсэгт `банк:X` гэж бичигдэнэ. Хуучин бичлэгт байхгүй тул хоосон буцна.
@@ -42320,7 +42320,7 @@ function bqOrderCard(o) {
       .map(r => ({ acct: r.acct.trim(), sender: (r.sender || '').trim(), bank: refundBankOf(r.memo) }))
     : [];
   // Гүйлгээний утга — захиалга тутамд ганц (гараар бичихгүй, дарж хуулна)
-  const _depMemo = _depOpen ? depositRefundMemo(o.number, o.customer) : '';
+  const _depMemo = _depOpen ? depositRefundMemo(o.number) : '';
   const depAcctHtml = !_depOpen ? '' : (
     (_depAccts.length
       ? `<div class="dep-acct-row">${_depAccts.map(a => `<button type="button" class="dep-acct" data-copy-text="${escapeHtml(a.acct)}" data-copy-label="Дансны дугаар хууллаа" title="Дарж дансны дугаарыг хуулна">💳 Буцаах данс: <b>${escapeHtml(a.acct)}</b>${a.bank ? ` · ${escapeHtml(a.bank)}` : ''}${a.sender ? ` · ${escapeHtml(a.sender)}` : ''} ⧉</button>`).join('')}</div>`
@@ -43994,6 +43994,10 @@ function openRefundModal(oid, force) {
       <div class="rf-src-t">💳 Орлого орсон данс — ЭНЭ данс руу буцаана</div>
       ${srcAccts.map(a => `<button type="button" class="rf-src-row" data-rf-copy="${escapeHtml(a.acct)}"><span class="rf-src-a">${escapeHtml(a.acct)}</span><span class="rf-src-n">${escapeHtml(a.sender || '')}</span><span class="rf-src-c">⧉ хуулах</span></button>`).join('')}
     </div>` : ''}
+    <div class="rf-src">
+      <div class="rf-src-t">📝 Гүйлгээний утга — банкны шилжүүлэгт хуулж тавина</div>
+      <button type="button" class="rf-src-row" id="rf-memo" title="Дарж гүйлгээний утгыг хуулна"><span class="rf-memo-v"></span><span class="rf-src-c">⧉ хуулах</span></button>
+    </div>
     <label class="dmg-amt-l">Буцаах дүн (₮)</label>
     <input id="rf-amount" type="text" inputmode="numeric" class="ui-raw money-input" value="0">
     <div id="rf-diff" class="rf-diff" hidden></div>
@@ -44034,6 +44038,7 @@ function openRefundModal(oid, force) {
   // НИЙТ − БАРЬЦАА = зөрүү/илүү төлөлт. Хоёрын ялгааг ХАРУУЛНА — нэг
   // гүйлгээгээр хоёуланг нь илгээсэн тохиолдолд хүн буруу бичвэл өр чимээгүй үлдэнэ.
   const syncSplit = () => {
+    syncMemo();
     if (!depEl) return;
     const tot = moneyVal(amtEl), dp = Math.min(moneyVal(depEl), depLeft, tot);
     if (moneyVal(depEl) > dp) depEl.value = moneyFmtInput(dp);
@@ -44042,14 +44047,22 @@ function openRefundModal(oid, force) {
       : `🔒 Барьцаа: <b>${fmtMoney(dp)}</b> · ↩ Зөрүү/илүү төлөлт: <b>${fmtMoney(rest)}</b>`
         + (rest > 0 && overAmt <= 0 ? ` <span class="rf-rest-w">⚠ Захиалга дээр илүү төлөлт алга — бараа хассан бол урьд «✎ Засах»-аар захиалгын дүнг бууруулна</span>` : '');
   };
+  // 📝 Гүйлгээний утга — дүнгийн задаргааг (барьцаа / зөрүү төлбөр) дагаж өөрчлөгдөнө
+  const memoEl = modal.querySelector('#rf-memo');
+  const syncMemo = () => {
+    const tot = moneyVal(amtEl), dp = depEl ? Math.min(moneyVal(depEl), tot) : 0;
+    // Дүн хоосон үед цонхны үндсэн зорилгоор: барьцаа буцаах боломжтой бол барьцаа
+    memoEl.querySelector('.rf-memo-v').textContent = refundMemoFor(o, tot > 0 ? dp : (depEl ? 1 : 0), Math.max(0, tot - dp));
+  };
+  memoEl.addEventListener('click', () => copyText(memoEl.querySelector('.rf-memo-v').textContent, 'Гүйлгээний утга хууллаа'));
   amtEl.addEventListener('input', () => { amtEl.dataset.touched = '1'; syncDiff(); syncSplit(); });
   depEl?.addEventListener('input', syncSplit);
   // Авто-бөглөлт: барьцаа + илүү төлөлтийн нийлбэр гаргаж өгнө — хүн засаж болно
   if (depLeft > 0 || overAmt > 0) {
     amtEl.value = moneyFmtInput(Math.min(paid, depRefundable + overAmt));
     if (depEl) depEl.value = moneyFmtInput(depRefundable);
-    syncSplit();
   }
+  syncSplit();
   modal.querySelector('#rf-pdf').addEventListener('change', async (e) => {
     const f = (e.target.files || [])[0]; e.target.value = ''; if (!f) return;
     modal._file = f;

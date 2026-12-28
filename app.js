@@ -12893,6 +12893,7 @@ function attachOrdersHandlers() {
     state.ordersSelected = new Set();
     showToast(`${ids.length} захиалга сэргээлээ`, 'success', 2800); render();
   });
+  document.querySelectorAll('[data-app-repeat]').forEach(b => b.addEventListener('click', () => openRepeatOrder((state.appOrders || []).find(x => String(x.id) === String(b.dataset.appRepeat)))));
   document.querySelectorAll('[data-app-edit]').forEach(b => b.addEventListener('click', () => {
     const ao = (state.appOrders || []).find(x => String(x.id) === String(b.dataset.appEdit)); if (ao) openNewOrder(ao);
   }));
@@ -41042,7 +41043,162 @@ function validateOrderContact({ customer, phone, email, noEmail }) {
   return null;
 }
 
-function openNewOrder(editOrder) {
+/* ━━━ ДАВТАН ЗАХИАЛГА (2026-12-28, ҮАХ захирал) ━━━━━━━━━━━━━━━━━━━━━━━━
+   1) Утас бичихэд өмнөх захиалгаас харилцагчийн мэдээлэл бөглөгдөнө.
+   2) «🔁 Дахин захиалах» — хуучин захиалгын БАРАА, тоо, хүргэлтээр шинэ НООРОГ нээнэ.
+   ⛔ ХУУЛАХГҮЙ: огноо, үнэ (каталогийн ӨНӨӨДРИЙН үнэ), хөнгөлөлт, барьцаа, төлбөр, төлөв, зураг, тэмдэглэл —
+      хуучнаас чимээгүй дагавал дүн, нөөц худал болно. Үнийн зөрүү, байхгүй болсон барааг ИЛ хэлнэ.
+   ⚠ Доорх гурав нь цэвэр функц — тестлэгдэнэ. */
+function phoneKeys(v) {
+  return String(v || '').split(/[,;\/]/).map(x => x.replace(/\D/g, '')).filter(d => d.length >= 8).map(d => d.slice(-8));
+}
+// Утсаар өмнөх захиалгуудыг ХҮНЭЭР нь бүлэглэнэ (нэг дугаараас өөр хүн захиалсан байж болно). Шинэ нь эхэнд.
+function customersByPhone(orders, phone) {
+  const k = phoneKeys(phone)[0]; if (!k) return [];
+  const at = o => String(o.created_at || o.starts_at || '');
+  const by = new Map();
+  (orders || []).filter(o => o && o.status !== 'deleted' && phoneKeys(o.phone).includes(k) && String(o.customer || '').trim())
+    .sort((a, b) => at(a) < at(b) ? 1 : at(a) > at(b) ? -1 : 0)
+    .forEach(o => { const n = String(o.customer).trim().toLowerCase().replace(/\s+/g, ' '); if (!by.has(n)) by.set(n, []); by.get(n).push(o); });
+  return [...by.values()].map(list => ({ name: String(list[0].customer).trim(), orders: list, active: list.filter(_orderActive).length }));
+}
+// Талбар бүрд хамгийн СҮҮЛД бичигдсэн хоосон биш утга. Монголоор бичигдээгүй нэрийг бөглөхгүй (хадгалахад хориотой).
+function customerPrefill(orders) {
+  const list = orders || [], pick = f => { for (const o of list) { const v = String(f(o) || '').trim(); if (v) return v; } return ''; };
+  const nm = o => splitPersonName(o.customer, custInfoOf(o.note));
+  const okName = (v, kind) => mnNameErr(v, kind) ? '' : v;
+  return {
+    ovog: pick(o => { const v = nm(o).ovog; return String(v).length > 1 ? okName(v, 'ovog') : ''; }) || pick(o => okName(nm(o).ovog, 'ovog')),
+    ner: pick(o => okName(nm(o).ner, 'ner')),
+    phone: pick(o => o.phone), email: pick(o => o.email),
+    company: pick(o => custInfoOf(o.note).company), reg: pick(o => custInfoOf(o.note).reg),
+    contact: pick(o => { const c = custInfoOf(o.note); return c.contact || [c.fb, c.viber].filter(Boolean).join(' · '); }),
+    ctype: list.length ? orderCustType(list[0]) : 'person',
+  };
+}
+// Хуучин захиалгын мөр → ӨНӨӨДРИЙН каталогийн мөр. gone = каталогт байхгүй/түрээслэхгүй болсон, priced = үнэ нь өөрчлөгдсөн.
+function repeatOrderItems(o) {
+  const items = [], gone = [], priced = [], addons = new Map();
+  const src = (o && o.items) || [];
+  src.forEach(it => { const p = productOf(it); if (isPackage(p)) packageAddons(p).forEach(a => { if (!addons.has(a.sku)) addons.set(a.sku, { pkg: p, a }); }); });
+  src.forEach(it => {
+    const qty = Number(it && it.qty) || 0; if (qty <= 0) return;
+    const p = productOf(it);
+    if (!p || !isRentable(p)) {
+      const m = !p && typeof resolveItemSku === 'function' ? resolveItemSku(it) : null;
+      if (!(m && m.how === 'skip')) gone.push(String(it.name || it.sku || '?'));   // skip = «бараа биш» мөр (хүргэлт г.м.)
+      return;
+    }
+    // Багцын санал болгосон нэмэлт нь каталогийнхоос ӨӨР, тогтмол үнэтэй
+    const ad = itemBundleDays(it) && !it.campbd ? addons.get(p.sku) : null;
+    const line = ad ? { ...addonOrderItem(ad.pkg, ad.a, p, 1), qty } : orderItemFromProduct(p, qty);
+    const ex = items.find(x => x.sku === line.sku);
+    if (ex) { ex.qty += qty; return; }
+    items.push(line);
+    const was = Number(it.price) || 0;
+    if (was !== line.price) priced.push({ name: line.name, was, now: line.price });
+  });
+  return { items: applyCampBundleDays(items), gone, priced };
+}
+// Карт дээрх товч — каталог ачаалагдаагүй бол эхлээд татна (эс бөгөөс бүх бараа «байхгүй» болно)
+async function openRepeatOrder(o) {
+  if (!o || !canSeeOrderBoard()) return;
+  if (!state.products || !state.products.length) await loadProductsCatalog();
+  if (!state.products || !state.products.length) { showToast('Барааны жагсаалт ачаалж чадсангүй — дахин оролдоно уу', 'error', 4000); return; }
+  openNewOrder(null, { from: o });
+}
+
+// ━━━ Давтан захиалга — утсаар бөглөх + хуучин захиалгаас (дүрэм: `customersByPhone` дээрх тайлбар) ━━━
+function bindRepeatForm({ $, items, from, renderItems, renderCatalog, recalc, checkLoyalty }) {
+  let _repFrom = null, _repSpan = 0, _stopTouched = false;
+  const _auto = {};   // талбар → БИДНИЙ бөглөсөн утга. Хүн өөрөө бичсэнийг хэзээ ч дарахгүй.
+  let _repKey = '', _repWho = 0, _repOff = '';
+  const FLD = { ovog: '#no-ovog', ner: '#no-ner', email: '#no-email', company: '#no-company', reg: '#no-reg', contact: '#no-contact' };
+  const put = (k, sel, v) => {
+    const el = $(sel); if (!el) return;
+    if (el.value && el.value !== _auto[k]) return;
+    if (el.value === v) return;
+    el.value = v; _auto[k] = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const fill = (who) => {
+    const c = who ? customerPrefill(who.orders) : { ctype: 'person' };
+    Object.keys(FLD).forEach(k => put(k, FLD[k], c[k] || ''));
+    // Талбаруудын ДАРАА — РД/байгууллагын нэр арилсны дараа л сонгогчийн түгжээ тайлагдана
+    const ct = $('#no-ctype'); if (ct && !ct.disabled) { ct.value = c.ctype; ct.dispatchEvent(new Event('change')); }
+    const ld = $('#no-lead'), lv = who && who.active ? 'repeat' : '';
+    if (ld && (!ld.value || ld.value === _auto.lead)) { ld.value = lv; _auto.lead = lv; }
+    checkLoyalty(true);
+  };
+  const setDelivery = (o) => {
+    const d = parseDelivery(o.note) || { zone: 'pickup', km: 0 };
+    $('#no-delivkm').value = d.km || ''; $('#no-addr').value = o.delivery_address || ''; $('#no-maps').value = custInfoOf(o.note).maps || '';
+    $('#no-setup').checked = d.zone !== 'pickup' && orderNeedsSetup(o);
+    $('#no-delivzone').value = d.zone; $('#no-delivzone').dispatchEvent(new Event('change'));
+  };
+  const applyRepeat = async (o, ask) => {
+    if (ask && items.length && !(await showConfirm(`Сонгосон ${items.length} барааг #${o.number}-ын бараагаар солих уу?`, { title: 'Дахин захиалах', okText: 'Солих' }))) return;
+    const rep = repeatOrderItems(o);
+    items.length = 0; rep.items.forEach(x => items.push(x));
+    _repFrom = o;
+    const s = String(o.starts_at || '').slice(0, 10), e = String(o.stops_at || '').slice(0, 10);
+    _repSpan = s && e ? Math.max(0, _daysBetween(s, e)) : 0;
+    const t = parseOrderTimes(o.note); if (t) { $('#no-start-h').value = String(t.sh); $('#no-stop-h').value = String(t.eh); }
+    if (!_stopTouched && $('#no-start').value) $('#no-stop').value = addDays($('#no-start').value, _repSpan);
+    setDelivery(o);
+    const L = [`🔁 <b>#${escapeHtml(o.number)}</b>-ын бараа, хүргэлтээр бөглөлөө. Үнэ нь <b>өнөөдрийн үнэ</b>. Огноо, хаягаа шалгана уу.`];
+    if (rep.priced.length) L.push('💰 Үнэ өөрчлөгдсөн: ' + rep.priced.map(x => `${escapeHtml(x.name)} ${fmtMoney(x.was)} → <b>${fmtMoney(x.now)}</b>`).join(' · '));
+    if (rep.gone.length) L.push('⛔ Одоо түрээслэхгүй, оруулаагүй: ' + rep.gone.map(escapeHtml).join(', '));
+    if (Number(o.discount_value) > 0) L.push(`🏷 Өмнөх хөнгөлөлт (${o.discount_type === 'pct' ? Number(o.discount_value) + '%' : fmtMoney(o.discount_value)}) хуулагдаагүй`);
+    const nb = $('#no-rep-note'); nb.innerHTML = L.map(x => `<div>${x}</div>`).join(''); nb.hidden = false;
+    renderItems(); renderCatalog(); recalc();
+  };
+  const lookup = () => {
+    const box = $('#no-rep'), key = phoneKeys($('#no-phone').value)[0] || '';
+    if (key !== _repKey) { _repKey = key; _repWho = 0; _repOff = ''; }
+    const ppl = customersByPhone(state.appOrders, key), who = ppl[_repWho];
+    if (!who) { box.hidden = true; box.innerHTML = ''; fill(null); return; }
+    if (_repOff !== key) fill(who);
+    const last = who.orders.filter(o => (o.items || []).length).slice(0, 3);
+    box.innerHTML = `<div class="no-rep-h"><span>🔁 <b>${escapeHtml(who.name)}</b> · ${who.active ? `өмнө ${who.active} захиалсан` : 'өмнө бүртгэлтэй'}</span>${_repOff === key ? '' : '<button type="button" class="btn" data-rep-off>Бөглөснийг арилгах</button>'}</div>
+      ${ppl.length > 1 ? `<div class="no-rep-who">Энэ дугаараар ${ppl.length} нэр бүртгэлтэй: ${ppl.map((p, i) => `<button type="button" class="btn${i === _repWho ? ' btn-primary' : ''}" data-rep-who="${i}">${escapeHtml(p.name)}</button>`).join('')}</div>` : ''}
+      ${last.map(o => `<div class="no-rep-row"><span><b>#${escapeHtml(o.number)}</b> · ${escapeHtml(String(o.starts_at || '').slice(0, 10))} · ${escapeHtml(o.items.map(it => `${it.name} ×${it.qty}`).join(', '))}</span><button type="button" class="btn" data-rep-use="${escapeHtml(o.id)}">Энэ бараагаар</button></div>`).join('')}`;
+    const ad = who.orders.find(o => String(o.delivery_address || '').trim());
+    if (ad) box.insertAdjacentHTML('beforeend', `<div class="no-rep-row"><span>📍 Өмнөх хаяг: ${escapeHtml(ad.delivery_address)}</span><button type="button" class="btn" data-rep-addr="${escapeHtml(ad.id)}">Энэ хаягаар</button></div>`);
+    box.hidden = false;
+  };
+  $('#no-rep').addEventListener('click', e => {
+    const w = e.target.closest('[data-rep-who]'), u = e.target.closest('[data-rep-use]'), a = e.target.closest('[data-rep-addr]');
+    if (e.target.closest('[data-rep-off]')) { _repOff = _repKey; fill(null); lookup(); }
+    else if (w) { _repWho = +w.dataset.repWho; _repOff = ''; lookup(); }
+    else if (a) { const o = (state.appOrders || []).find(x => String(x.id) === a.dataset.repAddr); if (o) setDelivery(o); }
+    else if (u) { const o = (state.appOrders || []).find(x => String(x.id) === u.dataset.repUse); if (o) applyRepeat(o, true); }
+  });
+  $('#no-phone').addEventListener('input', () => { if ((phoneKeys($('#no-phone').value)[0] || '') !== _repKey) lookup(); });
+  $('#no-stop').addEventListener('change', () => { _stopTouched = true; });
+  $('#no-start').addEventListener('change', () => {
+    if (!_repFrom || _stopTouched || !$('#no-start').value) return;
+    $('#no-stop').value = addDays($('#no-start').value, _repSpan);
+    renderCatalog(); renderItems(); recalc();
+  });
+  if (from) {
+    $('#no-start').value = ''; $('#no-stop').value = '';   // огноог ЗААВАЛ шинээр сонгоно
+    const fk = phoneKeys(from.phone)[0];
+    $('#no-phone').value = fk || String(from.phone || '');
+    if (fk) {
+      const nm = String(from.customer || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      _repKey = fk; _repWho = Math.max(0, customersByPhone(state.appOrders, fk).findIndex(p => p.name.toLowerCase().replace(/\s+/g, ' ') === nm));
+      lookup();
+    } else fill({ orders: [from], active: _orderActive(from) ? 1 : 0 });
+    if (!$('#no-email').value) $('#no-email-none').checked = true;
+    applyRepeat(from, false);
+  }
+  // Хадгалахын өмнө: давтан захиалгад огноо ЗААВАЛ (хоосон бол алдааны бичвэр, бэлэн бол '')
+  return { dateErr: () => !_repFrom ? '' : !$('#no-start').value || !$('#no-stop').value ? 'Шинэ захиалгын огноог сонгоно уу'
+    : $('#no-stop').value < $('#no-start').value ? 'Дуусах огноо эхлэхээс өмнө байна' : '' };
+}
+
+function openNewOrder(editOrder, opt) {
   if (!canSeeOrderBoard()) {
     showToast('Танд захиалга үүсгэх эрх алга', 'warn', 3000); return;
   }
@@ -41093,6 +41249,8 @@ function openNewOrder(editOrder) {
   const _saleTot = isEdit ? (Number(editOrder.total_mnt) || 0) : 0;
   const hourOpts = (sel) => Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === sel ? ' selected' : ''}>${_pad2(h)}:00</option>`).join('');
   const _sec = (t) => `<div class="no-sec">${t}</div>`;
+  // Утас: шинэ захиалгад ЭХЭНД (бичмэгц өмнөх мэдээлэл бөглөгдөнө), засварт хуучин байрандаа
+  const _phoneFld = `<label class="no-lbl">Утас <span class="no-req">*</span><input id="no-phone" type="tel" inputmode="numeric" value="${escapeHtml(isEdit ? (editOrder.phone || '') : '')}" placeholder="8 оронтой дугаар"></label>`;
 
   const modal = document.createElement('div');
   modal.className = 'modal-bg open';
@@ -41108,9 +41266,10 @@ function openNewOrder(editOrder) {
     <div class="no-col no-col-a">
     ${_sec('Харилцагч')}
     <div class="no-fields">
+      ${isEdit ? '' : _phoneFld + '<div id="no-rep" class="no-rep no-wide" hidden></div>'}
       <label class="no-lbl">Овог <span class="no-req">*</span><input id="no-ovog" value="${escapeHtml(_nm0.ovog)}" placeholder="Овог (монголоор)" autocapitalize="words" lang="mn"></label>
       <label class="no-lbl">Нэр <span class="no-req">*</span><input id="no-ner" value="${escapeHtml(_nm0.ner)}" placeholder="Нэр (монголоор)" autocapitalize="words" lang="mn"><span class="no-hint" id="no-name-show"></span></label>
-      <label class="no-lbl">Утас <span class="no-req">*</span><input id="no-phone" type="tel" inputmode="numeric" value="${escapeHtml(isEdit ? (editOrder.phone || '') : '')}" placeholder="8 оронтой дугаар"></label>
+      ${isEdit ? _phoneFld : ''}
       <label class="no-lbl">Имэйл <span class="no-req">*</span><input id="no-email" type="email" value="${escapeHtml(isEdit ? (editOrder.email || '') : '')}" placeholder="Имэйл"><label class="no-noemail"><input type="checkbox" id="no-email-none"${isEdit && !(editOrder.email || '') ? ' checked' : ''}> Имэйлгүй</label></label>
       <label class="no-lbl">Төрөл<select id="no-ctype"><option value="person"${_ctype0 === 'org' ? '' : ' selected'}>👤 Хувь хүн</option><option value="org"${_ctype0 === 'org' ? ' selected' : ''}>🏢 Байгууллага</option></select></label>
       <label class="no-lbl" id="no-company-wrap"${_ctype0 === 'org' ? '' : ' style="display:none;"'}>Байгууллага<input id="no-company" value="${escapeHtml(_autoCompany)}" placeholder="ХХК нэр"></label>
@@ -41154,6 +41313,7 @@ function openNewOrder(editOrder) {
     </div>
     <div class="no-col no-col-b">
     ${_sec('Бараа')}
+    <div id="no-rep-note" class="no-rep-note" hidden></div>
     ${_locked ? '' : `<button type="button" class="btn btn-primary no-addbtn" id="no-pickopen">＋ Бараа сонгох</button>`}
     <div style="font-size:var(--fs-xs);color:var(--muted);margin-bottom:4px;">Сонгосон бараа (<span id="no-itemn">0</span>)</div>
     <div id="no-items" style="margin-bottom:8px;"></div>
@@ -41216,7 +41376,7 @@ function openNewOrder(editOrder) {
 
   const catalog = $('#no-catalog');
   // Сонгосон огнооны мужид сул үлдэгдэл — каталог/сонгосон мөр дээр шууд харагдана
-  const availOf = (name) => { try { return availabilityFor(name, $('#no-start').value, $('#no-stop').value, isEdit ? editOrder.number : null); } catch (e) { return null; } };
+  const availOf = (name) => { if (!$('#no-start').value || !$('#no-stop').value) return null; try { return availabilityFor(name, $('#no-start').value, $('#no-stop').value, isEdit ? editOrder.number : null); } catch (e) { return null; } };
   const availHtml = (a) => a ? `<div class="no-tile-av${a.avail <= 0 ? ' none' : (a.avail <= 2 ? ' low' : '')}">${a.avail <= 0 ? 'сул алга' : a.avail + ' сул'}</div>` : '';
   function renderCatalog() {
     if (!catalog) return;
@@ -41538,11 +41698,13 @@ function openNewOrder(editOrder) {
     el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
   });
   recalc();
+  const _rep = isEdit ? null : bindRepeatForm({ $, items, from: opt && opt.from, renderItems, renderCatalog, recalc, checkLoyalty });
   if (_locked) { ['#no-start', '#no-start-h', '#no-disctype', '#no-discval', '#no-vat', '#no-deposit'].forEach(s => { const el = $(s); if (el) { el.disabled = true; el.style.opacity = '.55'; el.style.cursor = 'not-allowed'; el.title = 'Гарсан/төлөгдсөн — өөрчлөгдөхгүй'; } }); }
 
   $('#no-save').onclick = async (e) => {
     const btn = e.currentTarget;   // await-аас өмнө барьж авна (currentTarget нь async дараа null болно)
     if (!items.length) { showToast('Бараа сонгоно уу', 'warn'); return; }
+    if (_rep && _rep.dateErr()) { showToast(_rep.dateErr(), 'warn'); $('#no-start')?.focus(); return; }
     // ⛔ Овог, нэр ЗААВАЛ, зөвхөн монголоор — гэрээнд «А.Бат» хэлбэрээр гарна.
     const _nmErr = mnNameErr($('#no-ovog').value, 'ovog') ? ['ovog', mnNameErr($('#no-ovog').value, 'ovog')]
       : (mnNameErr($('#no-ner').value, 'ner') ? ['ner', mnNameErr($('#no-ner').value, 'ner')] : null);
@@ -41989,6 +42151,7 @@ function bqOrderCard(o) {
         const _docOk = can('orders.pay') || state.isCEO;
         add('contract', _docOk && st !== 'canceled' && (o.items && o.items.length) ? `<button class="btn ofb" data-app-contract="${id}">📜 Гэрээ</button>` : '');
         add('edit', appEditable ? `<button class="btn ofb" data-app-edit="${id}">✎ Засах</button>` : '');
+        add('repeat', canSeeOrderBoard() && (o.items && o.items.length) ? `<button class="btn ofb" data-app-repeat="${id}" title="Ижил бараагаар, өөр огноонд шинэ захиалга нээнэ">🔁 Дахин захиалах</button>` : '');
         add('quote', _docOk && st !== 'canceled' && (o.items && o.items.length) ? `<button class="btn ofb" data-app-quote="${id}">📄 Үнийн санал</button>` : '');
         add('invoice', st !== 'draft' && st !== 'canceled' && st !== 'deleted' && (o.items && o.items.length) && (can('orders.pay') || state.isCEO) ? `<button class="btn ofb" data-app-invoice="${id}" title="Төлбөрийн нэхэмжлэх — PDF татна">🧾 Нэхэмжлэх</button>` : '');
         // ⛔ цуцлах/устгах ҮРГЭЛЖ «Бусад» дотор — санамсаргүй дарагдахгүй. «↩ Сэргээх» (цуцалсан/больсон) нь
@@ -49433,6 +49596,8 @@ function orderPrimaryActions(o, ctx) {
   // Хугацаа хэтэрсэн / Анхаарах (2026-12-20, COO): хаах товчнууд ил
   if (ctx.late) out.push('attn');
   if (ctx.att) out.push('damage', 'lossClose');
+  // Дууссан захиалга дээр «Дахин захиалах» ил, явж буй дээр «Бусад» дотор
+  if (!ctx.staff && out.length < 4 && ORDER_DONE_ST.has(String((o && o.status) || ''))) out.push('repeat');
   return out;
 }
 function orderDiscountReason(o) {

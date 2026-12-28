@@ -4103,6 +4103,8 @@ body {
   }
 }
 /* Confirm/prompt-д close X товч хэрэггүй — Болих товч аль хэдийн байна */
+/* Баталгаажуулах/асуух цонх нь ДУУДСАН цонхныхоо ДЭЭР гарна — захиалгын формын ард нуугдаж «товч ажиллахгүй» мэт байв (2026-12-28) */
+#confirm-modal, #prompt-modal { z-index: 9700; }
 #confirm-modal .modal-close-x,
 #prompt-modal .modal-close-x {
   display: none !important;
@@ -6917,6 +6919,14 @@ details.recon-fold[open] > summary::before { content: '▾'; }
 .no-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .no-fields .no-wide { grid-column: 1 / -1; }
 .no-col { min-width: 0; }
+/* Давтан захиалга — утсаар олдсон харилцагч, өмнөх захиалгууд */
+.no-rep { min-width: 0; background: var(--ok-soft); border: 1px solid var(--ok); border-radius: var(--r-md); padding: var(--space-2) var(--space-3); font-size: var(--fs-sm); }
+.no-rep .btn { flex: none; font-size: var(--fs-xs); padding: var(--space-1) var(--space-2); }
+.no-rep-h, .no-rep-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.no-rep-row { border-top: 1px solid var(--border); margin-top: var(--space-2); padding-top: var(--space-2); }
+.no-rep-row > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.no-rep-note { font-size: var(--fs-sm); line-height: 1.6; background: var(--panel-hover); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--space-2) var(--space-3); margin-bottom: var(--space-2); }
+.no-rep-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-top: var(--space-2); }
 .no-box { background: transparent; padding: 0; margin-bottom: 10px; }
 .no-inline { display: flex; gap: var(--space-1); margin-top: 3px; }
 .no-inline > input { flex: 1; margin-top: 0; }

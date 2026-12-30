@@ -17195,6 +17195,20 @@ async function swFetchTests() {
   const f = RC();
   ok(f.indexOf('Д.Сараа') > 0 && f.indexOf('Б.Болд') < 0, 'харилцагч: хайлт шүүнэ');
 
+  // 50 мөрөөр хуваах (2026-12-30): бүгдийг нэг дор зурахгүй, хайлт БҮГДЭЭС
+  st._custQ = ''; st._custN = 0;
+  st.customers = Array.from({ length: 120 }, (_, i) => ({ id: 'p' + i, name: 'Хүн' + i, phone: '8800' + (1000 + i) }));
+  const cnt = h => (h.match(/data-cu="/g) || []).length;
+  eq(cnt(RC()), 50, 'харилцагч: эхний 50 мөр');
+  ok(/id="cu-more"[^>]*>Дараагийн 50/.test(RC()), 'харилцагч: «Дараагийн 50» товч');
+  st._custN = 150;
+  eq(cnt(RC()), 120, 'харилцагч: бүгд нээгдэнэ');
+  ok(RC().indexOf('cu-more') < 0, 'харилцагч: үлдээгүй бол товч алга');
+  st._custN = 0; st._custQ = 'Хүн119';
+  eq(cnt(RC()), 1, 'харилцагч: хайлт 50-аас цаашхыг ч олно');
+  st._custQ = '';
+  eq(vm.runInContext('custLastText', sandbox)('2025-12-25', '2026-12-30'), '2025-12-25', 'харилцагч: өмнөх оны огноо жилтэй');
+
   st.customers = null;
   ok(/Ачаалж байна/.test(RC()), 'харилцагч: ачаалж байх үед хоосон дэлгэц гарахгүй');
   st.customers = saved.cu; st.appOrders = saved.ao; st._custQ = saved.q;

@@ -18363,7 +18363,7 @@ async function swFetchTests() {
       ok(/Хүлээн аваагүй бараа алга/.test(withPerm({ N: { 'purchases.receive': true } }, false, () => F.poRecvBlockHtml())), 'Тойм блок: хоосон үед ч «алга» гэж ил хэлнэ');
       const srcD = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
       const dash = srcD.slice(srcD.indexOf('function renderDashboard()'), srcD.indexOf('function renderDashboard()') + 4000);
-      ok(/\$\{poRecvBlockHtml\(\)\}/.test(dash) && dash.indexOf('missedBlockHtml()') < dash.indexOf('poRecvBlockHtml()') && dash.indexOf('poRecvBlockHtml()') < dash.indexOf('ordersCalendarHtml('), 'scan: Тоймд «хүлээн аваагүй бараа» блок (дуудлагын дараа, календарийн өмнө)');
+      ok(/\$\{dashFold\(_tiles, 'po', poRecvBlockHtml\(\)\)\}/.test(dash) && dash.indexOf('missedBlockHtml()') < dash.indexOf('poRecvBlockHtml()') && dash.indexOf('poRecvBlockHtml()') < dash.indexOf('ordersCalendarHtml('), 'scan: Тоймд «хүлээн аваагүй бараа» блок (дуудлагын дараа, календарийн өмнө)');
       ok(/data-po-recv/.test(srcD) && /openPoReceiveModal\(el\.dataset\.poRecv\)/.test(srcD), 'scan: Тоймоос шууд хүлээн авах цонх нээгдэнэ');
 
       // Цонхыг ҮНЭХЭЭР ажиллуулна (хуурамч цонх): мөр бүрийн карго, дутуу ирэлт, эрхгүй хүн нээж чадахгүй
@@ -23431,17 +23431,23 @@ async function swFetchTests() {
     sandbox.stuckBlockHtml = () => F.dashOkCard('stuck', '<div class="rv-card stk-card stk-ok">✓ Гацсан захиалга алга</div>');
     sandbox.missedBlockHtml = () => F.dashOkCard('missed', '<div class="rv-card mcd-card mcd-ok">✓ Буцаж залгах дуудлага алга</div>');
     sandbox.poRecvBlockHtml = () => '';   // харах эрхгүй
-    sandbox.arBlockHtml = () => '<div class="rv-card stk-card">💰 Авлага нэхэх 2</div>';   // хоосон биш
+    sandbox.arBlockHtml = () => '<div class="rv-card stk-card">💰 Авлага нэхэх <span class="rv-sum">2 хүн</span></div>';   // хоосон биш
     st.me = '99000001'; st.appOrders = []; st.tasks = [tk('z', { assignee: '99000001', due: vm.runInContext('todayStr()', sandbox) })];
     let h = '', err = '';
     try { h = vm.runInContext('renderDashboard()', sandbox); } catch (e) { err = String(e && e.message || e); }
     eq(err, '', 'Тойм бүтэц: зурахад алдаа гарахгүй');
-    ok(/dash-allok/.test(h) && /✓ Хэвийн — гацсан 0 · .*дуудлага 0/.test(h) && !/бараа 0/.test(h) && !/авлага 0/.test(h), 'Тойм бүтэц: хоосон + харж буй блок л нэг мөрөнд');
+    ok(!/dash-allok/.test(h) && /data-dtile="ar" aria-expanded="false"[^>]*>.*?<b class="dtile-n">2<\/b>/.test(h) && !/data-dtile="stuck"/.test(h), 'Тойм бүтэц: хийх зүйлтэй блок л тоон хавтан, 0-тэй нь гарахгүй');
+    { const ar = sandbox.arBlockHtml; sandbox.arBlockHtml = () => ''; const h0 = vm.runInContext('renderDashboard()', sandbox); sandbox.arBlockHtml = ar;
+      ok(/dash-allok/.test(h0) && /✓ Хэвийн — гацсан 0 · .*дуудлага 0/.test(h0) && !/бараа 0/.test(h0) && !/авлага 0/.test(h0), 'Тойм бүтэц: хийх зүйл огт байхгүй үед л «Хэвийн» нэг мөр (харж буй блокууд)'); }
     ok(!/Гацсан захиалга алга/.test(h) && !/Буцаж залгах дуудлага алга/.test(h), 'Тойм бүтэц: тусдаа «алга» карт гарахгүй');
-    ok(/💰 Авлага нэхэх 2/.test(h), 'Тойм бүтэц: хоосон биш блок өмнөх шигээ');
+    ok(!/💰 Авлага нэхэх/.test(h), 'Тойм бүтэц: жагсаалт эхэндээ хаалттай');
+    st.dashTile = 'ar'; { const ho = vm.runInContext('renderDashboard()', sandbox); st.dashTile = '';
+      ok(/💰 Авлага нэхэх/.test(ho) && /data-dtile="ar" aria-expanded="true"/.test(ho), 'Тойм бүтэц: хавтан дарахад ИЖИЛ блок (товчнууд хэвээр) нээгдэнэ'); }
+    { const m0 = sandbox.missedBlockHtml; st.dashTile = 'missed'; sandbox.missedBlockHtml = () => '<div class="mcd-card"><span class="rv-sum">3 · x</span></div>'; const hm = vm.runInContext('renderDashboard()', sandbox); sandbox.missedBlockHtml = m0; st.dashTile = '';
+      ok(/data-mcd-go="1"><span class="dtile-l">📵[^<]*<\/span><b class="dtile-n">3</.test(hm) && !/mcd-card/.test(hm), 'Тойм бүтэц: дуудлагын хавтан өөрийн хуудас руу'); }
     ok(!/<!--dash-ok-->/.test(h), 'Тойм бүтэц: тэмдэглэгээ үлдэхгүй');
-    ok(/dash-me/.test(h) && /📅 Өнөөдөр <b>1<\/b>/.test(h) && /data-me-go="mine"/.test(h), 'Тойм бүтэц: «Миний өнөөдөр» тоо, дарахад Миний ажил');
-    ok(h.indexOf('dash-me') < h.indexOf('dash-idea-go') && h.indexOf('dash-idea-go') < h.indexOf('dash-allok'), 'Тойм бүтэц: дээд мөр (өнөөдөр + санал) → хэвийн мөр');
+    ok(/dash-me/.test(h) && /<b class="dtile-n">1<\/b><span class="dtile-g">1 өнөөдөр/.test(h) && /data-me-go="mine"/.test(h), 'Тойм бүтэц: «Миний өнөөдөр» тоо, дарахад Миний ажил');
+    ok(h.indexOf('dash-idea-go') > 0 && h.indexOf('dash-idea-go') < h.indexOf('dash-tiles') && h.indexOf('dash-tiles') < h.indexOf('dash-top') && !/<!--dash-tiles-->/.test(h), 'Тойм бүтэц: санал → тоон хавтан → бусад');
     eq(st._dashOkSink, null, '⛔ Тойм бүтэц: зурсны дараа цуглуулагч цэвэрлэгдэнэ (бусад дэлгэцэд «алга» карт хэвээр)');
   } finally {
     names.forEach(k => { sandbox[k] = own[k]; });
@@ -23628,7 +23634,7 @@ async function swFetchTests() {
   const fs2 = require('fs'), path2 = require('path');
   const src = fs2.readFileSync(path2.join(__dirname, '..', 'app.js'), 'utf8');
   const d = src.slice(src.indexOf('function renderDashboard()'), src.indexOf('function renderDashboard()') + 8000);
-  ok(/<!--dash-ok-->\s*\$\{smsgBlockHtml\(\)\}/.test(d), 'scan: Тоймд «✉ Мессеж» карт');
+  ok(/<!--dash-ok-->\s*\$\{_msgNew \? smsgBlockHtml\(\) : ''\}/.test(d) && /\$\{_msgNew \? '' : smsgBlockHtml\(\)\}/.test(d), 'scan: Тоймд «✉ Мессеж» карт — шинэтэй бол дээр, үгүй бол доор');
   ok(/taskPromises\.push\(loadProductsCatalog\(\), loadEvaluations\(\), loadStaffMessages\(\)\)/.test(src) && /\n\s*loadStaffMessages\(\);\s+\/\/ ✉/.test(src), 'scan: апп нээхэд + шинэчлэлт бүрд мессеж татна');
   ok(/data-smsg-open\]'\)\.forEach/.test(src) && /data-smsg-write\]'\)\.forEach/.test(src), 'scan: мессежийн товч холбогдсон');
   const sqlPath = path2.join(__dirname, '..', 'db', 'staff_messages.sql');
@@ -24062,7 +24068,7 @@ async function swFetchTests() {
   eq(err, '', 'Тойм: зурахад алдаа гарахгүй');
   ok(/dash-top-ym/.test(html) && /dash-top-n/.test(html), 'Тойм: шилдэг гүйцэтгэгчийн карт оноотой зурагдана');
   ok(/Тест Ажилтан/.test(html), 'Тойм: оноогүй үндсэн ажилтан ч картад гарна');
-  ok(/stk-card/.test(html), 'Тойм: гацсан захиалгын карт зурагдана (гацаагүй үед ч)');
+  ok(/dash-tiles/.test(html), 'Тойм: тоон хавтангийн мөр зурагдана');
   ok(!/Миний ажил/.test(html), 'Тойм: зурагдсан хуудсанд «Миний ажил» алга');
   ok(!/Авах үлдсэн төлбөр/.test(html), 'Тойм: зурагдсан хуудсанд авлагын карт алга');
   ok(!/Миний дуусгасан/.test(html), 'Тойм: зурагдсан хуудсанд 7 хоногийн график алга');
@@ -25094,9 +25100,9 @@ async function swFetchTests() {
   let h = '', err = '';
   try { h = vm.runInContext('ideaCreditsHtml()', sandbox); } catch (e) { err = String(e && e.message || e); }
   eq(err, '', 'хэрэгжсэн санал: карт алдаагүй зурагдана');
-  ok(/ic-card/.test(h) && /Б\.Бат/.test(h) && /data-ic-write/.test(h), 'хэрэгжсэн санал: нэр ба «Санал бичих» товч');
+  ok(/ic-card/.test(h) && /Б\.Бат/.test(h) && !/data-ic-write/.test(h), 'хэрэгжсэн санал: нэр (бичих товч Тоймын дээр ганц)');
   vm.runInContext('state.ideaCredits = [];', sandbox);
-  ok(/ic-empty/.test(vm.runInContext('ideaCreditsHtml()', sandbox)), 'хэрэгжсэн санал: хоосон үед ч урьсан карт гарна');
+  eq(vm.runInContext('ideaCreditsHtml()', sandbox), '', 'хэрэгжсэн санал: хоосон үед карт гарахгүй (2026-12-30, ҮАЗ)');
   vm.runInContext('state.ideaCredits = undefined;', sandbox);
   const d = src.slice(src.indexOf('function renderDashboard()'), src.indexOf('function renderDashboard()') + 6000);
   ok(d.indexOf('dash-top') > 0 && d.indexOf('ideaCreditsHtml()') > d.indexOf('dash-top'), 'Тойм: хэрэгжсэн санал шилдэг гүйцэтгэгчийн дараа');

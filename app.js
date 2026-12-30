@@ -5274,6 +5274,7 @@ function renderTaskList() {
     wrap.querySelectorAll('[data-po-go]').forEach(el => el.addEventListener('click', () => { if (!canSeePurchases()) return; state.view = 'purchases'; state._poTab = 'ordered'; render(); }));
     wrap.querySelectorAll('[data-po-recv]').forEach(el => el.addEventListener('click', (e) => { e.stopPropagation(); openPoReceiveModal(el.dataset.poRecv); }));
     wrap.querySelectorAll('[data-ic-write]').forEach(el => el.addEventListener('click', () => { state.view = 'ideas'; render(); }));
+    wrap.querySelectorAll('[data-dtile]').forEach(el => el.addEventListener('click', () => { state.dashTile = state.dashTile === el.dataset.dtile ? '' : el.dataset.dtile; render(); }));
     wrap.querySelectorAll('[data-me-go]').forEach(el => el.addEventListener('click', () => { state.view = 'mine'; render(); }));
     wrap.querySelectorAll('[data-smsg-open]').forEach(el => el.addEventListener('click', () => smsgOpenById(el.dataset.smsgOpen)));
     wrap.querySelectorAll('[data-smsg-write]').forEach(el => el.addEventListener('click', () => smsgOpenCompose()));
@@ -35566,11 +35567,10 @@ function ideaCreditsHtml() {
       + `<div class="ic-title">${escapeHtml(g.title)}</div></div>`
       + `<span class="ic-st">${escapeHtml(label + prog)}</span></div>`;
   };
+  if (!rows.length) return '';   // хоосон карт гаргахгүй — бичих товч Тоймын хамгийн дээр байгаа (2026-12-30, ҮАЗ)
   return `<div class="ic-card">
     <div class="ic-head">💡 Хэрэгжсэн санал <span class="ic-sum">энэ сар · ${rows.length}</span></div>
-    ${rows.length ? rows.map(row).join('')
-      : `<div class="ic-empty">Энэ сар батлагдсан санал алга. Компанид тулгарсан асуудал, сайжруулах санаагаа бичээрэй — захирал батлавал энд нэрээрээ гарна.</div>`}
-    <button type="button" class="btn ic-go" data-ic-write>✍ Санал бичих</button>
+    ${rows.map(row).join('')}
   </div>`;
 }
 function renderIdeas() {
@@ -38151,6 +38151,22 @@ async function stuckWriteReason(orderId) {
    болдог байв. Нээлттэй/хаалттай байдал `state.dashMore`-д (render() дахин зурахад
    хүн нээсэн жагсаалт хаагдахгүй). */
 const DASH_LIST_SHOW = 3;
+/* ── ТОЙМЫН ТООН ХАВТАН (2026-12-30, ҮАЗ) ── Гацсан/дуудлага/бараа/авлагын урт жагсаалт эхний 2 дэлгэцийг эзэлдэг байв.
+   Одоо дээр нь ТОО, дарахад ИЖИЛ блок (бүх товчтойгоо: «Шалтгаан бичих», «Залгасан», «Хүлээн авах») тэр дор нээгдэнэ.
+   ⛔ Тоог ДАХИН БОДОХГҮЙ — блокийн өөрийн толгойн `.rv-sum`-аас уншина (хавтан ↔ жагсаалт зөрөхгүй). Дуудлага = өөрийн хуудас руу. */
+const DASH_TILES = { stuck: ['⏳ Гацсан захиалга', 'Жагсаалт'], missed: ['📵 Залгаагүй дуудлага', 'Дуудлагын хуудас'], po: ['📦 Хүлээн аваагүй бараа', 'Жагсаалт'], ar: ['💰 Нэхэх авлага', 'Жагсаалт'] };
+function dashFold(tiles, key, html) {
+  if (!html) return '';
+  tiles.push({ key, n: (/class="rv-sum">(\d+)/.exec(html) || [])[1] || '…' });
+  return key !== 'missed' && state.dashTile === key ? html : '';
+}
+function dashTilesHtml(tiles) {
+  const t = (tiles || []).map(({ key, n }) => {
+    const [label, go] = DASH_TILES[key], open = state.dashTile === key;
+    return `<button type="button" class="ui-raw dtile${open ? ' on' : ''}" ${key === 'missed' ? 'data-mcd-go="1"' : `data-dtile="${key}" aria-expanded="${open}"`}><span class="dtile-l">${label}</span><b class="dtile-n">${n}</b><span class="dtile-g">${key === 'missed' ? go + ' ›' : open ? 'Хаах ▴' : go + ' ▾'}</span></button>`;
+  }).join('');
+  return `<div class="dash-tiles">${myTodayHtml()}${t}</div>`;
+}
 function dashListHtml(key, rows, show) {
   const n = show || DASH_LIST_SHOW;
   if (rows.length <= n) return rows.join('');
@@ -52915,8 +52931,8 @@ function myTaskCounts(tasks, me, today, cfg) {
 function myTodayHtml() {
   if (!state.me) return '';
   const c = myTaskCounts(state.tasks, state.me, todayStr(), taskPtsCfg());
-  const b = (cls, label, n) => `<button type="button" class="ui-raw dash-me-n${n ? ' ' + cls : ''}" data-me-go="mine">${label} <b>${n}</b></button>`;
-  return `<div class="dash-me" aria-label="Миний өнөөдөр">${b('is-on', '📅 Өнөөдөр', c.today)}${b('is-ack', '👀 Хүлээн аваагүй', c.ack)}${b('is-late', '⏰ Хоцорсон', c.late)}</div>`;
+  const sub = [c.late ? `<span class="is-late">${c.late} хоцорсон</span>` : '', c.today ? `${c.today} өнөөдөр` : '', c.ack ? `${c.ack} хүлээн аваагүй` : ''].filter(Boolean).join(' · ');
+  return `<button type="button" class="ui-raw dtile dash-me" data-me-go="mine"><span class="dtile-l">📥 Надад ирсэн ажил</span><b class="dtile-n">${mineOpenCount(state.tasks, state.me)}</b><span class="dtile-g">${sub || 'Ажлаа харах ›'}</span></button>`;
 }
 // ════════════ АЖИЛТНЫ МЕССЕЖ / ДУУДЛАГА / ХҮСЭЛТ (2026-12-09, ҮАХ захирал) ════════════
 // Удирдлага → доод ажилтан (✉ мессеж, 📣 дуудах) · ажилтан → дээд удирдлага (📨 хүсэлт) ·
@@ -53167,6 +53183,9 @@ function smsgOpenCompose() {
   setTimeout(() => el.querySelector('#smsg-text')?.focus(), 50);
 }
 // ── Тоймын «✉ Мессеж» карт ──
+function smsgHasUnread() {
+  return !!state.me && !state.smsgOff && smsgUnread(state.smsgRows || [], state.smsgReads || [], state.me, state._smsgLocalRead).length > 0;
+}
 function smsgBlockHtml() {
   if (!state.me) return '';
   if (state.smsgOff) return '<div class="rv-card smsg-card smsg-off">✉ Мессеж алга</div>';
@@ -53223,26 +53242,28 @@ function renderDashboard() {
   // эс бөгөөс Тоймоос бусад газар блокийн «алга» карт алга болно.
   state._dashOkSink = [];
   let _okKinds = [], html = '';
+  const _tiles = [], _msgNew = smsgHasUnread();   // мессеж: шинэтэй бол дээр, үгүй бол доор (2026-12-30, ҮАЗ)
   try {
   html = `
     <div class="dashboard">
       ${sessionExpiredBannerHtml()}
       ${/* «💡 Санал хүсэлт» — БҮХ ажилтанд, хамгийн дээр (2026-12-09, COO). Шинэ маягт БИШ —
           «✍ Санал бичих»-тэй ИЖИЛ `data-ic-write` → санал санаачлагын дэлгэц. */ ''}
-      <div class="dash-idea">${myTodayHtml()}<button type="button" class="btn dash-idea-go" data-ic-write>💡 Санал хүсэлт</button></div>
+      <div class="dash-idea"><button type="button" class="btn dash-idea-go" data-ic-write>💡 Санал хүсэлт</button></div>
+      <!--dash-tiles-->
       <!--dash-ok-->
-      ${smsgBlockHtml()}
+      ${_msgNew ? smsgBlockHtml() : ''}
       ${/* ⛔ ДАРААЛАЛ = CEO-гийн шийдвэр (2026-10-05): ① гацсан захиалга ② буцаж залгаагүй дуудлага ③ календарь
           ④ цагтаа хүрсэн % ⑤ үнэлгээ (муу нь дээр) ⑥ шилдэг гүйцэтгэгч. Scan-тест хаана. */ ''}
-      ${stuckBlockHtml(state.appOrders || [])}
-      ${missedBlockHtml()}
-      ${poRecvBlockHtml()}
-      ${arBlockHtml(state.appOrders || [])}
+      ${dashFold(_tiles, 'stuck', stuckBlockHtml(state.appOrders || []))}
+      ${dashFold(_tiles, 'missed', missedBlockHtml())}
+      ${dashFold(_tiles, 'po', poRecvBlockHtml())}
+      ${dashFold(_tiles, 'ar', arBlockHtml(state.appOrders || []))}
+      <div class="dash-two">
       ${canSeeOrderBoard() ? `<div class="dash-card dash-ocal">${ordersCalendarHtml(state.appOrders || [], { compact: true })}</div>` : ''}
       ${dispatchBlockHtml(state.appOrders || [])}
       ${reviewBlockHtml(state.appOrders || [])}
       ${attTeamBoardHtml(false)}
-      <div class="dashboard-grid">
 
         <!-- Шилдэг гүйцэтгэгч — дамжлагын оноо, сараар -->
         <div class="dash-card dash-top">
@@ -53265,12 +53286,14 @@ function renderDashboard() {
           }), 5)}
           </div>
         </div>
-      </div>
+      ${_msgNew ? '' : smsgBlockHtml()}
       ${ideaCreditsHtml()}
+      </div>
     </div>
   `;
   } finally { _okKinds = state._dashOkSink || []; state._dashOkSink = null; }
-  return html.replace('<!--dash-ok-->', dashOkLineHtml(_okKinds));
+  // «✓ Хэвийн» мөр зөвхөн хийх зүйл ОГТ байхгүй үед — үгүй бол 0-тэй зүйл хавтангүй байгаагаараа ойлгогдоно
+  return html.replace('<!--dash-tiles-->', () => dashTilesHtml(_tiles)).replace('<!--dash-ok-->', _tiles.length ? '' : dashOkLineHtml(_okKinds));
 }
 
 /* ─── Personal KPI (ажилтны хувийн тойм) ───────────────── */

@@ -15083,6 +15083,17 @@ need(['orderCustType']);
   eq(JSON.stringify(c), JSON.stringify({ nocat: 1, nobranch: 1, nolink: 2, norcpt: 1, open: 1 }), 'санхүү чип: тоо бүр зөв (ангилалгүй 1 · салбаргүй 1 · объектгүй 2 · баримтгүй 1 · хаагдаагүй 1)');
   eq(JSON.stringify(F.finFlagCounts([])), JSON.stringify({ nocat: 0, nobranch: 0, nolink: 0, norcpt: 0, open: 0 }), 'санхүү чип: хоосон жагсаалт → бүгд 0');
   eq(F.finFlagCounts(null).nocat, 0, 'санхүү чип: null → унахгүй');
+  {
+    const m = (t, q) => vm.runInContext('finTxMatches', sandbox)(t, q);
+    const tx = { beneficiary: 'И.Алтансүх', purpose: 'Түлш 12 сар', amount: 3230000, category: '1800' };
+    ok(m(tx, '') && m(tx, null), 'гүйлгээ хайлт: хоосон → бүгд');
+    ok(m(tx, 'алтансүх') && m(tx, 'түлш алтан'), 'гүйлгээ хайлт: нэр, утга, хэдэн ч үгээр');
+    ok(m(tx, '3,230,000') && m(tx, '3230'), 'гүйлгээ хайлт: дүнгээр (таслалтай ч)');
+    ok(!m(tx, '999000') && !m(tx, 'бат'), 'гүйлгээ хайлт: таарахгүй бол гарахгүй');
+    ok(m({ purpose: 'Захиалга 1894' }, '1894') && !m({}, 'x'), 'гүйлгээ хайлт: утга доторх дугаар; хоосон мөр унахгүй');
+    ok(/const passBase = \(t\) => finTxMatches\(t, F\.q\)/.test(srcF) && /const drawsF = [^\n]*passBase\(t\)/.test(srcF), 'scan: ашгаас авсан мөнгө ч ИЖИЛ хайлт, шүүлтээр');
+    ok(/\['Зардал', _LD\.txn\][\s\S]{0,200}_LD\.pending\]/.test(srcF), 'scan: тэнцэтгэл зардлын шатаас, гадуурх мөр бүр нэрээр');
+  }
   // ИНВАРИАНТ: тоо = чипийг дарахад гарах мөр (ганц чип идэвхтэй үед)
   Object.keys(c).forEach(k => eq(list.filter(F.FIN_FLAGS ? F.FIN_FLAGS[k][1] : vm.runInContext('FIN_FLAGS', sandbox)[k][1]).length, c[k], `ИНВАРИАНТ: «${k}» чипийн тоо = дарахад гарах мөрийн тоо`));
   // Чипийн тоо чипийн шүүлтээс ӨМНӨХ жагсаалтаас (эс бөгөөс нэг чип идэвхжихэд бусад нь 0 болно)

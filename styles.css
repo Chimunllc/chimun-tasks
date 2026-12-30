@@ -7881,6 +7881,7 @@ details[open] .sc-adv-sum::before { content:'▾ '; }
 .rep-draw-r b { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rep-draw-t { font-weight: 800; border-top: 1px solid var(--border); }
 .fin-grp-neutral .fin-grp-s { font-weight: 600; }
+.fin-grp-neutral .fin-grp-l { white-space: normal; }   /* утсанд «зардалд ОРОХГҮЙ» таслагдахгүй, доош нугалагдана */
 .fin-grp-neutral.fin-grp-1 { border-left-style: dashed; border-left-color: var(--border-strong); }
 .fin-grp-neutral.fin-grp-2 { border-left-style: dashed; border-left-color: var(--border); }
 /* ⇄ Банкны сар ≠ ноогдох сар. Зардал нь ноогдох сард тоологддог тул мөр
@@ -8829,6 +8830,20 @@ select.no-asar-len {
 .fin-msub { font-size: var(--fs-sm); color: var(--muted); margin-top: 1px; }
 .fin-msub b { color: var(--text); }
 .fin-mout { font-size: var(--fs-xs); }
+/* Тэнцэтгэл: нийт гарсан = зардал + зардлаас гадуур. Утсанд багана болж нугалагдана. */
+.fin-eq { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.fin-eq i { font-style: normal; font-weight: 800; color: var(--muted); }
+.fin-eq-c { flex: 1 1 120px; min-width: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--r-lg);
+  background: var(--panel); font-size: var(--fs-xs); color: var(--muted); }
+.fin-eq-c.on { border-color: var(--primary); }
+.fin-eq-c b { display: block; font-size: var(--fs-base); color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fin-eq-n { flex-basis: 100%; font-size: var(--fs-xs); color: var(--muted); }
+.fin-fold { margin-top: var(--space-4); }
+.fin-fold > summary { cursor: pointer; padding: var(--space-3); margin-bottom: var(--space-3); border: 1px solid var(--border);
+  border-radius: var(--r-lg); background: var(--panel); color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+.fin-fold-h { font-size: var(--fs-xs); color: var(--muted); font-weight: 700; margin-bottom: var(--space-2); }
+.ff-q { flex: 1 1 220px; min-width: 0; min-height: var(--tap-sm); padding: 6px var(--space-3); font-size: var(--fs-sm); font-family: inherit;
+  border: 1px solid var(--border-strong); border-radius: 8px; background: var(--panel); color: var(--text); }
 /* Шүүлтийн мөр: чип бүр ТООТОЙ, утсанд хурууны хэмжээтэй */
 .ff-bar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 2px 0 10px; }
 .ff-sel { padding: 6px 8px; min-height: var(--tap-sm); font-size: var(--fs-sm); border: 1px solid var(--border-strong);

@@ -27731,6 +27731,12 @@ function _receiptSideIsUs(name, acct) {
   const core = norm(String(MEVENT_PAY_LEGACY.holder || '').split('.').pop());   // «Г.Мөнх-Учрал» → «мөнхучрал» (хуучин хувийн данс)
   return !!core && norm(name).includes(core);
 }
+/* НЭГ УДААГИЙН ЗӨВШӨӨРӨЛ (2026-12-30, COO): захирлын ХХБ данс руу орсон ГАНЦ баримтыг №1913-д бүртгэнэ. Дансыг өөрийг нь ТАНИХГҮЙ —
+   лавлах дугаар, данс, дүн, захиалга ДӨРВҮҮЛЭЭ таарвал л зөвшөөрнө; энэ данс руу орсон бусад баримт татгалзагдсан хэвээр. */
+const RECEIPT_ONCE = [{ ref: 'GLS60565755202612273', acct: '456089634', amount: 1079500, tag: 'mevent:#1913' }];
+function receiptAllowedOnce(d, tag) {
+  return RECEIPT_ONCE.some(x => !!d && d.bankRef === x.ref && Number(d.amount) === x.amount && tag === x.tag && acctSame(d.receiverAcct, x.acct));
+}
 function receiptReceiverIsUs(d) { return _receiptSideIsUs(d && d.receiverName, d && d.receiverAcct); }
 function receiptSenderIsUs(d) { return _receiptSideIsUs(d && d.senderName, d && d.senderAcct); }
 // 0-999 → Монгол үг (атрибутив): 750 → "долоон зуун тавин", 125 → "нэг зуун хорин таван"
@@ -44413,7 +44419,7 @@ async function readIncomeReceipt(file, existing, own) {
   if (receiptTooOld(d.date)) throw new Error(`${file.name}: ${d.date} огноотой — PDF бүртгэл ${RECEIPT_MIN_DATE}-нээс эхэлсэн, түүнээс өмнөх баримт бүртгэхгүй`);
   // МАНАЙ ДАНС ЗААВАЛ ХҮЛЭЭН АВАГЧ (орлого = манайд ИРСЭН гүйлгээ). ⛔ Алдааны мессеж аль компанид ирээгүйг зөв нэрлэнэ:
   //   M-Event ба катеринг ХОЁУЛАА Эм Эвент Солюшн ХХК-ийн (2026-11-04, CEO) — мессеж тэр компанийг нэрлэнэ. Шалгуур: `receiptReceiverIsUs`.
-  if (!receiptReceiverIsUs(d)) throw new Error(`${file.name}: Эм Эвент Солюшн ХХК-д ирээгүй гүйлгээ (${d.receiverName || '?'}${d.receiverAcct ? ' · ' + d.receiverAcct : ''})`);
+  if (!receiptReceiverIsUs(d) && !receiptAllowedOnce(d, own && own.tag)) throw new Error(`${file.name}: Эм Эвент Солюшн ХХК-д ирээгүй гүйлгээ (${d.receiverName || '?'}${d.receiverAcct ? ' · ' + d.receiverAcct : ''})`);
   const fpKey = receiptFingerprint(d), refKey = d.bankRef || '', receiptId = refKey || fpKey;
   // ⛔ `own` = {tag, paidRef} — баримтыг бүртгэх захиалга/ажил. Ledger-т эзэн нь ЭНЭ захиалга боловч захиалгын `paid_ref`-д байхгүй
   //    баримт = өмнөх бүртгэл дундаа тасарсан (ledger эзэмшчихээд PATCH унасан, 2026-10-30: №1696/1698/1699/1700) → дахин

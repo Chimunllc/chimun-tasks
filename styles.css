@@ -8706,15 +8706,20 @@ select.no-asar-len {
   font-size:var(--fs-sm); color:var(--muted); }
 /* Тоймын дээд «💡 Санал хүсэлт» товч — бүх ажилтанд */
 .dash-idea { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); margin-bottom:var(--space-3); }
-/* «Миний өнөөдөр» — өөрийн ажлын 3 тоо (2026-12-09) */
-.dash-me { display:flex; flex-wrap:wrap; gap:var(--space-1); flex:1 1 auto; min-width:0; }
-.dash-me-n { min-height:var(--tap-sm); padding:var(--space-1) var(--space-2); border:1px solid var(--border); border-radius:var(--r-lg);
-  background:var(--panel); color:var(--muted); font-size:var(--fs-sm); cursor:pointer; white-space:nowrap; }
-.dash-me-n b { color:var(--text); }
-.dash-me-n.is-on b { color:var(--primary); }
-.dash-me-n.is-ack b { color:var(--primary); }
-.dash-me-n.is-late { border-color:var(--danger); }
-.dash-me-n.is-late b { color:var(--danger); }
+/* Тоон хавтан (2026-12-30): дарахад жагсаалт нь доор нээгдэнэ. Утсанд 2 багана */
+.dash-idea-go { margin-left:auto; }
+.dash-tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(9rem, 1fr)); gap:var(--space-2); margin-bottom:var(--space-3); }
+.dtile { display:flex; flex-direction:column; align-items:flex-start; gap:2px; min-width:0; padding:var(--space-3); text-align:left;
+  border:1px solid var(--border); border-radius:var(--r-lg); background:var(--panel); color:var(--text); cursor:pointer; }
+.dtile.on { border-color:var(--primary); }
+.dtile-l { font-size:var(--fs-sm); color:var(--muted); font-weight:600; }
+.dtile-n { font-size:var(--fs-2xl); line-height:1.2; font-variant-numeric:tabular-nums; }
+.dtile-g { font-size:var(--fs-xs); color:var(--primary); font-weight:600; }
+.dtile-g .is-late { color:var(--danger); }
+@media not all and (max-width: 1000px) {
+  .dash-two { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:0 var(--space-3); align-items:start; }
+  .dash-two > .dash-top { grid-column:auto; }
+}
 /* Хоосон блокуудын нэг мөр */
 .dash-ok-go { cursor:pointer; text-decoration:underline; }
 .dash-idea-go { min-height:var(--tap-sm); font-size:var(--fs-sm); padding:var(--space-1) var(--space-3); }
@@ -9558,8 +9563,6 @@ select.no-asar-len {
 .ic-st { flex: none; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
 .ic-worked .ic-st { color: var(--ok); font-weight: 700; }
 .ic-done .ic-st { color: var(--text-soft); font-weight: 700; }
-.ic-empty { font-size: var(--fs-sm); color: var(--muted); line-height: 1.5; padding: var(--space-1) 0; }
-.ic-go { margin-top: var(--space-2); padding: 3px 10px; font-size: var(--fs-xs); }
 
 /* Төлөвлөгөөний мөрөнд «хэн санал болгосон» (бичвэр нь эвхэгдэнэ) */
 .plan-from { font-size: var(--fs-xs); color: var(--text-soft); }

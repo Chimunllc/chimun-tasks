@@ -31391,3 +31391,57 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
     eq(run('prev')[1], [], 'ирэх сар: «Өмнөх сар» сонгосон бол нэмэгдэхгүй');
   } finally { KEYS.forEach(k => { st[k] = keep[k]; }); }
 }
+
+// ═══ ЗАХИАЛГЫН ДУГААР ДАВХЦАХГҮЙ · ДАВХАР ИМПОРТ УРЬДЧИЛЖ СОНГОХГҮЙ · ОГНООНЫ ДАРААЛАЛ (2026-12-30, ҮАХ захирал) ═══
+(globalThis.__lateSeq = globalThis.__lateSeq || []).push(async () => {
+  need(['freshOrderNumbers', 'ensureUniqueOrderNumber', 'finDupLikely', 'orderDateErr']);
+  const st = vm.runInContext('state', sandbox), keep = st.appOrders, f0 = sandbox.fetch, bq = st.bqOrders;
+  const yr = new Date().getFullYear(), C = n => `ME-${yr}-${String(n).padStart(4, '0')}`;
+  try {
+    // Дэлгэцийн жагсаалт хуучин (1830), серверт 1831 аль хэдийн бий — яг #1831-ийн тохиолдол
+    st.bqOrders = []; st.appOrders = [{ id: 'z', number: 1830, contract_no: C(350) }];
+    const db = [{ id: 'z', number: 1830, contract_no: C(350), created_at: '2026-12-10T08:00:00Z' }, { id: 'a', number: 1831, contract_no: C(351), created_at: '2026-12-10T08:41:00Z' }];
+    const J = v => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(v), text: () => Promise.resolve('') });
+    const patches = [];
+    sandbox.fetch = (u, o) => {
+      u = decodeURIComponent(String(u)); const id = (u.match(/[?&]id=eq\.([^&]+)/) || [])[1], no = (u.match(/number=eq\.(\d+)/) || [])[1];
+      if (o && o.method === 'PATCH') { const b = JSON.parse(o.body); patches.push([id, b]); Object.assign(db.find(x => x.id === id), b); return J([]); }
+      if (no) return J(db.filter(x => x.number === +no));
+      if (/order=number\.desc/.test(u)) return J([{ number: Math.max(...db.map(x => x.number)) }]);
+      if (/order=contract_no\.desc/.test(u)) return J([{ contract_no: db.map(x => x.contract_no).sort().pop() }]);
+      return J([]);
+    };
+    eq(await F.freshOrderNumbers(), { number: 1832, contract_no: C(352) }, 'дугаар: жагсаалт хуучирсан ч серверийн сүүлийн дугаараас үргэлжилнэ');
+    // Хоёр төхөөрөмж ЯГ зэрэг 1832 авсан
+    db.push({ id: 'p1', number: 1832, contract_no: C(352), created_at: '2026-12-10T09:00:00.000Z' }, { id: 'p2', number: 1832, contract_no: C(352), created_at: '2026-12-10T09:00:00.400Z' });
+    const p1 = { ...db[2] }, p2 = { ...db[3] };
+    await F.ensureUniqueOrderNumber(p1); await F.ensureUniqueOrderNumber(p2);
+    eq([p1.number, p2.number, p2.contract_no], [1832, 1833, C(353)], 'дугаар: зэрэг хадгалсан хоёрын хожуу нь шинэ дугаар авна');
+    eq(patches, [['p2', { number: 1833, contract_no: C(353) }]], '⛔ дугаар: зөвхөн хожуу захиалга серверт ҮНЭХЭЭР засагдана');
+    sandbox.fetch = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}), text: () => Promise.resolve('') });
+    eq(await F.freshOrderNumbers(), { number: 1831, contract_no: C(351) }, 'дугаар: сервер хариугүй бол хуучнаар бодно, захиалга гацахгүй');
+  } finally { sandbox.fetch = f0; st.appOrders = keep; st.bqOrders = bq; }
+  const R = (purpose, at) => ({ purpose, requested_at: at });
+  eq([F.finDupLikely(R('Түлш', '2026-12-05T08:11:00Z'), R(' түлш ', '2026-12-15T02:19:00Z')), F.finDupLikely(R('хоол', '2026-12-05T08:11:00Z'), R('түлш', '2026-12-15T02:19:00Z')),
+    F.finDupLikely(R('Шимтгэл', '2026-12-05T08:11:00Z'), R('Шимтгэл', '2026-12-05T08:11:20Z')), F.finDupLikely(R('', '2026-12-05T08:11:00Z'), R('', '2026-12-15T08:11:00Z'))],
+    [true, false, false, false], '⛔ давхар: утга ижил БА өөр удаа орсон бол л урьдчилж сонгоно');
+  eq([F.orderDateErr('2026-12-08', '2026-12-02') !== '', F.orderDateErr('2026-12-08', '2026-12-08'), F.orderDateErr('', '2026-12-08')], [true, '', ''], 'огноо: дуусах нь эхлэхээс өмнө бол хадгалахгүй');
+});
+
+// ── 2026-12-30: НӨАТ утсанд · хуудас дээрээсээ нээгдэнэ · Акт тоо · Facebook-ийн алдаа монголоор ──
+{
+  const F = sandbox, app = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  const raw = '{"error":{"message":"Invalid parameter","type":"OAuthException","code":100}}';
+  eq(F.adPostErrText({ status: 'published', error: raw }), 'Нэг хэсэг нь явсангүй', 'зар: нийтлэгдсэн постын хагас алдаа монголоор');
+  eq(['Error validating access token: Session has expired', '{"message":"Invalid parameter"}', 'boom {"x":1}'].map(e => /[a-z{}"]/.test(F.adPostErrText({ status: 'failed', error: e }).replace(/Facebook/g, ''))),
+    [false, false, false], '⛔ зар: түүхий англи код дэлгэцэнд ГАРАХГҮЙ');
+  eq(F.adPostErrText({ status: 'failed', error: raw }), 'Facebook хүлээж аваагүй', '⛔ зар: OAuthException гэдэг төрөл нь эрх дууссан гэсэн үг БИШ');
+  eq([F.adPostErrText({ status: 'failed', error: '' }), F.adPostErrText(null)], ['', ''], 'зар: алдаагүй бол хоосон');
+  const q = sandbox.document.querySelector, t = { scrollTop: 900 };
+  try { sandbox.document.querySelector = s => s === '.tasks' ? t : null; F.scrollViewTop(); eq(t.scrollTop, 0, 'хуудас солиход дээрээсээ эхэлнэ'); }
+  finally { sandbox.document.querySelector = q; }
+  ok(/const viewChanged = navViewKey\(state\._renderedView\) !== navViewKey\(state\.view\)[\s\S]*?if \(viewChanged\) scrollViewTop\(\)/.test(app), '⛔ зөвхөн ХУУДАС солигдоход дээшилнэ — нэг хуудсанд байрлал хэвээр');
+  ok(/async function bootApp[\s\S]*?if \(canSeeWriteoff\(\) && state\.writeoffs === undefined\) loadWriteoffs\(\)/.test(app), 'цэс: Актын тоо апп нээгдэхэд ачаалагдана, зөвхөн эрхтэй хүнд');
+  const vat = app.slice(app.indexOf('function renderVatView(wrap)'), app.indexOf("wrap.querySelector('#vat-view-export')"));
+  eq(/grid-template-columns/.test(vat), false, '⛔ НӨАТ: баганын тоо CSS-д — утсанд багтана');
+}

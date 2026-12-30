@@ -4778,6 +4778,7 @@ function isPermanentStaff(m) {
 // ХУДАЛ заадаг байв. Одоогийн дэлгэц доод цэсэнд байхгүй бол АЛЬ Ч таб тодрохгүй —
 // буруу табыг тодруулснаас дээр.
 // «Миний өгсөн» (delegated) нь «Миний ажил» хуудасны ТАБ — цэсэнд «Миний ажил» тодорно (2026-12-30, ҮАЗ)
+function scrollViewTop() { const t = document.querySelector('.tasks'); if (t && t.scrollTop) t.scrollTop = 0; }
 function navViewKey(v) { return v === 'delegated' ? 'mine' : v; }
 function syncNavActive() {
   const v = navViewKey(state.view);
@@ -4824,6 +4825,9 @@ function render() {
   if (state.view.startsWith('project:')) state.view = 'mine';  // Төсөл view устгагдсан (2026-06-06)
   // View СОЛИГДОХОД тухайн view-ийн датаг шинээр татна → бусад төхөөрөмж дээр хийсэн
   // өөрчлөлт (захиалга/бараа/шилжүүлэг) навигац хиймэгц шууд харагдана (re-login хэрэггүй).
+  // Өөр хуудас руу орвол ДЭЭРЭЭС нь эхэлнэ (өмнөх хуудасны гүйлгэсэн байрлал дамжиж дундаас нь нээгддэг байв).
+  // Нэг хуудсан дотор дахин зурахад байрлал хэвээр.
+  const viewChanged = navViewKey(state._renderedView) !== navViewKey(state.view);
   if (state._renderedView !== state.view) { state._renderedView = state.view; if (typeof refreshViewData === 'function') setTimeout(refreshViewData, 0); }
   // Захиалгын хуудас утсанд өөрийн баруун дээд «+»-тэй (≤640px) — доод нийтлэг «+» (FAB) давхардахгүй (CSS)
   if (document.body && document.body.classList) document.body.classList.toggle('view-orders', state.view === 'orders');
@@ -4846,6 +4850,7 @@ function render() {
   syncNavActive();
   syncFilterPills();
   renderTaskList();
+  if (viewChanged) scrollViewTop();
   renderCounts();
   renderNotifications();
 }
@@ -40073,6 +40078,49 @@ function nextContractNo() {
   (state.appOrders || []).forEach(o => { const m = String(o.contract_no || '').match(re); if (m) mx = Math.max(mx, +m[1]); });
   return `ME-${yr}-${String(mx + 1).padStart(4, '0')}`;
 }
+/* ДУГААР ДАВХЦАХГҮЙ (2026-12-30, #1831 хоёр захиалгад очсон): шинэ захиалгын дугаарыг хадгалах МӨЧИД серверээс
+   асууна — дэлгэц дээрх жагсаалт хуучирсан байж болно. Сервер хариу өгөхгүй бол хуучнаар жагсаалтаас бодно. */
+async function _orderNumRows(q) {
+  const r = await fetchWithTimeout(`${DB_URL}/rest/v1/app_orders?${q}`, { headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() } }, 12000);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const rows = await r.json();
+  return Array.isArray(rows) ? rows : [];
+}
+async function freshOrderNumbers() {
+  const local = { number: nextOrderNumber(), contract_no: nextContractNo() };
+  if (!DB_ANON_KEY) return local;
+  try {
+    const pre = `ME-${new Date().getFullYear()}-`;
+    const [a, b] = await Promise.all([
+      _orderNumRows('select=number&number=not.is.null&order=number.desc&limit=1'),
+      _orderNumRows(`select=contract_no&contract_no=like.${pre}*&order=contract_no.desc&limit=1`),
+    ]);
+    const n = Number(a[0] && a[0].number) || 0;
+    const c = parseInt(String((b[0] && b[0].contract_no) || '').slice(pre.length), 10) || 0;
+    const lc = parseInt(local.contract_no.slice(pre.length), 10) || 1;
+    return { number: Math.max(local.number, n + 1), contract_no: pre + String(Math.max(lc, c + 1)).padStart(4, '0') };
+  } catch (e) { console.warn('freshOrderNumbers', e); return local; }
+}
+/* Яг нэг зэрэг хадгалсан хоёр захиалга: ЭРТ үүссэн нь дугаараа хадгална, ХОЖУУ нь шинэ дугаар авна (хоёр төхөөрөмж
+   ижил дүгнэлтэд хүрнэ). Зөвхөн ДӨНГӨЖ үүсгэсэн захиалгад дуудна — хуучин захиалгын дугаар хэзээ ч солигдохгүй. */
+async function ensureUniqueOrderNumber(ord) {
+  if (!DB_ANON_KEY) return ord;
+  for (let i = 0; i < 3; i++) {
+    let same;
+    try { same = await _orderNumRows(`select=id,created_at&number=eq.${Number(ord.number)}`); } catch (e) { return ord; }
+    const mine = same.find(x => x.id === ord.id);
+    const t = x => Date.parse(x.created_at) || 0;
+    if (!mine || !same.some(x => x.id !== ord.id && (t(x) < t(mine) || (t(x) === t(mine) && x.id < ord.id)))) return ord;
+    const nx = await freshOrderNumbers();
+    const r = await fetchWithTimeout(`${DB_URL}/rest/v1/app_orders?id=eq.${encodeURIComponent(ord.id)}`,
+      { method: 'PATCH', headers: pgWrite({ Prefer: 'return=minimal' }), body: JSON.stringify(nx) }, 20000).catch(() => null);
+    if (!r || !r.ok) { showToast(`⚠ #${ord.number} дугаар давхардсан байж магадгүй — захиалгаа шалгана уу`, 'warn', 7000); return ord; }
+    Object.assign(ord, nx);
+  }
+  return ord;
+}
+// Захиалгын огноо: дуусах нь эхлэхээс өмнө байж болохгүй (бэлэн бол '')
+function orderDateErr(start, stop) { return start && stop && String(stop) < String(start) ? 'Дуусах огноо эхлэхээс өмнө байна' : ''; }
 // App захиалга хадгалах (UPSERT). Optimistic.
 async function saveAppOrder(ord) {
   state.appOrders = state.appOrders || [];
@@ -41644,7 +41692,7 @@ function openNewOrder(editOrder, opt) {
     ${_sec('Хугацаа' + (isEdit ? ' · төлөв' : ''))}
     <div class="no-fields">
       <label class="no-lbl">Эхлэх (огноо · цаг)<div class="no-inline"><input id="no-start" type="date" value="${isEdit ? String(editOrder.starts_at || '').slice(0, 10) : today}"><select id="no-start-h" class="no-h">${hourOpts(_t0.sh)}</select></div></label>
-      <label class="no-lbl">Дуусах (огноо · цаг)<div class="no-inline"><input id="no-stop" type="date" value="${isEdit ? String(editOrder.stops_at || '').slice(0, 10) : today}"><select id="no-stop-h" class="no-h">${hourOpts(_t0.eh)}</select></div></label>
+      <label class="no-lbl">Дуусах (огноо · цаг)<div class="no-inline"><input id="no-stop" type="date" value="${isEdit ? String(editOrder.stops_at || '').slice(0, 10) : today}"><select id="no-stop-h" class="no-h">${hourOpts(_t0.eh)}</select></div><span class="no-date-err" id="no-date-err" role="alert" hidden></span></label>
       ${isEdit ? (() => {
         // Төлөвийг энд УРАГШ үсэргэж болохгүй — эс бөгөөс зураг/үнэлгээ/хариуцагчгүйгээр шат
         // алгасах нүх үлдэнэ (дамжлагын товч, «⏭ шалтгаантай алгасах» хоёулаа тойрогдоно).
@@ -42061,6 +42109,13 @@ function openNewOrder(editOrder, opt) {
     el.addEventListener('click', open);
     el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
   });
+  const showDateErr = () => {
+    const er = orderDateErr($('#no-start').value, $('#no-stop').value), box = $('#no-date-err');
+    if (box) { box.textContent = er; box.hidden = !er; }
+    $('#no-stop').classList.toggle('no-bad', !!er);
+  };
+  ['#no-start', '#no-stop'].forEach(s => $(s).addEventListener('change', showDateErr));
+  showDateErr();
   recalc();
   const _rep = isEdit ? null : bindRepeatForm({ $, items, from: opt && opt.from, renderItems, renderCatalog, recalc, checkLoyalty });
   if (_locked) { ['#no-start', '#no-start-h', '#no-disctype', '#no-discval', '#no-vat', '#no-deposit'].forEach(s => { const el = $(s); if (el) { el.disabled = true; el.style.opacity = '.55'; el.style.cursor = 'not-allowed'; el.title = 'Гарсан/төлөгдсөн — өөрчлөгдөхгүй'; } }); }
@@ -42068,6 +42123,8 @@ function openNewOrder(editOrder, opt) {
   $('#no-save').onclick = async (e) => {
     const btn = e.currentTarget;   // await-аас өмнө барьж авна (currentTarget нь async дараа null болно)
     if (!items.length) { showToast('Бараа сонгоно уу', 'warn'); return; }
+    const _dErr = orderDateErr($('#no-start').value, $('#no-stop').value);
+    if (_dErr) { showToast(_dErr, 'warn'); showDateErr(); $('#no-stop')?.focus(); return; }
     if (_rep && _rep.dateErr()) { showToast(_rep.dateErr(), 'warn'); $('#no-start')?.focus(); return; }
     // ⛔ Овог, нэр ЗААВАЛ, зөвхөн монголоор — гэрээнд «А.Бат» хэлбэрээр гарна.
     const _nmErr = mnNameErr($('#no-ovog').value, 'ovog') ? ['ovog', mnNameErr($('#no-ovog').value, 'ovog')]
@@ -42222,7 +42279,9 @@ function openNewOrder(editOrder, opt) {
     }
     btn.disabled = true;
     try {
+      if (!isEdit) Object.assign(ord, await freshOrderNumbers());
       await saveAppOrder(ord);
+      if (!isEdit) await ensureUniqueOrderNumber(ord);
       close();
       if (!isEdit) notifyNewOrder(ord);
       showToast(isEdit ? 'Захиалга шинэчлэгдлээ' : `Захиалга #${ord.number} үүслээ`, 'success', 2800);
@@ -48710,6 +48769,17 @@ const AD_POST_STATUS = {
   draft: '📝 Ноорог', approved: '⏳ Хүлээж буй',
   published: '✅ Нийтлэгдсэн', failed: '⚠ Амжилтгүй', discarded: '✕ Болив',
 };
+// Facebook-ийн англи алдааны кодыг хүнд ойлгомжтой богино тайлбар болгоно (түүхий код ХАРУУЛАХГҮЙ)
+function adPostErrText(x) {
+  if (!x || !x.error) return '';
+  if (x.status === 'published') return 'Нэг хэсэг нь явсангүй';
+  const e = String(x.error).toLowerCase();
+  if (/access token|session has|expired|permission/.test(e)) return 'Facebook эрх дууссан';
+  if (/image|photo|picture/.test(e)) return 'Зураг нь явсангүй';
+  if (/rate limit|limit reached|too many/.test(e)) return 'Facebook түр хязгаарласан';
+  if (/timeout|network|fetch|econn/.test(e)) return 'Холболт тасарсан';
+  return 'Facebook хүлээж аваагүй';
+}
 function adPostStatusLabel(s) { return AD_POST_STATUS[String(s || '')] || String(s || '—'); }
 // Постын саналын карт — өдрийн санал ба цоорхойн санал ХОЁУЛАА үүнийг ашиглана
 // (хоёр газар давтвал нэг нь өөрчлөгдөхөд нөгөө нь хоцорно).
@@ -49229,7 +49299,7 @@ function renderAds() {
       <span class="ads-nm">${escapeHtml(String(x.body || '').split('\n')[0])}</span>
       <span class="ads-sp">${escapeHtml(adPostStatusLabel(x.status))}</span>
       <span class="ads-ms">${escapeHtml(fmtDateTimeUB(x.created_at))}</span>
-      <b class="ads-pm${x.status === 'failed' ? ' ads-bad' : ''}">${x.error ? escapeHtml(String(x.error).slice(0, 40)) : ''}</b>
+      <b class="ads-pm${x.status === 'failed' ? ' ads-bad' : ''}">${escapeHtml(adPostErrText(x))}</b>
     </div>`).join('')}</div>`;
 
   // Утасны дуудлага — зар ажилласны ДАРААХ алхам. Энд алдагдвал зарын мөнгө
@@ -50695,6 +50765,13 @@ async function openFinDupAudit() {
 /* Давхар импортын модал. Бүлэг = нэг банкны мөр; дотор нь «үлдэх» ба «устгах».
    ⚠ Авто устгалт БАЙХГҮЙ — ижил өдөр ижил дүнтэй хоёр бодит гүйлгээ ч ижил хээтэй
      байдаг тул хүн жагсаалтыг хараад шийднэ. Зөөлөн устгал (status='deleted'). */
+/* Зөвхөн УТГА нь ижил БА тусдаа удаа орсон мөрийг урьдчилан сонгоно. Утга өөр эсвэл нэг файлаас зэрэг орсон бол
+   хоёр БОДИТ гүйлгээ байх магадлалтай — хүн өөрөө сонгоно (2026-12-30). */
+function finDupLikely(keep, r) {
+  const n = x => String((x && x.purpose) || '').toUpperCase().replace(/\s+/g, ' ').trim();
+  const t = x => Date.parse((x && x.requested_at) || '');
+  return !!n(keep) && n(keep) === n(r) && Math.abs(t(keep) - t(r)) > 2 * 60000;
+}
 async function openFinDupImports() {
   const month = state.finReportMonth || todayStr().slice(0, 7);
   if (monthLocked(month)) { showToast(`🔒 ${month} сар хаагдсан — засах боломжгүй`, 'warn', 3500); return; }
@@ -50704,22 +50781,28 @@ async function openFinDupImports() {
   showToast('⏳ Шалгаж байна…', 'info', 1500);
   try { await loadFinanceRequests(); } catch (e) { /* офлайн — кэшээр */ }
   const groups = finDupImports(state.financeRequests, month);
-  const totAmt = groups.reduce((t, g) => t + g.amount, 0);
-  const totRows = groups.reduce((t, g) => t + g.drop.length, 0);
+  const likely = groups.map(g => g.drop.some(r => finDupLikely(g.keep, r)));
+  const pre = groups.flatMap(g => g.drop.filter(r => finDupLikely(g.keep, r)));
+  const totAmt = pre.reduce((t, r) => t + (Number(r.amount) || 0), 0);
+  const totRows = pre.length;
   document.getElementById('fin-dupimp-modal')?.remove();
   const m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'fin-dupimp-modal';
   const line = (r, gi, di) => `<label class="di-row">
-      <input type="checkbox" class="di-chk" data-g="${gi}" data-d="${di}" data-amt="${Number(r.amount) || 0}" checked>
+      <input type="checkbox" class="di-chk" data-g="${gi}" data-d="${di}" data-amt="${Number(r.amount) || 0}"${finDupLikely(groups[gi].keep, r) ? ' data-likely="1" checked' : ''}>
       <span class="di-nm">${escapeHtml(String(r.purpose || r.beneficiary || '').slice(0, 52))}</span>
       <b>${fmtMoney(r.amount)}</b></label>`;
   const grp = (g, gi) => `<div class="di-g">
-      <div class="di-g-h">✓ үлдэнэ · ${escapeHtml(String(g.keep.purpose || g.keep.beneficiary || '').slice(0, 46))} <b>${fmtMoney(g.keep.amount)}</b></div>
+      <div class="di-g-h">✓ үлдэнэ · ${escapeHtml(String(g.keep.purpose || g.keep.beneficiary || '').slice(0, 52))} <b>${fmtMoney(g.keep.amount)}</b></div>
       ${g.drop.map((r, di) => line(r, gi, di)).join('')}</div>`;
+  const sec = (want, title, sub) => {
+    const h = groups.map((g, gi) => likely[gi] === want ? grp(g, gi) : '').join('');
+    return h ? `<div class="di-sec"><b>${title}</b> · ${sub}</div>${h}` : '';
+  };
   m.innerHTML = `<div class="modal di-modal">
     <h2>🔁 Давхар импорт — ${escapeHtml(month)}</h2>
     <div class="di-note">Нэг банкны мөр хоёр удаа бүртгэгдсэн бол хуулга давхар орсон гэсэн үг. <b>✓ үлдэнэ</b> гэсэн мөр хадгалагдана (ангилагдсан нь эсвэл эрт орсон нь), доорх чагттай мөрүүд устана.<br>⚠ Ижил өдөр ижил дүнтэй <b>хоёр бодит гүйлгээ</b> ч ийм харагддаг — устгахаас өмнө хараарай.</div>
-    ${groups.length ? `<div class="di-tools"><button id="di-all" class="btn">Бүгдийг сонгох</button><button id="di-none" class="btn">Цэвэрлэх</button></div>
-      <div class="di-list">${groups.map(grp).join('')}</div>
+    ${groups.length ? `<div class="di-tools"><button id="di-all" class="btn">Магадлалтайг сонгох</button><button id="di-none" class="btn">Цэвэрлэх</button></div>
+      <div class="di-list">${sec(true, 'Давхардсан байх магадлалтай', 'утга ижил, өөр удаа орсон')}${sec(false, 'Өөр гүйлгээ байж магадгүй', 'дүн, өдөр ижил ч сонгоогүй · өөрөө шалгаж сонгоно')}</div>
       <div class="di-tot"><span id="di-cnt">${totRows} мөр сонгосон</span><span id="di-sum" class="di-tot-v">${fmtMoney(totAmt)}</span></div>
       <div class="di-acts"><button id="di-cancel" class="btn">Болих</button><button id="di-del" class="btn btn-danger">Сонгосныг устгах</button></div>`
       : `<div class="di-empty">✅ ${escapeHtml(month)}-д давхар импорт алга — цэвэрхэн.</div><div class="di-empty-act"><button id="di-cancel" class="btn">Хаах</button></div>`}
@@ -50736,7 +50819,7 @@ async function openFinDupImports() {
     if (sm) sm.textContent = fmtMoney(sel.reduce((t, c) => t + (Number(c.dataset.amt) || 0), 0));
   };
   chks().forEach(c => c.addEventListener('change', refresh));
-  m.querySelector('#di-all') && (m.querySelector('#di-all').onclick = () => { chks().forEach(c => c.checked = true); refresh(); });
+  m.querySelector('#di-all') && (m.querySelector('#di-all').onclick = () => { chks().forEach(c => c.checked = !!c.dataset.likely); refresh(); });
   m.querySelector('#di-none') && (m.querySelector('#di-none').onclick = () => { chks().forEach(c => c.checked = false); refresh(); });
   const del = m.querySelector('#di-del');
   if (del) del.onclick = async () => {
@@ -52326,7 +52409,7 @@ function renderVatView(wrap) {
 
   const kpi = (label, val, sub, accent, listKey) => `<div${listKey ? ` class="vat-click" data-vatlist="${listKey}" title="Дарж баримтуудыг харах"` : ''} style="background:${accent ? '#e8f2ec' : 'var(--panel)'};border:1px solid var(--border);border-radius:14px;padding:14px 16px;">
     <div style="font-size:12px;color:${accent ? '#1e7a55' : 'var(--muted)'};">${label}</div>
-    <div style="font-size:22px;font-weight:800;margin-top:3px;color:${accent ? '#1e7a55' : 'var(--text)'};">${val}</div>
+    <div class="vat-num" style="color:${accent ? '#1e7a55' : 'var(--text)'};">${val}</div>
     ${sub ? `<div style="font-size:11.5px;margin-top:3px;">${sub}</div>` : ''}</div>`;
 
   wrap.innerHTML = `
@@ -52338,7 +52421,7 @@ function renderVatView(wrap) {
           <button id="vat-view-export" class="btn" style="padding:8px 13px;font-size:13px;">📊 Excel татах</button>
         </div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;">
+      <div class="vat-kpis">
         ${kpi('Нийт баримт', R.length, `<span style="color:#1e7a55;">✓${mR.length} тулгасан</span> · <span style="color:#9a6a00;">${uR.length} үлдсэн</span>`, false, 'all')}
         ${kpi('Нийт борлуулалт', fmtMoney(totSales), `<span style="color:#1e7a55;">✓${fmtMoney(mSales)}</span> · <span style="color:#9a6a00;">${fmtMoney(uSales)}</span>`)}
         ${kpi('Төлөх НӨАТ', fmtMoney(totVat), `<span style="color:#1e7a55;">✓${fmtMoney(mVat)}</span> · <span style="color:#9a6a00;">${fmtMoney(uVat)}</span>`, true, 'matched')}
@@ -52347,7 +52430,7 @@ function renderVatView(wrap) {
       ${RET.length ? `<div style="background:var(--panel);border:1px solid var(--border);border-left:4px solid var(--warn,#d9a406);border-radius:12px;padding:11px 14px;margin-bottom:16px;font-size:12.5px;">
         ↩ <b>${RET.length} буцаасан баримт</b> (eBarimt-д байхгүй) — нийт ${fmtMoney(RET.reduce((a, r) => a + N(r.total), 0))}, НӨАТ ${fmtMoney(RET.reduce((a, r) => a + N(r.vat), 0))}.
         <span style="color:var(--muted);">Дээрх тоонуудад ОРООГҮЙ. «Баримт оруулах / тулгах» → «↩ Буцаасан» табаас харна.</span></div>` : ''}
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;">
+      <div class="vat-two" style="gap:12px;margin-bottom:16px;">
         <div style="background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px 16px;border-left:4px solid #E95400;">
           <div style="font-size:12.5px;font-weight:700;color:#E95400;">🎪 M-Event НӨАТ борлуулалт</div>
           <div style="font-size:20px;font-weight:800;margin-top:4px;">${fmtMoney(BR.evtSales)}</div>
@@ -52360,7 +52443,7 @@ function renderVatView(wrap) {
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;">
+      <div class="vat-two">
         <div style="background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;">
           <div style="font-weight:800;font-size:14px;margin-bottom:12px;">📅 Сар бүрийн НӨАТ</div>
           ${months.length ? months.map(m => {
@@ -52382,7 +52465,7 @@ function renderVatView(wrap) {
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;margin-top:16px;">
+      <div class="vat-two" style="margin-top:16px;">
         <div style="background:var(--panel);border:1px solid ${overList.length ? '#e6b3ad' : 'var(--border)'};border-radius:14px;padding:16px;">
           <div style="font-weight:800;font-size:14px;margin-bottom:10px;color:${overList.length ? '#c0392b' : 'var(--text)'};">🔴 Илүү НӨАТ шивсэн (${overList.length})</div>
           ${overList.length ? anomTable(overList, '#c0392b', 'Илүү') + `<div style="font-size:11px;color:var(--muted);margin-top:6px;">Захиалгаа дэлгээд «НӨАТ баримт засах»-аар илүү баримтыг салгана уу.</div>` : '<div style="color:#1e7a55;font-size:13px;">✓ Илүү шивсэн захиалга алга.</div>'}
@@ -57215,6 +57298,8 @@ async function bootApp() {
   loadExpenseLearn();   // Хуваалцсан суралцлага (худалдагч→салбар+ангилал, бүх компанид)
   loadStaffMessages();  // ✉ Ажилтны мессеж (хүснэгтгүй бол чимээгүй унтарна) → уншаагүйг popup-аар
   loadAppConfigAll();   // ⚙️ Тохиргоо (ажлын норм, илүү цаг, цай, дамжлагын оноо…) — өмнө нь ОГТ ачаалагддаггүй байв
+  // Цэсний «Акт» тоо анхнаасаа гарна (өмнө нь Акт/Гүйлгээ хуудас нээтэл хоосон байв)
+  if (canSeeWriteoff() && state.writeoffs === undefined) loadWriteoffs().then(() => renderSidebar());
   loadClosedMonths();   // 🔒 Хаасан сар — түгжээ нь бичих БҮХ замд (төлбөр/зардал/хуулга) ажиллах ёстой
   if (canSeeSalary()) { state._salLoaded = true; loadSalaries(); loadSalaryPayments(); loadSalaryFinRows(); }   // Сарын цалин (CEO/нягтлан) — дэлгэц нээхэд ДАХИН татахгүй
   state._initialLoading = false;

@@ -11997,7 +11997,7 @@ function orderListRow(e, k, todayStr) {
   const _depRet = _depAmt > 0 ? depositShownReturned(o) : null;   // харагдац — гар тэмдэг (⟦RD⟧) ч орно
   const depWarn = _depAmt > 0
     ? (_depRet ? `<span class="br-depchip dep-ret" title="${_depRet.kind === 'pre' ? '8-р сараас өмнөх — өмнө буцаагдсан гэж үзсэн' : _depRet.kind === 'refund' ? 'Барьцаа буцаах цонхоор барьцаа буцаасан гэж тэмдэглэсэн' : _depRet.kind === 'mark' ? 'Баримтгүйгээр «буцаасан» гэж гараар тэмдэглэсэн' : 'Барьцаа буцаагдсан — хуулгаар баталгаажсан'}">✓ Буцаасан</span>`
-      : (!!o._app ? `<span class="br-depchip dep-hold"${canSeeOrderMoney() ? ` title="Барьцаа ${escapeHtml(fmtMoney(_depAmt))} — буцаагаагүй"` : ' title="Барьцаатай захиалга"'}>${rowIcon('lock')}Барьцаатай</span>` : ''))
+      : (!!o._app ? `<span class="br-depchip dep-hold"${canSeeOrderMoney() ? ` title="Барьцаа ${escapeHtml(fmtMoney(_depAmt))} — буцаагаагүй"` : ' title="Барьцаатай захиалга"'}>${canSeeOrderMoney() ? `Барьцаа ${escapeHtml(fmtMoney(_depAmt))}` : `${rowIcon('lock')}Барьцаатай`}</span>` : ''))
     : '';
   // Илгээсэн үнийн санал — жагсаалтаас шууд харагдана (өмнө зөвхөн «✎ Засах» цонхонд байсан).
   // Лог нь stage_meta.quotes: {at, by, amount, to}. Олон удаа илгээж болно.
@@ -12065,6 +12065,8 @@ function orderListRow(e, k, todayStr) {
   // «N хоног» — түрээсийн хоног КАЛЕНДАРИЙН ӨДРӨӨР, доод тал 1 (`rentalDays`-тай ижил дүрэм: 13→14 = 1).
   const _span = (o.starts_at && o.stops_at) ? Math.max(1, daysBetween(o.starts_at, o.stops_at)) : null;
   const _waitD = orderUncountedDays(o, todayStr);
+  const _when = orderRowWhen(o, todayStr);
+  const _goes = !_when && !!o.starts_at && ORDER_PREOUT_ST.has(String(o.status || ''));   // цаггүй захиалга — цаг таамаглахгүй, «гарна» гэж л бичнэ
   // Төлөв = өөрийн багана: НАРИЙН статусын нэр хэвээр, ӨНГӨ нь 7 гэр бүлийн нэг (`orderStatusFamily`).
   // 2026-12-15 (CEO): «Түрээсэнд»-ийн хажууд буцах өдөр. Хоцорсон бол ЗӨВХӨН тайлбар улаан —
   // төлөвийн товч нил ягаан хэвээр (Түрээсэнд ХЭЗЭЭ Ч улаан биш). «Захиалсан»-д «гарна» тайлбар БАЙХГҮЙ.
@@ -12102,7 +12104,7 @@ function orderListRow(e, k, todayStr) {
     <span class="br-dates"${(() => {
       const ld = orderLeadDays(o);
       return ld == null ? '' : ` title="Захиалга ${escapeHtml(String(o.created_at || '').slice(0, 10))}-нд ирсэн — арга хэмжээнээс ${ld} хоногийн өмнө"`;
-    })()}><span class="br-dr">${_d1 || '—'}<span class="br-arrow">→</span>${_d2 || '—'}</span>${_unc ? `<span class="br-days br-days-wait">${_waitD ? `${_waitD} хоног хүлээсэн` : 'өнөөдөр ирсэн'}</span>` : _span ? `<span class="br-days">${_span} хоног</span>` : ''}${orderRowWhen(o, todayStr)}${!_money && _adr ? `<span class="brm-addr">📍 ${escapeHtml(_adr)}</span>` : ''}</span>
+    })()}><span class="br-dr">${_d1 || '—'}<span class="br-arrow">→</span>${_d2 || '—'}</span>${_unc ? `<span class="br-days br-days-wait">${_waitD ? `${_waitD} хоног хүлээсэн` : 'өнөөдөр ирсэн'}</span>` : _span ? `<span class="br-days">${_span} хоног</span>` : ''}${_goes ? '<span class="br-goes">↗ гарна</span>' : ''}${_when}${!_money && _adr ? `<span class="brm-addr">📍 ${escapeHtml(_adr)}</span>` : ''}</span>
     ${_money ? '' : orderRowPhoneHtml(o, todayStr)}
     <span class="br-amt"${_money && _rev !== _tot ? ` title="Борлуулалт ${escapeHtml(fmtMoney(_rev))} · нийт авах ${escapeHtml(fmtMoney(_tot))} (барьцаа ${escapeHtml(fmtMoney(_depAmt))} багтсан)"` : ''}>${_money ? fmtMoney(_rev) : ''}${_okm ? `<span class="br-okm" title="Төлсөн">✓${_depAmt > 0 && !_depRet && o._app ? ' 🔒' : ''}</span>` : ''}</span>
     <span class="br-pay-cell${_okm ? ' pc-ok' : ''}">${actBtn || stepBtn || payPill}${_money && depWarn ? `<span class="br-pay-dep">${depWarn}</span>` : ''}</span>
@@ -12120,10 +12122,10 @@ const ORDER_TIME_GROUPS = [
   ['att',      '⚠ Анхаарах',       'og-att'],
   ['over',     'Ирээгүй · хугацаа хэтэрсэн', 'og-over'],
   ['notpick',  'Аваагүй · эхлэх өдөр өнгөрсөн', 'og-notpick'],
+  // 2026-12-30 (ҮАХ захирал): өнөөдрийн ДЭЭР — «Ирэх 7 хоног» өдөр дараалсан хэвээр байна (доор тавибал 2-р хуудсанд нуугдана).
+  ['uncount',  'Тоолж хүлээн аваагүй', 'og-uncount'],
   ['today',    'Өнөөдөр',          'og-today'],
   ['tomorrow', 'Маргааш',          'og-soon'],
-  // Маргаашийн ДАРАА, огнооны бүлгүүдийн ӨМНӨ — доор тавибал 30-тай хуудасны 2-рт орж нуугдана.
-  ['uncount',  'Тоолж хүлээн аваагүй', 'og-uncount'],
   ['date',     '',                 ''],   // түлхүүр нь 'd:YYYY-MM-DD' (orderGroupInfo)
   ['odraft',   'Хугацаа өнгөрсөн ноорог', 'og-closed'],
   ['none',     'Огноогүй',         ''],
@@ -12194,49 +12196,82 @@ function orderGroupMix(list) {
   (list || []).forEach(o => { const st = String((o && o.status) || ''); if (ORDER_OUT_ST.has(st)) back++; else if (st === 'draft') dr++; else out++; });
   return [out ? `${out} гарна` : '', back ? `${back} буцаж ирнэ` : '', dr ? `${dr} ноорог` : ''].filter(Boolean).join(', ');
 }
-function orderGroupSub(g, todayStr, n, mix) {
-  let day = '';
-  if (g === 'today' || g === 'tomorrow') {
-    const d = g === 'today' ? todayStr : addDays(todayStr, 1);
-    const wd = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay();
-    day = `${d.slice(5, 7)}/${d.slice(8, 10)}, ${_OG_WD[wd]} · `;
-  }
-  if (g === 'uncount') day = 'буцаж ирсэн, нярав тоолоогүй · ';
-  return `· ${day}${mix || `${n} захиалга`}`;
-}
-// «7 хоног» таб (2026-12-11): бүлэг = ЭХЛЭХ ӨДӨР бүр. Гарчиг: Өнөөдөр / Маргааш / гараг.
+function orderGroupSub(g, n) { return `· ${g === 'uncount' ? 'буцаж ирсэн, нярав тоолоогүй · ' : ''}${n} захиалга`; }
+// «7 хоног» таб (2026-12-11): бүлэг = ЭХЛЭХ ӨДӨР бүр.
 function orderStartDay(o) { return String((o && o.starts_at) || '').slice(0, 10); }
-function orderDayGroupMeta(d, todayStr) {
-  const diff = Math.round((Date.parse(d) - Date.parse(todayStr)) / 86400000);
-  const wd = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay();
-  if (diff === 0) return { label: 'Өнөөдөр', cls: 'og-today', wd };
-  if (diff === 1) return { label: 'Маргааш', cls: 'og-soon', wd };
-  return { label: orderDateLabel(d), cls: '', wd, dated: true };   // 2026-12-15: гараг биш огноо
+// ── ӨДРИЙН ГАРЧИГ (2026-12-30, ҮАХ захирал): «Пүрэв 12/31 · маргааш» — гараг, огноо том, «маргааш» жижиг тэмдэг. ──
+// Бүлгийн өдөр: today / tomorrow / 'd:…' → 'YYYY-MM-DD'; өдөргүй бүлэг (хэтэрсэн, ноорог…) → ''.
+function orderGroupDay(g, todayStr) {
+  if (g === 'today') return todayStr;
+  if (g === 'tomorrow') return addDays(todayStr, 1);
+  const m = String(g).match(/^(?:d:)?(\d{4}-\d{2}-\d{2})$/);
+  return m ? m[1] : '';
+}
+// Өдөр ДОТОРХ дараалал: гарах → буцаж ирэх → ноорог
+function orderDayKind(o) { const st = String((o && o.status) || ''); return ORDER_OUT_ST.has(st) ? 1 : st === 'draft' ? 2 : 0; }
+function orderMixHtml(list) {
+  const mix = orderGroupMix(list);
+  return mix ? mix.split(', ').map(t => `<span class="og-k ${/ноорог$/.test(t) ? 'og-k-dr' : /ирнэ$/.test(t) ? 'og-k-back' : 'og-k-out'}">${t}</span>`).join('') : '';
+}
+function orderDayHeadHtml(d, todayStr, list) {
+  const rel = d === todayStr ? 'өнөөдөр' : d === addDays(todayStr, 1) ? 'маргааш' : '';
+  const cls = rel === 'өнөөдөр' ? 'og-today' : rel ? 'og-soon' : 'og-day';
+  const [md, wd] = orderDateLabel(d).split(', ');
+  const n = (list || []).length;
+  return `<div class="ogroup ${cls}"><span class="og-l og-wd${n ? '' : ' og-none'}">${wd} <span class="og-d">${md}</span></span>${rel ? `<span class="og-rel">${rel}</span>` : ''}<span class="og-mix">${n ? orderMixHtml(list) : '<span class="og-sub">Захиалга алга</span>'}</span></div>`;
+}
+// 1-р хуудасны мөрийн тоо: «Ирэх 7 хоног» хуудас дундуур ТАСРАХГҮЙ — 7 хоногийн сүүлийн захиалга хүртэл сунгана.
+function orderFirstPageSize(shown, todayStr, week) {
+  if (!week) return ORDER_PAGE_SIZE;
+  const end = addDays(todayStr, 6);
+  let last = 0;
+  shown.forEach((e, i) => { const d = orderGroupDay(orderTimeGroup(e.o, todayStr), todayStr); if (d && d <= end) last = i + 1; });
+  return Math.max(ORDER_PAGE_SIZE, last);
 }
 // grouped: false | true (хугацааны бүлэг) | 'day' (эхлэх өдөр бүрээр — «7 хоног» таб)
-function orderListHtml(shown, todayStr, cap, grouped, headHtml, from) {
-  const nOf = {};
+// week: «Ирэх 7 хоног» мөр + хоосон өдрүүд (зөвхөн «Бүгд», шүүлтгүй, 1-р хуудас)
+function orderListHtml(shown, todayStr, cap, grouped, headHtml, from, week) {
   const byDay = grouped === 'day';
   const gOf = (o) => byDay ? orderStartDay(o) : orderTimeGroup(o, todayStr);
-  if (grouped) shown.forEach(e => { const g = gOf(e.o); nOf[g] = (nOf[g] || 0) + 1; });
+  const byG = {};
+  if (grouped) shown.forEach(e => { const g = gOf(e.o); (byG[g] = byG[g] || []).push(e.o); });
   // Толгой мөр ЗӨВХӨН эхний хүснэгтэд (2026-12-17, CEO: огноо бүрт давтагдаж байв).
   let out = '', cur = null, open = false, headDone = false;
   const _head = () => { if (headDone) return ''; headDone = true; return headHtml || ''; };
-  const _f = Number(from) || 0;   // хуудасны эхлэл — бүлгийн тоо (nOf) БҮХ жагсаалтаас
+  const _close = () => { if (open) { out += '</div>'; open = false; } };
+  const _f = Number(from) || 0;   // хуудасны эхлэл — бүлгийн тоо (byG) БҮХ жагсаалтаас
+  const wk = week && !_f ? Array.from({ length: 7 }, (_, i) => addDays(todayStr, i)) : [];
+  const wkOf = (d) => byG[Object.keys(byG).find(g => orderGroupDay(g, todayStr) === d)] || [];
+  let wi = 0, bar = false, later = false;
+  // d өдрөөс ӨМНӨХ хоосон өдрүүдийг бичнэ (d = '' → 7 хоногийн үлдсэнийг бүгдийг)
+  const _fill = (d) => {
+    if (!wk.length) return;
+    if (!bar) {
+      bar = true; _close();
+      out += `<div class="oweek"><b>Ирэх 7 хоног</b><span>${orderDateLabel(wk[0]).split(',')[0]} – ${orderDateLabel(wk[6]).split(',')[0]}</span><span class="og-mix">${orderMixHtml(wk.flatMap(wkOf))}</span></div>`;
+    }
+    while (wi < 7 && (!d || wk[wi] < d)) { if (!wkOf(wk[wi]).length) { _close(); out += orderDayHeadHtml(wk[wi], todayStr, []); } wi++; }
+    if (d && d > wk[6] && !later) { later = true; _close(); out += `<div class="oweek"><b>Дараа нь</b><span>${orderDateLabel(addDays(wk[6], 1)).split(',')[0]}-аас хойш</span></div>`; }
+  };
+  const _above = new Set(['att', 'over', 'notpick', 'uncount']);
   shown.slice(_f, _f + cap).forEach(e => {
     if (grouped) {
       const g = gOf(e.o);
       if (g !== cur) {
         cur = g;
-        const m = byDay ? orderDayGroupMeta(g, todayStr) : orderGroupInfo(g);
-        const sub = byDay ? (m.dated ? `· ${nOf[g]} захиалга` : `· ${orderDateLabel(g)} · ${nOf[g]} захиалга`) : orderGroupSub(g, todayStr, nOf[g], g === 'today' || g === 'tomorrow' || String(g).startsWith('d:') ? orderGroupMix(shown.filter(x => gOf(x.o) === g).map(x => x.o)) : '');
-        out += (open ? '</div>' : '') + `<div class="ogroup ${m.cls}"><span class="og-dot"></span><span class="og-l">${m.label}</span><span class="og-sub">${escapeHtml(sub)}</span></div><div class="otable">${_head()}`;
+        const d = orderGroupDay(g, todayStr);
+        if (!_above.has(g)) _fill(d);
+        _close();
+        const m = orderGroupInfo(g);
+        out += (d ? orderDayHeadHtml(d, todayStr, byG[g]) : `<div class="ogroup ${m.cls}"><span class="og-dot"></span><span class="og-l">${m.label}</span><span class="og-sub">${escapeHtml(orderGroupSub(g, byG[g].length))}</span></div>`) + `<div class="otable">${_head()}`;
         open = true;
       }
     } else if (!open) { out += '<div class="otable">' + _head(); open = true; }
     out += orderListRow(e, e.o.status, todayStr);
   });
-  return `<div class="olist">${out}${open ? '</div>' : ''}</div>`;
+  _fill('');
+  _close();
+  return `<div class="olist">${out}</div>`;
 }
 // ── ХУГАЦААНЫ СОНГОЛТ (2026-12-14, Алхам 1) ─────────────────────────────────
 // «Энэ сар · Өмнөх сар · Энэ жил · Бүх хугацаа · Сар сонгох». АНХДАГЧ = Энэ сар (өмнө «Бүх хугацаа»
@@ -12832,6 +12867,11 @@ function renderOrders() {
       // Хэтэрсэн / дууссан / огноогүй — сүүлийн үе эхэнд. Ирээдүй — ойрын өдөр, тэр өдөртөө эрт ЦАГ эхэнд.
       const desc = ga === 'over' || ga === 'notpick' || ga === 'att' || ga === 'odraft' || ga === 'closed' || ga === 'none';
       if (desc) return orderKeyDate(b.o).localeCompare(orderKeyDate(a.o)) || (Number(b.o.number) || 0) - (Number(a.o.number) || 0);
+      // Огнооны бүлэг = БҮЛГИЙН өдрөөр (хүргэлтэд гарсан захиалга буцах өдөртөө) → гарах, буцаж ирэх, ноорог
+      const da = orderGroupDay(ga, todayStr), db = orderGroupDay(gb, todayStr);
+      if (da !== db) return da.localeCompare(db);
+      const ka = orderDayKind(a.o), kb = orderDayKind(b.o);
+      if (ka !== kb) return ka - kb;
       return orderKeyAt(a.o).localeCompare(orderKeyAt(b.o)) || (Number(b.o.number) || 0) - (Number(a.o.number) || 0);
     },
     number: (a, b) => (Number(b.o.number) || 0) - (Number(a.o.number) || 0),
@@ -12848,6 +12888,8 @@ function renderOrders() {
   };
   // «7 хоног» табад хугацааны эрэмбэ = эхлэх өдрөөр (өдөр бүр гарчигтай)
   const _wkDay = state.ordersFilter === 'week' && state.ordersSort === 'smart';
+  // «Ирэх 7 хоног» мөр, хоосон өдөр — зөвхөн «Бүгд»-д; хайлт/шүүлтүүр/өнгөрсөн сартай үед «Захиалга алга» гэж ХУДАЛ хэлэхгүй
+  const _wk7 = state.ordersFilter === 'all' && state.ordersSort === 'smart' && !q && !payF && !depF && !custF && ['this', 'year', 'all'].includes(_pr.key);
   if (_wkDay) _sortFns.smart = (a, b) => String(a.o.starts_at || '').localeCompare(String(b.o.starts_at || '')) || (Number(b.o.number) || 0) - (Number(a.o.number) || 0);   // өдөр, тэр дотроо цаг
   shown.sort(_sortFns[state.ordersSort] || _sortFns.smart);
 
@@ -12920,11 +12962,13 @@ function renderOrders() {
   const periodHtml = `<div class="operiod${_pOff ? ' operiod-off' : ''}" role="group" aria-label="Хугацаа"${_pOff ? ' title="Энэ таб хугацаанаас үл хамаарна"' : ''}>${_pChip('this', 'Энэ сар')}${_pChip('prev', 'Өмнөх сар')}${_pChip('year', 'Энэ жил')}${_pChip('all', 'Бүх хугацаа')}<label class="operiod-c operiod-ym${_pCustom && !_pOff ? ' on' : ''}"><span aria-hidden="true">📅</span><select id="orders-period-ym" aria-label="Сар сонгох"><option value="">Сар сонгох</option>${yms.map(m => `<option value="${m}"${_pCustom && _pr.month === m ? ' selected' : ''}>${m}</option>`).join('')}</select></label></div>`;
   const _sig = [state.ordersFilter, _tdSub, _outSub, _pr.key, q, payF, depF, custF, state.ordersSort].join('|');
   if (state._ordersSig !== _sig) { state._ordersSig = _sig; state.ordersPage = 1; }
-  const _pages = Math.max(1, Math.ceil(shown.length / ORDER_PAGE_SIZE));
+  const _p1 = orderFirstPageSize(shown, todayStr, _wk7);
+  const _pages = 1 + Math.ceil(Math.max(0, shown.length - _p1) / ORDER_PAGE_SIZE);
   const _page = Math.min(Math.max(1, Number(state.ordersPage) || 1), _pages);
   state.ordersPage = _page;
-  const _from = (_page - 1) * ORDER_PAGE_SIZE;
-  const pager = shown.length ? `<div class="opager-row"><span class="opager-info">${_from + 1}–${Math.min(_from + ORDER_PAGE_SIZE, shown.length)} / ${shown.length} захиалга</span>${_pages > 1 ? `<div class="opager"><button type="button" class="opager-b" data-opage="${_page - 1}" aria-label="Өмнөх"${_page <= 1 ? ' disabled' : ''}>‹</button>${orderPagerNums(_page, _pages).map(p => p === '…' ? '<span class="opager-gap">…</span>' : `<button type="button" class="opager-b${p === _page ? ' on' : ''}" data-opage="${p}"${p === _page ? ' aria-current="page"' : ''}>${p}</button>`).join('')}<button type="button" class="opager-b" data-opage="${_page + 1}" aria-label="Дараах"${_page >= _pages ? ' disabled' : ''}>›</button></div>` : ''}</div>` : '';
+  const _from = _page === 1 ? 0 : _p1 + (_page - 2) * ORDER_PAGE_SIZE;
+  const _cap = _page === 1 ? _p1 : ORDER_PAGE_SIZE;
+  const pager = shown.length ? `<div class="opager-row"><span class="opager-info">${_from + 1}–${Math.min(_from + _cap, shown.length)} / ${shown.length} захиалга</span>${_pages > 1 ? `<div class="opager"><button type="button" class="opager-b" data-opage="${_page - 1}" aria-label="Өмнөх"${_page <= 1 ? ' disabled' : ''}>‹</button>${orderPagerNums(_page, _pages).map(p => p === '…' ? '<span class="opager-gap">…</span>' : `<button type="button" class="opager-b${p === _page ? ' on' : ''}" data-opage="${p}"${p === _page ? ' aria-current="page"' : ''}>${p}</button>`).join('')}<button type="button" class="opager-b" data-opage="${_page + 1}" aria-label="Дараах"${_page >= _pages ? ' disabled' : ''}>›</button></div>` : ''}</div>` : '';
   // ── Олноор сонгох самбар (PR C) — 1+ мөр сонгогдоход гарна. Хаалтанд = тухайн үйлдэл хийгдэх захиалгын тоо.
   // CEO-гийн бөөн сэргээх/архивлах/больсон (өмнө «☑ Удирдах» горимд) энд хэвээр.
   if (!(state.ordersSelected instanceof Set)) state.ordersSelected = new Set();
@@ -12940,7 +12984,7 @@ function renderOrders() {
       state.isCEO ? '<button class="btn btn-sm" id="bulk-restore">↩ Сэргээх</button><button class="btn btn-sm" id="bulk-archive">🗄 Архивлах</button><button class="btn btn-sm btn-danger" id="bulk-delete">🚫 Больсон</button>' : ''}<button class="btn btn-sm" id="bulk-clear">✕ Цэвэрлэх</button></div>`
     : '';
   const body = _outSub === 'goods' ? outGoodsHtml(outGoods(shown.map(e => e.o))) : shown.length
-    ? cxSum + orderQueueBar() + bulkBar + orderListHtml(shown, todayStr, ORDER_PAGE_SIZE, _wkDay ? 'day' : state.ordersSort === 'smart', otableHead, _from) + pager
+    ? cxSum + orderQueueBar() + bulkBar + orderListHtml(shown, todayStr, _cap, _wkDay ? 'day' : state.ordersSort === 'smart', otableHead, _from, _wk7) + pager
     : cxSum + orderQueueBar() + `<div class="orders-empty"><div class="icon">🔍</div><div>Энэ шүүлтэд захиалга алга.</div></div>`;
 
   // (Банкны тулгалт нь Санхүүгийн хяналт тул захиалгаас хассан — Санхүү хуулгыг тусдаа уншина.)

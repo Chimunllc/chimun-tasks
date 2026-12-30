@@ -1330,7 +1330,7 @@ need(['parseVat', 'encodeVat', 'custInfoOf', 'setCustInfo', 'parsePaidRef', 'par
   const G = n => vm.runInContext(n, sandbox);
   const keys = G('ORDER_TIME_GROUPS').map(x => x[0]);
   // 2026-12-20 (COO): хугацаа хэтэрсэн ХАМГИЙН ДЭЭР (доор байхад 2-р хуудсанд орж харагддаггүй байв)
-  eq(keys.slice(0, 7).join(','), 'att,over,notpick,today,tomorrow,uncount,date', 'бүлэг: анхаарах → ирээгүй → аваагүй → өнөөдөр → маргааш → тоолоогүй → огноо');
+  eq(keys.slice(0, 7).join(','), 'att,over,notpick,uncount,today,tomorrow,date', 'бүлэг: анхаарах → ирээгүй → аваагүй → тоолоогүй → өнөөдөр → маргааш → огноо');
   eq(F.orderTimeGroup({ status: 'reserved', starts_at: '2026-09-08' }, T), 'd:2026-09-08', 'бүлэг: «3 хоногт/7 хоногт/Дараа» биш — огноогоор');
   eq(keys[keys.length - 1], 'closed', 'бүлэг: дууссан нь хамгийн сүүлд');
   eq(G('ORDER_SORT_OPTS')[0][0], 'smart', 'бүлэг: эрэмбийн default = хугацаагаар');
@@ -3093,12 +3093,12 @@ function finish() {
     const lst = hW.slice(hW.indexOf('class="olist"'));
     const ids = (lst.match(/data-row-oid="(\d+)"/g) || []).map(x => Number(x.match(/\d+/)[0]));
     eq([...new Set(ids)], [301, 302, 304, 303], '7 хоног: эхлэх өдрөөр өсөхөөр (нэг өдөрт шинэ дугаар эхэнд); +7, өчигдөр, дууссан/цуцалсан/архив/устгасан хасагдана');
-    const heads = (lst.match(/<span class="og-l">([^<]*)<\/span>/g) || []).map(x => x.replace(/<[^>]+>/g, ''));
+    const heads = lst.split('<div class="ogroup').slice(1).map(x => x.slice(0, x.indexOf('</div>')).replace(/<[^>]+>/g, '·').replace(/·+/g, '·'));
     eq(heads.length, 3, '7 хоног: өдөр бүрт нэг гарчиг (өнөөдөр, +2, +6)');
-    eq(heads[0], 'Өнөөдөр', '7 хоног: эхний гарчиг Өнөөдөр');
-    ok(/class="ogroup og-today"/.test(lst) && /· 2 захиалга/.test(lst), '7 хоног: гарчгийн дэд мөрөнд огноо, гараг, тоо');
+    ok(/·өнөөдөр·/.test(heads[0]), '7 хоног: эхний гарчиг «өнөөдөр» тэмдэгтэй');
+    ok(/class="ogroup og-today"/.test(lst) && /·2 (гарна|ноорог)·/.test(heads[2]), '7 хоног: гарчгийн дэд мөрөнд огноо, гараг, тоо');
     const pad2 = n => String(n).padStart(2, '0'); const d6 = iso(6);
-    ok(String(heads[2]).startsWith(`${d6.slice(5, 7)}/${d6.slice(8, 10)}, `), '7 хоног: +6 хоногийн гарчиг = сар/өдөр, гараг (2026-12-15)');
+    ok(new RegExp(`(Ням|Даваа|Мягмар|Лхагва|Пүрэв|Баасан|Бямба) ·${d6.slice(5, 7)}/${d6.slice(8, 10)}·`).test(heads[2]), '7 хоног: +6 хоногийн гарчиг = сар/өдөр, гараг (2026-12-15)');
     // Өөр эрэмбэ сонгосон бол өдрийн гарчиг гарахгүй (бусад табтай адил)
     st.ordersSort = 'number'; const hN = String(RO());
     ok(!/class="ogroup/.test(hN.slice(hN.indexOf('class="olist"'))), '7 хоног: «Дугаараар» эрэмбэд гарчиггүй');
@@ -3110,7 +3110,7 @@ function finish() {
   let hp = String(RO());
   eq((hp.match(/<details class="olist-row/g) || []).length, 30, 'хуудаслалт: 1-р хуудас 30 мөр');
   ok(/1–30 \/ 35 захиалга/.test(hp) && /data-opage="2"/.test(hp), 'хуудаслалт: «1–30 / 35» + 2-р хуудасны товч');
-  ok(/· 35 ноорог/.test(hp), 'хуудаслалт: бүлгийн гарчгийн тоо БҮХ жагсаалтаас');
+  ok(/>35 ноорог</.test(hp), 'хуудаслалт: бүлгийн гарчгийн тоо БҮХ жагсаалтаас');
   st.ordersPage = 2; hp = String(RO());
   eq((hp.match(/<details class="olist-row/g) || []).length, 5, 'хуудаслалт: 2-р хуудас үлдсэн 5');
   st.ordersSearch = '1'; RO(); eq(st.ordersPage, 1, 'хуудаслалт: шүүлт өөрчлөгдвөл 1-р хуудас руу');
@@ -3383,7 +3383,8 @@ function finish() {
   ok(hR.includes(`<span class="br-rhint">↩ ${md} буцаж ирнэ</span>`), 'утасны карт: Түрээсэнд → «↩ MM/DD буцаж ирнэ»');
   ok(/<span class="br-rhint br-rhint-late">⚠ 3 хоног хоцорсон<\/span>/.test(hL), 'утасны карт: хоцорсон түрээс → «⚠ 3 хоног хоцорсон»');
   ok(/class="br-status st-started">Түрээсэнд</.test(hL), 'утасны карт: хоцорсон ч төлөв нил ягаан (st-started) хэвээр — улаан биш');
-  ok(!/br-rhint|гарна/.test(hB), 'утасны карт: Захиалсан-д «гарна» тайлбар БАЙХГҮЙ');
+  ok(!/br-rhint/.test(hB) && /br-days">1 хоног<\/span><span class="br-goes">/.test(hB), 'утасны карт: Захиалсан-д «N хоног» хэвээр');
+  ok(/@media \(max-width: 640px\) \{[^\n]*\n\s*\.olist \.br-goes \{ display: none; \}/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'styles.css'), 'utf8').replace(/\r/g, '')), 'утасны карт: Захиалсан-д «гарна» тайлбар УТСАНД нуугдана');
   ok(/class="olist-row[^"]*\bsf-started\b/.test(hR) && /class="olist-row[^"]*\bsf-booked\b/.test(hB), 'утасны карт: төлөвийн гэр бүл мөрийн классд (зүүн зураас)');
   ok(/class="br-dlv br-dlv-pick" title="Ирж авна" aria-label="Ирж авна">[\s\S]*?<span class="br-dlv-t">Ирж авна<\/span>/.test(hB), 'утасны карт: авах хэлбэр — дүрс + нуугдах бичвэр, title/aria үлдэнэ');
   eq(HINT(mk(4, 'reserved', day(1), day(2)), today), '', 'тайлбар: зөвхөн rented төлөвт');
@@ -3560,11 +3561,36 @@ function finish() {
   st.bqOrders = []; st.orders = []; st.isCEO = true; st.me = 'CEO1'; st.memberPerms = {}; st.ordersSearch = ''; st.ordersPage = 1; st.ordersCal = false;
   st.ordersSort = 'smart'; st.ordersSelected = new Set(); st.ordersPeriod = 'all'; st.ordersFilter = 'all';
   const ids = h => [...new Set((h.slice(h.indexOf('class="olist"')).match(/data-row-oid="p5_(\d+)"/g) || []).map(x => Number(x.match(/(\d+)"/)[1])))];
-  const heads = h => (h.slice(h.indexOf('class="olist"')).match(/<span class="og-l">([^<]*)<\/span>/g) || []).map(x => x.replace(/<[^>]+>/g, ''));
+  const heads = h => h.slice(h.indexOf('class="olist"')).split('<div class="ogroup').slice(1).map(x => x.slice(x.indexOf('>') + 1, x.indexOf('</div>')).replace(/<[^>]+>/g, '|').replace(/\|+/g, '|'));
   let h = String(RO());
   eq(ids(h).join(','), '3,6,2,4,5,1', 'дараалал: хэтэрсэн (дээр) → өнөөдөр (09:00 → 14:00) → маргааш → +3 → +5');
-  const hd = heads(h), lab = d => `${d.slice(5, 7)}/${d.slice(8, 10)}, `;
-  ok(hd[0] === 'Ирээгүй · хугацаа хэтэрсэн' && hd[1] === 'Өнөөдөр' && hd[2] === 'Маргааш' && hd[3].startsWith(lab(day(3))) && hd[4].startsWith(lab(day(5))), 'гарчиг: хэтэрсэн хамгийн дээр, дараа нь Өнөөдөр, Маргааш, огноо («12/18, Пүрэв»)');
+  // 2026-12-30 (ҮАХ захирал): өдөр бүр «Пүрэв 12/31», «маргааш» нь жижиг тэмдэг; ирэх 7 хоногийн хоосон өдөр ч харагдана
+  const hd = heads(h), lab = d => `|${d.slice(5, 7)}/${d.slice(8, 10)}|`;
+  ok(hd[0].includes('Ирээгүй · хугацаа хэтэрсэн') && hd.slice(1).every((x, i) => x.includes(lab(day(i)))) && hd.length === 8, 'гарчиг: хэтэрсэн хамгийн дээр, дараа нь 7 өдөр дараалан');
+  ok(/\|өнөөдөр\|/.test(hd[1]) && /2 гарна/.test(hd[1]) && /\|маргааш\|/.test(hd[2]) && hd.filter(x => /өнөөдөр|маргааш/.test(x)).length === 2, 'гарчиг: «өнөөдөр», «маргааш» жижиг тэмдэг, гарах тоо');
+  eq(hd.map((x, i) => /Захиалга алга/.test(x) ? i - 1 : '').filter(x => x !== '').join(','), '2,4,6', 'гарчиг: хоосон өдөр «Захиалга алга»');
+  ok((h.match(/class="oweek"/g) || []).length === 1 && /Ирэх 7 хоног/.test(h), 'гарчиг: «Ирэх 7 хоног» мөр нэг удаа (хойшхи захиалгагүй бол «Дараа нь» алга)');
+  {
+    const F2 = vm.runInContext('({ list: orderListHtml, first: orderFirstPageSize })', sandbox), T0 = day(0);
+    // Хайлт, шүүлтүүр, өнгөрсөн сартай үед хоосон өдөр ХУДАЛ хэлэхгүй
+    st.ordersSearch = 'Х1'; ok(!/oweek|Захиалга алга/.test(String(RO())), '7 өдөр: хайлтад хоосон өдөр гарахгүй'); st.ordersSearch = '';
+    st.ordersPay = 'unpaid'; ok(!/oweek/.test(String(RO())), '7 өдөр: шүүлтүүртэй үед гарахгүй'); st.ordersPay = '';
+    st.ordersPeriod = 'prev'; ok(!/oweek/.test(String(RO())), '7 өдөр: өмнөх сард гарахгүй'); st.ordersPeriod = 'all';
+    // Өдөр дотор: гарах → буцаж ирэх → ноорог; гарсан захиалга буцах өдөртөө, өдөр давхардахгүй
+    const sv = st.appOrders;
+    st.appOrders = [mk(21, 'draft', day(1), day(2)), mk(22, 'delivering', day(-1), day(1)), mk(23, 'reserved', day(1), day(3)), mk(24, 'rented', day(-2), day(1)), mk(25, 'reserved', day(9), day(10)), mk(26, 'delivering', day(0), day(9))];
+    const h2 = String(RO()), i2 = ids(h2);
+    eq([i2[0], i2.slice(1, 3).sort().join('+'), i2[3]], [23, '22+24', 21], '7 өдөр: гарах → буцаж ирэх → ноорог');
+    ok(/Дараа нь/.test(h2) && h2.indexOf('Дараа нь') > h2.indexOf('p5_21"') && h2.indexOf('Дараа нь') < h2.indexOf('p5_25"'), '7 өдөр: хойшхи нь «Дараа нь» мөрийн доор');
+    const h2h = heads(h2); eq(new Set(h2h).size, h2h.length, '7 өдөр: нэг өдөр хоёр гарчиггүй');
+    // 7 хоног хуудас дундуур тасрахгүй, захиалга алдагдахгүй
+    st.appOrders = []; for (let i = 0; i < 75; i++) st.appOrders.push(mk(100 + i, 'reserved', day(i < 40 ? i % 7 : 8), day(12)));
+    st.ordersPage = 1; const p1 = ids(String(RO())); st.ordersPage = 2; const h3 = String(RO()), p2 = ids(h3); st.ordersPage = 3; const p3 = ids(String(RO()));
+    eq([p1.length, p2.length, p3.length, new Set([...p1, ...p2, ...p3]).size], [40, 30, 5, 75], 'хуудаслалт: 7 хоног бүтнээрээ 1-р хуудсанд, захиалга алдагдахгүй');
+    ok(/41–70 \/ 75 захиалга/.test(h3) && !/oweek/.test(h3), 'хуудаслалт: 2-р хуудас үргэлжилнэ, «Ирэх 7 хоног» давтагдахгүй');
+    st.ordersPage = 1; st.appOrders = []; ok(!/oweek/.test(String(RO())), '7 өдөр: захиалга огт байхгүй бол хоосон дэлгэц хэвээр');
+    st.appOrders = sv; h = String(RO());
+  }
   ok(!/3 хоногт|Энэ 7 хоногт|>Дараа</.test(h), 'гарчиг: «3 хоногт / Энэ 7 хоногт / Дараа» алга');
   st.ordersFilter = 'week'; h = String(RO());
   eq(ids(h).join(','), '6,2,4,5,1', '7 хоног: өнөөдөр эхэнд (эрт цаг эхэнд), дараа нь ойр өдөр');

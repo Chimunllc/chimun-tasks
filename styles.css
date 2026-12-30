@@ -5292,6 +5292,29 @@ body:not(.view-task) #new-task-btn { display: none; }
 .br-days:has(+ .br-when) { display: none; }   /* хоног нь нээсэн картад бий — мөр 3 давхар болохгүй */
 .br-days.br-days-wait { color: var(--warn-ink); font-weight: 600; }
 .og-sub { font-weight: 400; color: var(--muted); }
+/* 2026-12-30 (ҮАХ захирал): өдрийн гарчиг «Пүрэв 12/31 · маргааш», «Ирэх 7 хоног» мөр */
+.og-wd { font-size: var(--fs-lg); }
+.og-d { font-weight: 500; color: var(--text-soft); }
+.og-none, .og-none .og-d { font-size: var(--fs-base); font-weight: 500; color: var(--muted); }
+.og-rel { padding: 2px var(--space-2); border-radius: var(--r-full); font-size: var(--fs-xs); font-weight: 600; color: var(--text-soft); background: var(--panel-hover); }
+.og-today .og-rel { color: var(--on-primary); background: var(--ord-primary); }
+.og-mix { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); margin-left: auto; font-size: var(--fs-sm); font-weight: 600; }
+.og-k { white-space: nowrap; }
+.og-k-out, .olist .br-goes { color: var(--info); }
+.og-k-back { color: var(--st-started); }
+.og-k-dr { color: var(--muted); }
+.br-goes { font-size: var(--fs-xs); font-weight: 600; }
+.br-days:has(+ .br-goes) { display: none; }
+@media (max-width: 640px) {   /* утсанд «гарна» тайлбаргүй (CEO, 2026-12-15) — «N хоног» хэвээр; гарчгийн тоо өөрийн мөрөнд */
+  .olist .br-goes { display: none; }
+  .br-days:has(+ .br-goes) { display: inline; }
+  .ogroup:not(:has(.og-dot)) { flex-wrap: wrap; }
+  .og-mix { flex-basis: 100%; margin-left: 0; }
+  .ogroup:has(.og-none) .og-mix { flex-basis: auto; margin-left: auto; }
+}
+.oweek { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: var(--space-3) 0 var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--r-md); background: color-mix(in srgb, var(--ord-primary) 9%, var(--panel)); font-size: var(--fs-md); color: var(--text-soft); }
+.oweek b { font-size: var(--fs-base); color: var(--text); }
+.olist .br-pay-dep .dep-hold { padding: 0; background: none; font-weight: 500; color: var(--muted); }
 .og-closed { color: var(--muted); }
 
 /* ── Хүснэгт: толгой ба мөр НЭГ баганын тодорхойлолтоос (--otable-cols) ──

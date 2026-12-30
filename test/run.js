@@ -17168,6 +17168,28 @@ async function swFetchTests() {
      'scan: custStats-д түүхий total_mnt − paid_mnt тооцоо алга');
 }
 
+// Орлого ба зардлын график, тооны хавтан (2026-12-30, ҮАЗ)
+{
+  const W = vm.runInContext('ftcWindow', sandbox), SC = vm.runInContext('ftcScale', sandbox);
+  const CH = vm.runInContext('financeTrendChart', sandbox), T = vm.runInContext('repTile', sandbox);
+  const now = vm.runInContext('todayStr', sandbox)().slice(0, 7);
+  const back = k => { const [y, m] = now.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 - k, 1)); return d.toISOString().slice(0, 7); };
+  const ser = Array.from({ length: 14 }, (_, i) => { const k = 12 - i; const e = k > 6 ? 0 : 1e6; return { month: back(k), income: 5e6, expense: e, net: 5e6 - e }; });
+  const w = W(ser, now, now);
+  eq(w.length, 8, 'график: 8 сар');
+  eq(w[7].month, now, 'график: энэ сар хамгийн сүүлд, ирээдүйн сар орохгүй');
+  ok(W(ser, back(11), now).some(s => s.month === back(11)), 'график: хуучин сар сонгоход тэр сар харагдана');
+  eq(W(ser, back(11), now).length, 8, 'график: хуучин сар сонгоход ч 8 сар');
+  const sc = SC(58e6);
+  ok(sc.top >= 58e6 && sc.ticks[0] === 0 && sc.ticks.length <= 5, 'график: тэнхлэг хамгийн өндөр баганыг багтаана');
+  ok(isFinite(SC(0).top) && SC(0).top > 0, 'график: 0 дүнтэй ч тэнхлэг эвдрэхгүй');
+  const h = CH(ser, now);
+  ok(/7 сарын нийлбэр · зардал бүртгээгүй 1 сар ороогүй/.test(h), 'график: зардал бүртгээгүй сар ашгийн нийлбэрт орохгүй');
+  ok(/ftc-na/.test(h), 'график: зардал бүртгээгүй сарын ашиг «—»');
+  ok(/rep-cmp-up/.test(T('З', 1e6, 5e6, '2026-11', true)) && /rep-cmp-dn/.test(T('З', 9e6, 5e6, '2026-11', true)), 'хавтан: зардал буурвал сайн, өсвөл муу');
+  ok(!/▲|▼|≈/.test(T('А', 1e6, null, '2026-11', false)), 'хавтан: харьцуулах суурьгүй бол өөрчлөлт гарахгүй');
+}
+
 // Рендэр — загвар эвдэрвэл (хаалт дутуу, тодорхойгүй хувьсагч) энд унана.
 // Нэвтрэлт шаардсан дэлгэц тул браузераар шалгах боломжгүй, тестээр барина.
 {

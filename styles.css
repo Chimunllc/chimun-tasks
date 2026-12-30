@@ -94,6 +94,7 @@
        ⚠ Өнгө бүр styles.css-д АЛЬ ХЭДИЙН байгаа бичиглэл эсвэл color-mix — debt-check
          өнгийг тэмдэгт мөрөөр тоолдог тул шинэ hex нь «шинэ өнгө» болж CI унана. */
     --ord-primary: #4f46e5;                 /* хуудасны үндсэн өнгө (батлагдсан загвар) */
+    --danger-ink: color-mix(in srgb, var(--danger) 75%, black);   /* улаан бичвэр цайвар дэвсгэр дээр */
     --ok-ink: color-mix(in srgb, var(--ok) 55%, black);   /* ногоон бичвэр --ok-soft дээр */
     --dlv-out: color-mix(in srgb, #1d4ed8 65%, black);    /* «Хүргэлттэй» хар хөх */
     /* Төлөвийн 7 гэр бүл (orderStatusFamily). Улаан/шар ЭНД БАЙХГҮЙ — тэд анхааруулгад. */
@@ -245,9 +246,9 @@
        Баганын өндөр нь ХУВИАР бодогддог тул эцгийн өндөр ЗААВАЛ тодорхой байх
        ёстой — `--ftc-h` байхгүй бол бүх багана 0 болж график хоосон харагдана. */
     --ftc-h: 168px;         /* баганын бүтэн өндөр (100% = энэ) */
-    --ftc-row-pad: 46px;    /* багана дээрх ашгийн тоо + доорх сарын шошгод үлдэх зай */
-    --ftc-col-w: 66px;      /* сарын багана — сарын шошго («09/26») багтах өргөн */
-    --ftc-bar-w: 20px;      /* орлого/зардлын багана */
+    --ftc-axis-w: 44px;     /* зүүн талын тоо ба «Ашиг» шошго */
+    --ftc-bar-w: 26px;      /* орлого/зардлын багана — нарийн дэлгэцэд өөрөө шахагдана */
+    --ftc-out-c: color-mix(in srgb, var(--muted) 50%, var(--panel));   /* зардлын багана — саарал */
     --ftc-bar-min: 4px;     /* 0-ээс их дүн ҮРГЭЛЖ харагдана (нимгэн зураас) */
     --ftc-sw: 11px;         /* тайлбарын өнгөт дөрвөлжин */
 
@@ -350,6 +351,7 @@
     --info:   #60a5fa;  --info-soft:   rgba(59,130,246,.15);
     --warn-ink: var(--warn);
     --ok-ink: var(--ok);
+    --danger-ink: var(--danger);
     --ord-primary: #7d87de;
     --dlv-out: #1d4ed8;
     --st-draft: #9b9a97;
@@ -6496,8 +6498,27 @@ details.recon-fold[open] > summary::before { content: '▾'; }
      салж, өссөн/буурсан эсэх уншигдахгүй болно. */
 .rep-cmp { white-space: nowrap; }
 .rep-cmp-eq { color: var(--muted); }
-.rep-cmp-up { color: var(--ok); }
-.rep-cmp-dn { color: var(--danger); }
+.rep-cmp-up { color: var(--ok-ink); }
+.rep-cmp-dn { color: var(--danger-ink); }
+/* Ашиг · Орлого · Зардал — тоо хар, өнгө зөвхөн өөрчлөлтөд (`repTile`) */
+.rep-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); }
+.rep-tile { min-width: 0; padding: var(--space-4); border: 1px solid var(--border);
+  border-radius: var(--r-xl); background: var(--panel); }
+.rep-tile-l { font-size: var(--fs-md); color: var(--muted); }
+.rep-tile-v { margin-top: var(--space-1); font-size: var(--fs-2xl); font-weight: 800; line-height: 1.15;
+  color: var(--text); white-space: nowrap; }
+.rep-tile-v.is-neg { color: var(--danger-ink); }
+.rep-tile-d { margin-top: var(--space-1); font-size: var(--fs-md); color: var(--muted); }
+.rep-spark { display: block; width: 100%; max-width: 260px; margin-top: var(--space-2); overflow: visible; }
+.rep-spark polyline { fill: none; stroke: var(--primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.rep-spark circle { fill: var(--primary); }
+.rep-tile-s { margin-top: var(--space-2); font-size: var(--fs-sm); color: var(--muted); line-height: 1.5; }
+@media (max-width: 720px) {
+  .rep-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .rep-tile { padding: var(--space-3); }
+  .rep-tile:first-child { grid-column: 1 / -1; }
+  .rep-tile:not(:first-child) .rep-tile-v { font-size: var(--fs-xl); }
+}
 
 /* 📊 Тайлангийн суурь солигч ба Excel эгнээ (`renderReports` → `bt` · `basisToggle` · `pnl`).
    Өмнө app.js-д inline style-аар байв (дизайны гэрээ: класс).
@@ -11178,34 +11199,46 @@ select.no-asar-len {
 .ftc-leg-i { display: inline-flex; align-items: center; gap: var(--space-1); }
 .ftc-sw { display: inline-block; width: var(--ftc-sw); height: var(--ftc-sw);
   border-radius: var(--r-sm); }
-.ftc-sw-in { background: var(--ok); }
-.ftc-sw-out { background: var(--danger); }
-.ftc-hint { font-size: var(--fs-xs); color: var(--muted); margin: var(--space-1) 0 var(--space-3); }
+.ftc-sw-in { background: var(--primary); }
+.ftc-sw-out { background: var(--ftc-out-c); }
 
-/* Багануудын эгнээ — олон сар болоход хэвтээ гүйнэ (доошоо биш) */
-.ftc-row { display: flex; align-items: flex-end; gap: var(--space-1);
-  height: calc(var(--ftc-h) + var(--ftc-row-pad)); overflow-x: auto;
-  border-bottom: 2px solid var(--border); }
-.ftc-col { flex: 0 0 auto; width: var(--ftc-col-w); display: flex;
-  flex-direction: column; align-items: center; gap: var(--space-1);
-  padding: var(--space-2) var(--space-1) var(--space-1);
-  border-radius: var(--r-lg); cursor: pointer; transition: background .12s; }
+/* Сүүлийн 8 сар нэг дор — гүйлгэхгүй. Зураас ба багана ИЖИЛ суурьтай (`--ftc-h`). */
+.ftc-plot { position: relative; padding-left: var(--ftc-axis-w); margin-top: var(--space-4); }
+.ftc-grid { position: absolute; left: 0; right: 0; top: var(--space-2); height: var(--ftc-h); pointer-events: none; }
+.ftc-tick { position: absolute; left: var(--ftc-axis-w); right: 0; bottom: var(--ftc-y, 0); border-top: 1px solid var(--border); }
+.ftc-tick span { position: absolute; right: 100%; padding-right: var(--space-2); transform: translateY(-50%);
+  font-size: var(--fs-sm); color: var(--muted); }
+.ftc-row { position: relative; display: flex; }
+.ftc-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center;
+  padding: var(--space-2) 0; border-radius: var(--r-lg); cursor: pointer; transition: background .12s; }
+.ftc-col:hover { background: var(--panel-hover); }
 .ftc-col.on { background: var(--primary-soft); }
-.ftc-net { font-size: var(--fs-xs); font-weight: 800; white-space: nowrap; }
-.ftc-bars { display: flex; align-items: flex-end; gap: var(--space-1); height: var(--ftc-h); }
-.ftc-bar { width: var(--ftc-bar-w); border-radius: var(--r-sm) var(--r-sm) 0 0; }
-.ftc-bar-in { height: var(--ftc-in, 0); background: var(--ok); }
-.ftc-bar-out { height: var(--ftc-out, 0); background: var(--danger); }
-.ftc-m { font-size: var(--fs-xs); color: var(--muted); font-weight: 500; white-space: nowrap; }
-.ftc-col.on .ftc-m { color: var(--primary-hover); font-weight: 800; }
+.ftc-bars { display: flex; align-items: flex-end; justify-content: center; gap: 2px; width: 100%; height: var(--ftc-h); }
+.ftc-bar { flex: 0 1 var(--ftc-bar-w); max-width: 38%; border-radius: var(--r-sm) var(--r-sm) 0 0; }
+.ftc-bar-in { height: var(--ftc-in, 0); background: var(--primary); }
+.ftc-bar-out { height: var(--ftc-out, 0); background: var(--ftc-out-c); }
+.ftc-m { height: 32px; margin-top: var(--space-2); font-size: var(--fs-sm); line-height: 16px; text-align: center;
+  color: var(--muted); white-space: nowrap; }
+.ftc-m i { font-style: normal; }
+.ftc-m small { display: block; font-size: var(--fs-xs); }
+.ftc-col.on .ftc-m { color: var(--primary-hover); font-weight: 700; }
+.ftc-net { font-size: var(--fs-md); line-height: 20px; font-weight: 700; white-space: nowrap; }
+.ftc-net-l { position: absolute; left: 0; bottom: var(--space-2); font-size: var(--fs-sm); line-height: 20px; color: var(--muted); }
+.ftc-na { color: var(--muted); font-weight: 400; }
+@media (max-width: 720px) {
+  .ftc-plot { padding-left: 32px; }
+  .ftc-tick { left: 32px; }
+  .ftc-tick span { padding-right: var(--space-1); }
+  .ftc-m i { display: none; }
+  .ftc-net { font-size: var(--fs-sm); }
+}
 
 .ftc-foot { display: flex; justify-content: space-between; align-items: baseline;
   flex-wrap: wrap; gap: var(--space-2); font-size: var(--fs-sm); margin-top: var(--space-3); }
 .ftc-foot-l { color: var(--muted); font-weight: 600; }
 .ftc-tot { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 /* Ашиг/алдагдлын өнгө — багана дээрх тоо БА хөлийн нийлбэр ХОЁУЛАА үүнээс */
-.ftc-ok { color: var(--ok); }
-.ftc-bad { color: var(--danger); }
+.ftc-bad { color: var(--danger-ink); }
 
 /* ── Автомат сануулга имэйлийн бичвэр засах карт (2026-10-19) ───────────────
    Маркетинг → Имэйл → «Автомат сануулга». Бүх өнгө, зай токен. */

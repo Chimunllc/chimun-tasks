@@ -1219,7 +1219,7 @@ function generateNotifications() {
 
   // 2. OVERDUE — өдөрт нэг л удаа сануулга
   myTasks.forEach(t => {
-    if (t.status === 'done') return;
+    if (t.status === 'done' || t.status === 'declined') return;
     if (t.due && t.due < today) {
       const nid = `overdue-${t.id}-${today}`;
       if (!seen.has(nid)) {
@@ -1237,7 +1237,7 @@ function generateNotifications() {
 
   // 3. DUE TODAY — өдөрт нэг л удаа
   myTasks.forEach(t => {
-    if (t.status === 'done') return;
+    if (t.status === 'done' || t.status === 'declined') return;
     if (t.due === today) {
       const nid = `today-${t.id}-${today}`;
       if (!seen.has(nid)) {
@@ -4540,6 +4540,9 @@ function filteredTasks(opts) {
   } else {
     // status filter (Бүгд / Идэвхтэй / Хоцорсон / Өнөөдөр / Дууссан)
     // Үнэлгээ хүлээж буй (миний үүсгэсэн, дуусаад оноогүй) = "хаагдаагүй" → Идэвхтэйд үлдэнэ, Дуусснаас хасагдана.
+    // «Миний ажил»: ТАТГАЛЗСАН ажил хийх ажил биш — Тойм (`myTaskCounts`), цэсний тоо гурвуулаа ижил дүрэм (2026-12-30, ҮАЗ).
+    // «Бүгд»-д хэвээр харагдана (дахин «Эхлүүлэх» боломжтой); «Миний өгсөн»-д ч хэвээр — үүсгэгч шийднэ.
+    if (state.view === 'mine' && ['open', 'overdue', 'today'].includes(sf)) list = list.filter(t => t.status !== 'declined');
     if (sf === 'open') list = list.filter(t => t.status !== 'done' || (needsRating(t) && t.createdBy === state.me));
     else if (sf === 'done') list = list.filter(t => t.status === 'done' && !(needsRating(t) && t.createdBy === state.me));
     else if (sf === 'overdue') list = list.filter(t => t.status !== 'done' && t.due && t.due < today);
@@ -54451,7 +54454,7 @@ function renderRow(t) {
         ${(t._isFinance
           ? ({high:'🔴 Чухал',med:'🟡 Энгийн',low:'⚪ Чөлөөтэй',none:'—'})
           : ({high:'🔴 Яаралтай',med:'🟡 Энгийн',low:'⚪ Чөлөөтэй',none:'—'})
-        )[t.priority||'none']}
+        )[t.priority === 'normal' ? 'med' : (t.priority || 'none')] || '—'}
       </span>
     </div>
     <div class="col-rowactions">
@@ -54644,7 +54647,7 @@ function renderCounts() {
   // sidebar-аас хасагдсан, зөвхөн filter pill-аар ажилладаг болсон).
   const setCount = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = n; };
   setCount('cnt-all', branchTasks.filter(t => t.status !== 'done').length);
-  setCount('cnt-mine', accessible.filter(t => isTaskParticipant(t, state.me) && t.status !== 'done').length);
+  setCount('cnt-mine', accessible.filter(t => isTaskParticipant(t, state.me) && !['done', 'declined', 'deleted'].includes(t.status) && !isOrderAutoTask(t)).length);
   setCount('cnt-delegated', delegatedOpenCount(state.tasks, state.me));
   // Финансын хүсэлт нь state.financeRequests-ээс ирнэ (тусдаа Sheet)
   const executorId = getFinanceExecutorEmail();

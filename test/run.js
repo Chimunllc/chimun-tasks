@@ -6528,6 +6528,24 @@ need(['orderCustType']);
        'бүртгэл: иргэний үнэмлэхийн чимээгүй catch арилсан');
   }
 
+  // ── ТАТГАЛЗСАН АЖИЛ (2026-12-30, ҮАЗ): цэс 1, Тойм 0 гэж зөрдөг байв — «Миний ажил»-ын идэвхтэй/хоцорсон/өнөөдөрт орохгүй ──
+  {
+    const st = vm.runInContext('state', sandbox), td = vm.runInContext('todayStr()', sandbox), yd = vm.runInContext('addDays(todayStr(), -3)', sandbox);
+    const keep = { t: st.tasks, v: st.view, me: st.me, c: st.isCEO, f: st.statusFilter, s: st.search };
+    const mk = (id, status, due, o) => Object.assign({ id, title: id, assignee: '99001', createdBy: '99002', status, due, priority: 'normal', created: Date.now() }, o);
+    try {
+      st.tasks = [mk('a', 'open', yd), mk('b', 'declined', yd), mk('c', 'declined', td), mk('d', 'open', td)];
+      st.view = 'mine'; st.me = '99001'; st.isCEO = false; st.search = '';
+      const ids = (sf) => F.filteredTasks({ statusFilter: sf }).map(t => t.id).sort().join(',');
+      eq([ids('open'), ids('overdue'), ids('today'), ids('all')], ['a,d', 'a', 'd', 'a,b,c,d'], 'татгалзсан ажил: идэвхтэй/хоцорсон/өнөөдөрт орохгүй, «Бүгд»-д үлдэнэ');
+      const c = vm.runInContext('myTaskCounts', sandbox)(st.tasks, '99001', td, {});
+      eq([c.late, c.today], [F.filteredTasks({ statusFilter: 'overdue' }).length, F.filteredTasks({ statusFilter: 'today' }).length], 'ИНВАРИАНТ: Тоймын тоо = «Миний ажил»-ын тоо');
+      st.view = 'delegated'; st.me = '99002';
+      eq(ids('open'), 'a,b,c,d', 'татгалзсан ажил: үүсгэгчид идэвхтэй хэвээр (шийдвэр гаргана)');
+    } finally { st.tasks = keep.t; st.view = keep.v; st.me = keep.me; st.isCEO = keep.c; st.statusFilter = keep.f; st.search = keep.s; }
+    ok(/t\.priority === 'normal' \? 'med'[^\n]*\|\| '—'/.test(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8')), 'scan: танигдаагүй зэрэглэл «undefined» гэж гарахгүй');
+  }
+
   // ── «Хуваарилсан ажил» badge — CEO биш хүнд ч зөв тоолно ──
   {
     const D = F.delegatedOpenCount;

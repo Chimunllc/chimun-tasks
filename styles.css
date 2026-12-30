@@ -1404,7 +1404,7 @@
     .task-meta {
       display: flex; align-items: center; gap: 8px;
       font-size: 12px; margin-top: 4px;
-      flex-wrap: nowrap; overflow: hidden;
+      flex-wrap: wrap; gap: 2px 5px;   /* 2026-12-30: хугацаа «3 хоног дар» гэж тасардаг байв */
     }
     .task-meta > * { flex-shrink: 0; }
     .task-meta .meta-dot { width: 3px; height: 3px; }
@@ -1415,6 +1415,7 @@
     /* Устгах товч мобайлд үргэлж харагдана */
     .delete-btn { opacity: 1; padding: 4px; }
     .delete-btn.task-cancel-btn { display: none; }
+    .delete-btn.locked { display: none; }   /* устгах эрхгүй цоож — утсанд зай эзэлнэ, үйлдэлгүй */
     /* Long meta-г overflow хийхэд "..." болгоно */
     .task-meta .delegated-from,
     .task-meta .meta-project {
@@ -5393,6 +5394,7 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
 .order-foot .btn.ofb-step.ofb-go { background: var(--ord-primary); border-color: var(--ord-primary); color: var(--on-primary); font-weight: 700; }
 .order-foot .btn.ofb-step.ofb-go:hover { background: color-mix(in srgb, var(--ord-primary) 88%, black); }
 .ocnt-m { display: none; }
+.brm-when, .brm-addr, .brm-n { display: none; }   /* зөвхөн утсанд */
 /* Барьцаа — нэрний доорх шошгоос Төлбөрийн нүд рүү (товчны доор жижиг) */
 .br-pay-dep { display: flex; }
 .br-pay-dep .br-depchip { font-size: var(--fs-xs); padding: 1px 6px; }
@@ -5547,6 +5549,26 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
   .ocard-go > .btn { flex: 1 1 0; text-decoration: none; min-height: var(--tap); display: flex; align-items: center; justify-content: center; }
   .order-foot > .btn.ofb-step { flex: 1 1 100%; min-height: var(--tap); }
   .order-foot > .ord-more:not([open]) { order: 1; }
+  /* 2026-12-30 (ҮАХ захирал): бэлдэх бараа хамгийн жижиг үсгээр байв → нэр, тоо томорно. Нэр мөрөнд бий тул картад давтахгүй. */
+  /* Гүйцэтгэгчийн мөр: сар бүтэн, цаг том, хаяг + барааны тоо; нээхэд доорх том товч л үлдэнэ */
+  .orders-controls.oc-staff > .ofilt-wrap, .orders-controls.oc-staff > .oarch { display: none; }
+  .ordv-tab.ord-past { order: -1; }
+  .olist-row > summary .br-status.st-cleaned { color: var(--on-primary); background: var(--st-cleaned); }
+  .olist-row.sf-cleaned > summary { box-shadow: inset 4px 0 0 var(--st-cleaned); }
+  .olist-row.compact > summary .br-cust-cell { grid-column: 1 / 4; }
+  .olist-row.compact > summary .brm-when { display: block; grid-column: 4; grid-row: 1; justify-self: end; white-space: nowrap; }
+  .olist-row.compact > summary .brm-when .br-when { display: inline; font-size: var(--fs-base); font-weight: 700; }
+  .olist-row.compact > summary .br-dates .br-when, .olist-row.compact > summary .br-rhint, .olist-row.compact > summary .br-amt, .olist-row.compact > summary .br-mtag:empty { display: none; }
+  .olist-row.compact > summary .brm-n { display: block; grid-column: 3 / 5; grid-row: 2; justify-self: end; align-self: center; white-space: nowrap; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+  .olist-row.compact > summary .br-dates { justify-self: stretch; min-width: 0; }
+  .olist-row.compact > summary .br-dr { flex: none; }
+  .olist-row.compact > summary .brm-addr { display: block; flex: 1 1 0; min-width: 0; font-size: var(--fs-md); color: var(--text-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .olist-row.compact[open] > summary .br-pay-cell, .olist-row.compact[open] > summary .brm-addr { display: none; }
+  .olist-detail .oi-line { font-size: var(--fs-base); }
+  .olist-detail .oi-line .oi-qty { font-size: var(--fs-lg); }
+  .olist-detail .oi-line .oi-amt { font-size: var(--fs-md); }
+  .olist-detail .oi-part { font-size: var(--fs-md); }
+  .olist-detail .order-cust.oc-dup, .olist-detail .order-cust > b, .olist-detail .oc-sep { display: none; }
 }
 .otab { font-family: inherit; font-size: 13px; font-weight: 500; color: var(--muted); background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 9px 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; transition: color .12s; }
 .otab:hover { color: var(--text); }

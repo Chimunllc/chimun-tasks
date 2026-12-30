@@ -962,7 +962,7 @@ function renderCommandResults(query) {
     { icon: '➕', label: 'Шинэ даалгавар', hint: 'N',  run: () => { closeCommandPalette(); openTaskModal(); } },
     { icon: '🧾', label: 'Хуулга оруулах', hint: '', run: () => { closeCommandPalette(); if (typeof openStatementClassifyModal === 'function') openStatementClassifyModal(); } },
     { icon: '📥', label: 'Миний ажил',  hint: '', run: () => { closeCommandPalette(); state.view='mine'; render(); } },
-    { icon: '📤', label: 'Хуваарилсан ажил', hint: '', run: () => { closeCommandPalette(); state.view='delegated'; render(); } },
+    { icon: '📤', label: 'Миний өгсөн ажил', hint: '', run: () => { closeCommandPalette(); state.view='delegated'; render(); } },
     { icon: '💸', label: 'Санхүү',      hint: '', run: () => { closeCommandPalette(); state.view='finance'; render(); } },
     { icon: '🌓', label: 'Theme солих (Light/Dark)', hint: '', run: () => { closeCommandPalette(); toggleTheme(); } },
     { icon: '⚙️', label: 'Тохиргоо',    hint: '', run: () => { closeCommandPalette(); document.getElementById('settings-modal')?.classList.add('open'); } },
@@ -4736,8 +4736,10 @@ function isPermanentStaff(m) {
 // байсан тул хажуугийн цэсээр шилжихэд хуучин таб тодорхой үлдэж, апп хаана байгааг
 // ХУДАЛ заадаг байв. Одоогийн дэлгэц доод цэсэнд байхгүй бол АЛЬ Ч таб тодрохгүй —
 // буруу табыг тодруулснаас дээр.
+// «Миний өгсөн» (delegated) нь «Миний ажил» хуудасны ТАБ — цэсэнд «Миний ажил» тодорно (2026-12-30, ҮАЗ)
+function navViewKey(v) { return v === 'delegated' ? 'mine' : v; }
 function syncNavActive() {
-  const v = state.view;
+  const v = navViewKey(state.view);
   document.querySelectorAll('.mobile-nav-item[data-view]').forEach(el => {
     el.classList.toggle('active', el.dataset.view === v);
   });
@@ -4868,6 +4870,26 @@ function renderTaskSide(isFin) {
   }
   nav.innerHTML = taskSideHtml(taskFilterCounts(), state.statusFilter);
 }
+// «Надад ирсэн | Миний өгсөн» таб — компьютер, утсанд ижил, `.toolbar`-ын эхэнд. Цагийн ажилтан ажил өгдөггүй тул таб гарахгүй.
+function mineOpenCount(tasks, me) {
+  return me ? (tasks || []).filter(t => t && !['done', 'declined', 'deleted'].includes(t.status) && !isOrderAutoTask(t) && isTaskParticipant(t, me)).length : 0;
+}
+function taskTabsHtml(view, nMine, nGiven) {
+  return [['mine', 'Надад ирсэн', nMine], ['delegated', 'Миний өгсөн', nGiven]].map(([k, label, n]) =>
+    `<button type="button" class="ui-raw ttab${k === view ? ' on' : ''}" data-ttab="${k}" aria-pressed="${k === view}">${label}${n ? ` <b>${n}</b>` : ''}</button>`).join('');
+}
+function renderTaskTabs() {
+  const bar = document.querySelector('.toolbar');
+  if (!bar) return;
+  let box = document.getElementById('task-tabs');
+  if (!['mine', 'delegated'].includes(state.view) || isDailyWorker()) { if (box) box.innerHTML = ''; return; }
+  if (!box) {
+    box = document.createElement('div'); box.id = 'task-tabs'; box.className = 'task-tabs';
+    bar.insertBefore(box, bar.firstChild);
+    box.addEventListener('click', (e) => { const b = e.target.closest('[data-ttab]'); if (!b || b.dataset.ttab === state.view) return; state.view = b.dataset.ttab; render(); });
+  }
+  box.innerHTML = taskTabsHtml(state.view, mineOpenCount(state.tasks, state.me), delegatedOpenCount(state.tasks, state.me));
+}
 function syncFilterPills() {
   const isFin = state.view === 'finance';
   const taskG = document.getElementById('task-filters');
@@ -4908,6 +4930,7 @@ function syncFilterPills() {
       n.hidden = !(cnt[k] > 0);
     });
   }
+  renderTaskTabs();
   renderTaskSide(isFin);
   // Toolbar-ийн display нь renderTaskList-д ДАРАА нь солигддог тул байрлал тогтсоны дараа
   requestAnimationFrame(() => {
@@ -4924,7 +4947,7 @@ function syncFilterPills() {
 function renderSidebar() {
   // active nav
   document.querySelectorAll('.nav-item').forEach(el => {
-    el.classList.toggle('active', el.dataset.view === state.view);
+    el.classList.toggle('active', el.dataset.view === navViewKey(state.view));
   });
   // Тойм — үндсэн ажилтан бүгдэд (цагийн ажилтанд CSS-ээр нуугдана). Агуулга нь бүгдэд ижил.
   const dashNav = document.getElementById('nav-dashboard');
@@ -4933,14 +4956,18 @@ function renderSidebar() {
     const lbl = document.getElementById('nav-dashboard-label');
     if (lbl) lbl.textContent = 'Тойм';
   }
-  // Миний зардал — картын эзэн эсвэл ангилах хүлээж буй зардалтай хэн бүхэнд.
+  // Санал санаачлага — үндсэн ажилтан Тоймын «💡 Санал хүсэлт» товчоор орно; цагийн ажилтан Тойм хардаггүй тул цэсэнд (2026-12-30, ҮАЗ)
+  const ideasNav = document.getElementById('nav-ideas');
+  if (ideasNav) ideasNav.style.display = isDailyWorker() ? '' : 'none';
+  // Миний зардал — ангилах хүлээж буй зардалтай хүнд.
   const mxNav = document.getElementById('nav-myexpenses');
   if (mxNav) {
     // CEO/нягтлан → бүх ажилтны ангилах зардал; бусад → зөвхөн өөрийнх.
     const mxSeeAll = state.isCEO || (typeof canSeeAllFinance === 'function' && canSeeAllFinance());
     const mxPend = (mxSeeAll && typeof allPendingCardExpenses === 'function') ? allPendingCardExpenses().length
       : (typeof myPendingCardExpenses === 'function' ? myPendingCardExpenses(state.me).length : 0);
-    const mxShow = mxPend > 0 || mxSeeAll || (typeof iOwnACard === 'function' && iOwnACard(state.me));
+    // Цэсэнд ЗӨВХӨН ангилах зардалтай үед (2026-12-30, ҮАЗ). Санхүүгийн хүн «Гүйлгээ → Зардал ангилах»-аар үргэлж орно.
+    const mxShow = mxPend > 0 || state.view === 'myexpenses';
     mxNav.style.display = mxShow ? '' : 'none';
     const mxCnt = document.getElementById('cnt-myexpenses');
     if (mxCnt) { mxCnt.textContent = String(mxPend); mxCnt.style.display = mxPend ? '' : 'none'; }
@@ -5136,8 +5163,8 @@ function renderTitle() {
   const titles = {
     dashboard: [ICONS.layers, 'Тойм', 'Гүйцэтгэлийн тойм болон график'],
     calendar:  ['<svg class="lcd-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>', 'Календарь', 'Эцсийн хугацаагаар task-уудыг харах'],
-    mine:      [ICONS.inbox, 'Миний ажил', 'Танд оноосон ажлууд'],
-    delegated: [ICONS.send, 'Хуваарилсан ажил', 'Та өөр хүнд оноосон ажлууд'],
+    mine:      [ICONS.inbox, 'Миний ажил', 'Танд ирсэн ажлууд'],
+    delegated: [ICONS.inbox, 'Миний ажил', 'Та өөр хүнд өгсөн ажлууд'],
     ideas:     ['<svg class="lcd-icon" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V17h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/></svg>', 'Санал санаачлага', 'Асуудал, санал бич — Claude шалгаж захиралд төлөвлөгөө болгоно'],
     finance:   [ICONS.wallet, 'Гүйлгээ', 'Хүсэлт, картын зарлага, тулгалт — бүх мөнгөн хөдөлгөөн'],
     purchases: ['<svg class="lcd-icon" viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>', 'Худалдан авалт', 'Хөрөнгийн зардлаас — хэнээс юу авсан'],
@@ -5164,7 +5191,7 @@ function renderTitle() {
     access: ['<svg class="lcd-icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>', 'Ажилчид', 'Ажилтан, албан тушаал & эрх, цалин'],
     salary: ['<svg class="lcd-icon" viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>', 'Сарын цалин', 'Ажилтан бүрийн суурь цалин ба сар бүрийн олголт'],
     attendance: ['<svg class="lcd-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>', 'Ирц', 'QR-аар ирц бүртгэх — ажилчид утсаараа уншуулна'],
-    myattend: ['<svg class="lcd-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>', 'Миний ирц', 'QR-аа менежерт харуулж ирцээ бүртгүүл · ажилласан цаг'],
+    myattend: ['<svg class="lcd-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>', 'Миний ирц, цалин', 'QR-аа менежерт харуулж ирцээ бүртгүүл · ажилласан цаг'],
     accounts:  ['<svg class="lcd-icon" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>', 'Данс & Карт', 'Компанийн банкны данс, карт — эзэн, зориулалт, зарцуулалт'],
     coosalary: ['<svg class="lcd-icon" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>', 'COO цалин', 'Үйл ажиллагааны захирлын цалин — цэвэр ашгаас хувиар'],
     acct: ['<svg class="lcd-icon" viewBox="0 0 24 24"><path d="M3 3h18v18H3z"/><path d="M3 9h18M9 9v12"/></svg>', 'Нягтлан', 'Журнал · ерөнхий дэвтэр · баланс · орлогын тайлан'],
@@ -19749,7 +19776,7 @@ function isFullAccessMember(m) {
 const PERM_MENUS = [
   { key: 'dashboard',   label: 'Тойм',            core: true, actions: [] },
   { key: 'mine',        label: 'Миний ажил',      core: true, actions: [] },
-  { key: 'delegated',   label: 'Хуваарилсан ажил',   core: true, actions: [
+  { key: 'delegated',   label: 'Миний өгсөн ажил',   core: true, actions: [
       { key: 'tasks.create', label: 'Ажил үүсгэх' },
       { key: 'tasks.delete', label: 'Ажил устгах' } ] },
   { key: 'finance',     label: 'Гүйлгээ',          core: true, actions: [] },
@@ -54624,7 +54651,7 @@ function changeDueQuick(t) {
   if (input.showPicker) { try { input.showPicker(); } catch { input.click(); } }
   else input.click();
 }
-// «Хуваарилсан ажил» badge-ийн тоо — filteredTasks-ийн 'delegated' салаатай ЯГ ИЖИЛ дүрэм.
+// «Миний өгсөн» табын тоо — filteredTasks-ийн 'delegated' салаатай ЯГ ИЖИЛ дүрэм.
 // ⚠ Энэ badge-ийг renderCounts-ийн `accessible` жагсаалтаас тоолж БОЛОХГҮЙ: CEO биш хүнд
 //   accessible = зөвхөн ӨӨРТ НЬ оноосон ажил тул `!isTaskParticipant(t, me)` нөхцөл хэзээ ч
 //   биелэхгүй → badge CEO-гоос бусад БҮХ хүнд үргэлж 0 байв (хэдэн ч ажил үүргэсэн бай).
@@ -54647,8 +54674,7 @@ function renderCounts() {
   // sidebar-аас хасагдсан, зөвхөн filter pill-аар ажилладаг болсон).
   const setCount = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = n; };
   setCount('cnt-all', branchTasks.filter(t => t.status !== 'done').length);
-  setCount('cnt-mine', accessible.filter(t => isTaskParticipant(t, state.me) && !['done', 'declined', 'deleted'].includes(t.status) && !isOrderAutoTask(t)).length);
-  setCount('cnt-delegated', delegatedOpenCount(state.tasks, state.me));
+  setCount('cnt-mine', mineOpenCount(state.tasks, state.me) || '');   // 0 бол тоо гарахгүй
   // Финансын хүсэлт нь state.financeRequests-ээс ирнэ (тусдаа Sheet)
   const executorId = getFinanceExecutorEmail();
   const myFinance = state.isCEO

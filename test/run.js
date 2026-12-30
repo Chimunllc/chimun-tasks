@@ -6546,6 +6546,20 @@ need(['orderCustType']);
     ok(/t\.priority === 'normal' \? 'med'[^\n]*\|\| '—'/.test(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8')), 'scan: танигдаагүй зэрэглэл «undefined» гэж гарахгүй');
   }
 
+  // ── «Ажил» цэс 3 мөр (2026-12-30, ҮАЗ): таб, цэсний тодролт, тоо ──
+  {
+    const me = '99001', mk = (id, status, a, by) => ({ id, status, assignee: a, createdBy: by });
+    const L = [mk('1', 'open', me, '99002'), mk('2', 'declined', me, '99002'), mk('3', 'done', me, '99002'), mk('4', 'deleted', me, '99002'), mk('5', 'open', '99002', me)];
+    eq([F.mineOpenCount(L, me), F.mineOpenCount(L, ''), F.mineOpenCount(null, me)], [1, 0, 0], 'цэсний тоо: дууссан, татгалзсан, устгасан, бусдын ажил орохгүй');
+    eq([F.navViewKey('delegated'), F.navViewKey('mine'), F.navViewKey('orders')], ['mine', 'mine', 'orders'], 'цэс: «Миний өгсөн» дээр «Миний ажил» тодорно');
+    const h = F.taskTabsHtml('delegated', 3, 0);
+    ok(/class="ui-raw ttab on" data-ttab="delegated"/.test(h) && /Надад ирсэн <b>3<\/b>/.test(h) && !/Миний өгсөн <b>/.test(h), 'таб: сонгосон нь тодорно, 0 бол тоогүй');
+    const ih = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    ok(!/data-view="delegated"/.test(ih), 'scan: «Хуваарилсан ажил» тусдаа цэс биш (компьютер, утас)');
+    ok(/id="nav-ideas"/.test(ih) && /ideasNav\.style\.display = isDailyWorker\(\) \? '' : 'none'/.test(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8')), 'scan: санал цэсэнд зөвхөн цагийн ажилтанд');
+    ok(/data-ic-write>💡 Санал хүсэлт/.test(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8')), '⛔ scan: Тоймын «Санал хүсэлт» товч байна (үндсэн ажилтны ганц зам)');
+  }
+
   // ── «Хуваарилсан ажил» badge — CEO биш хүнд ч зөв тоолно ──
   {
     const D = F.delegatedOpenCount;
@@ -23039,7 +23053,7 @@ async function swFetchTests() {
 //    (төгсгөлд залгах нь буруу). index.html ба `_setGrp` хоёулаа тулгагдана.
 {
   const NAV_LAYOUT = [
-    ['work', ['dashboard', 'mine', 'myattend', 'myexpenses', 'delegated', 'ideas']],
+    ['work', ['dashboard', 'mine', 'myattend', 'myexpenses', 'ideas']],   // «Хуваарилсан» = «Миний ажил»-ын таб (2026-12-30)
     ['nav-group-sales', ['orders', 'nomaad', 'catering', 'missedcalls', 'customers']],
     ['nav-group-inventory', ['products', 'ps_stock', 'stockcount', 'purchases', 'repairs', 'writeoff', 'ps_catalog', 'ps_price', 'ps_cost']],
     ['nav-group-finance', ['finance', 'receivables', 'vat', 'acct', 'coosalary', 'accounts']],

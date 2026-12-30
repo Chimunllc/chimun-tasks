@@ -3331,6 +3331,19 @@ function finish() {
     eq(has('Агуулахын ажилтан', true), 'true,true', 'шинэ захиалгын товч: CEO-д үргэлж');
     T.length = 0; keep.forEach(m => T.push(m)); Object.assign(st, { isCEO: ceo0, me: me0, memberPerms: mp0 }); vm.runInContext('try{_pidReset()}catch(e){}', sandbox);
   }
+  // ── Утас, мөнгө хардаг хүн (2026-12-30, ҮАХ захирал): борлуулалт нэг мөр, табууд «Бусад N», гол товч доор тогтоно ──
+  {
+    st.ordersTabsMore = false; st.ordersKpiOpen = false; let m = String(RO());
+    ok(/id="orders-kpi-toggle" aria-expanded="false"/.test(m) && m.indexOf('class="osum-m"') < m.indexOf('class="okpis"'), 'утас, менежер: борлуулалт нэг мөр, карт дарахад нээгдэнэ');
+    ok(/class="ordv-tabs" data-otm="0"/.test(m) && /id="orders-tabs-more" aria-expanded="false">Бусад/.test(m) && /data-ofilter="late"/.test(m), 'утас, менежер: бусад таб «Бусад» дотор, DOM-д үлдэнэ');
+    st.ordersTabsMore = true; m = String(RO()); ok(/data-otm="1"/.test(m) && /Хураах/.test(m), 'утас, менежер: «Бусад» дэлгэрнэ'); st.ordersTabsMore = false;
+    const R = (x) => String(vm.runInContext('orderListRow', sandbox)({ o: Object.assign({ id: 'pk1', number: 1, status: 'rented', _app: true, customer: 'Х', total_mnt: 100, paid_mnt: 100, starts_at: '2099-01-02', stops_at: '2099-01-03', items: [] }, x) }, 'x', '2099-01-01'));
+    ok(/class="br-okm"/.test(R({})) && /pc-ok/.test(R({})) && !/br-okm|pc-ok/.test(R({ paid_mnt: 40 })), 'утас, менежер: бүрэн төлсөнд л дүнгийн хажууд ✓, дутуу бол товч хэвээр');
+    const ceo1 = st.isCEO, me1 = st.me, mp1 = st.memberPerms; st.isCEO = false; st.me = 'W1'; st.memberPerms = { W1: { orders: true, 'orders.pay': false } };
+    ok(!/osum-m|data-otm|orders-tabs-more/.test(String(RO())), 'утас, гүйцэтгэгч: борлуулалтын мөр, «Бусад» таб гарахгүй'); Object.assign(st, { isCEO: ceo1, me: me1, memberPerms: mp1 });
+    const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8'), pin = src.slice(src.indexOf('function pinOrderSteps'), src.indexOf('function attachOrdersHandlers'));
+    ok(/detail\.append\(b\)/.test(pin) && !/cloneNode/.test(pin) && /max-width: 640px/.test(pin), 'утас: гол товч зөөгдөнө, хувилагдахгүй');
+  }
   // ── Хайлтын талбар дахин зурахад устахгүй (утасны гар хаагдахгүй) ──
   {
     const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');

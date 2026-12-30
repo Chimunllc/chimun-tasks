@@ -12056,6 +12056,7 @@ function orderListRow(e, k, todayStr) {
     const _cap = _nx ? (_nx.cap || 'orders.advance') : null;
     if (_nx && canStage(_cap)) stepBtn = `<button type="button" class="br-pay-btn br-step" data-bq-advance="${id}" data-to="${escapeHtml(String(_nx.to))}" data-cap="${escapeHtml(_cap)}">${o._app ? orderStepBtnText(_nx) : _nx.label}</button>`;
   }
+  const _okm = _money && !actBtn && !stepBtn && _tot > 0 && _paid >= _tot;   // утсанд «✓ Төлсөн» нүдний оронд дүнгийн хажууд ✓
   const _d1 = String(o.starts_at || '').slice(5, 10).replace('-', '/');
   const _d2 = String(o.stops_at || '').slice(5, 10).replace('-', '/');
   // «N хоног» — түрээсийн хоног КАЛЕНДАРИЙН ӨДРӨӨР, доод тал 1 (`rentalDays`-тай ижил дүрэм: 13→14 = 1).
@@ -12100,8 +12101,8 @@ function orderListRow(e, k, todayStr) {
       return ld == null ? '' : ` title="Захиалга ${escapeHtml(String(o.created_at || '').slice(0, 10))}-нд ирсэн — арга хэмжээнээс ${ld} хоногийн өмнө"`;
     })()}><span class="br-dr">${_d1 || '—'}<span class="br-arrow">→</span>${_d2 || '—'}</span>${_unc ? `<span class="br-days br-days-wait">${_waitD ? `${_waitD} хоног хүлээсэн` : 'өнөөдөр ирсэн'}</span>` : _span ? `<span class="br-days">${_span} хоног</span>` : ''}${orderRowWhen(o, todayStr)}${!_money && _adr ? `<span class="brm-addr">📍 ${escapeHtml(_adr)}</span>` : ''}</span>
     ${_money ? '' : orderRowPhoneHtml(o, todayStr)}
-    <span class="br-amt"${_money && _rev !== _tot ? ` title="Борлуулалт ${escapeHtml(fmtMoney(_rev))} · нийт авах ${escapeHtml(fmtMoney(_tot))} (барьцаа ${escapeHtml(fmtMoney(_depAmt))} багтсан)"` : ''}>${_money ? fmtMoney(_rev) : ''}</span>
-    <span class="br-pay-cell">${actBtn || stepBtn || payPill}${_money && depWarn ? `<span class="br-pay-dep">${depWarn}</span>` : ''}</span>
+    <span class="br-amt"${_money && _rev !== _tot ? ` title="Борлуулалт ${escapeHtml(fmtMoney(_rev))} · нийт авах ${escapeHtml(fmtMoney(_tot))} (барьцаа ${escapeHtml(fmtMoney(_depAmt))} багтсан)"` : ''}>${_money ? fmtMoney(_rev) : ''}${_okm ? `<span class="br-okm" title="Төлсөн">✓${_depAmt > 0 && !_depRet && o._app ? ' 🔒' : ''}</span>` : ''}</span>
+    <span class="br-pay-cell${_okm ? ' pc-ok' : ''}">${actBtn || stepBtn || payPill}${_money && depWarn ? `<span class="br-pay-dep">${depWarn}</span>` : ''}</span>
   </summary><div class="olist-detail">${bqOrderCard(o)}</div></details>`;
 }
 // ── Хугацааны бүлэг — «Өнөөдөр / Маргааш» ЖАГСААЛТ дотроо гарчиг мөр болж харагдана ──
@@ -12779,7 +12780,13 @@ function renderOrders() {
   };
   // Гүйцэтгэгчийн утсанд «Дууссан» нь таб (өмнө «Архив →» холбоос). Өнгөрсөн сар сонгосон бол ЭХЭНД — тэр сарын ажил бараг бүгд дууссан.
   const _mDone = _staffOnly && !_inArch ? `<button type="button" role="tab" aria-selected="false" class="ordv-tab ordv-tab-m${_pr.month && _pr.month < _prThis.month ? ' ord-past' : ''}" data-ofilter="done">Дууссан<span class="ordv-tab-n">${_nOf('done')}</span></button>` : '';
-  let tabsHtml = `<div class="ordv-tabs" role="tablist" aria-label="Захиалгын бүлэг">${_GRPS.map(_grpHtml).join('')}${_inArch ? _tabBtn(_ARCH.find(a => a.key === state.ordersFilter), true, _nOf(state.ordersFilter), true) : ''}${_mDone}</div>`;
+  // 📱 Мөнгө хардаг хүний утас (2026-12-30, ҮАХ захирал): 13 таб → Бүгд · 7 хоног · Гарсан + «Бусад N» (дарахад бүгд доош дэлгэрнэ).
+  //   N = шийдэх ажилтай захиалга (хэтэрсэн, анхаарах, цуцлах хүсэлт, буцаалт, e-barimt) — нэг захиалга НЭГ л удаа. Компьютерт өөрчлөлтгүй (CSS).
+  const _moreKeys = _staffOnly ? [] : _TABS.filter(t => ['late', 'att'].includes(t.key) || t.hot).map(t => t.key);
+  const _moreN = _moreKeys.length ? combined.filter(e => _moreKeys.some(k => matchFilter(e, k))).length : 0;
+  const _moreOn = !!state.ordersTabsMore;
+  const _mMore = _staffOnly ? '' : `<button type="button" class="ordv-tab ordv-tab-m otm-btn" id="orders-tabs-more" aria-expanded="${_moreOn}">${_moreOn ? 'Хураах ▴' : `Бусад${_moreN ? ` <span class="otm-n">${_moreN}</span>` : ''} ▾`}</button>`;
+  let tabsHtml = `<div class="ordv-tabs"${_staffOnly ? '' : ` data-otm="${_moreOn ? 1 : 0}"`} role="tablist" aria-label="Захиалгын бүлэг">${_GRPS.map(_grpHtml).join('')}${_inArch ? _tabBtn(_ARCH.find(a => a.key === state.ordersFilter), true, _nOf(state.ordersFilter), true) : ''}${_mDone}${_mMore}</div>`;
   if (state.ordersFilter === 'today') {
     const _tdAll = baseOf('today').filter(e => matchFilter(e, 'today'));
     const _chip = (k, label, n) => `<button type="button" class="ordv-chip${_tdSub === k ? ' on' : ''}" data-otoday="${k}" aria-pressed="${_tdSub === k}">${label}<span class="ordv-chip-n">${n}</span></button>`;
@@ -12805,7 +12812,7 @@ function renderOrders() {
   const _fOpen = !!state.ordersFiltOpen;
   // 2026-12-15 (CEO): «Эрэмбэ» тусдаа биш — Шүүлтүүрийн попап дотор (нэг товч)
   const _filtPop = sortSelect + (_staffOnly ? '' : paySelect + depSelect + custSelect) + (state.isCEO ? `<button type="button" class="btn ofilt-tool" id="orders-acct-fix" title="Барьцаатай захиалгуудын хадгалсан PDF-ийг дахин уншиж, дутуу дансыг нөхнө">${rowIcon('refresh')}Баримтаас данс нөхөх</button>` : '');
-  const controls = `<div class="orders-controls${_staffOnly ? ' oc-staff' : ''}">
+  const controls = `<div class="orders-controls${_staffOnly ? ' oc-staff' : ' oc-mgr'}">
     <div class="orders-search">🔍<input type="search" id="orders-search" placeholder="Нэр, утас, захиалгын дугаар" value="${escapeHtml(state.ordersSearch || '')}" /></div>
     ${ymSelect}⟦OCNT⟧
     ${_filtPop ? `<div class="ofilt-wrap"><button type="button" class="ofilt-toggle${_fOpen ? ' on' : ''}" id="orders-filt-toggle" aria-expanded="${_fOpen}">Шүүлтүүр<span class="ofilt-n${_activeF ? ' on' : ''}">${_activeF}</span></button><div class="ofilt-body${_fOpen ? ' on' : ''}">${_filtPop}</div></div>` : ''}
@@ -12884,6 +12891,8 @@ function renderOrders() {
       _kpi('okpi-rfq okpi-rfq-dep', 'Буцаах барьцааны нийт дүн', fmtMoney(depSum), 'суутгал хассан, буцаах ёстой барьцаа', 'Эвдрэл, дутагдлын суутгал хассан, буцаагаагүй барьцааны нийлбэр.')}${
       _kpi('okpi-rfq', 'Бусад буцаах мөнгө', fmtMoney(restSum), `цуцлалт, илүү төлөлт · ${restN.toLocaleString('mn-MN')} захиалга`, 'Цуцалсан захиалгын төлсөн мөнгө ба илүү төлөлт (барьцаанаас бусад).')}</div>`;
   };
+  // 📱 Утсанд борлуулалтын картын оронд НЭГ мөр — дарахад карт нээгдэнэ («Буцаалт · барьцаа» табын карт хэвээр ил)
+  const kpiSum = _staffOnly || _fk === 'rfq' ? '' : `<button type="button" class="osum-m" id="orders-kpi-toggle" aria-expanded="${!!state.ordersKpiOpen}"><span>${escapeHtml(_kAll ? _pr.chip : _kLbl)} · ${saleN.toLocaleString('mn-MN')} захиалга</span><b>${fmtMoney(sumTotal)} ${state.ordersKpiOpen ? '▴' : '▾'}</b></button>`;
   const kpis = _fk === 'rfq' && _seeMoney ? _rfqKpis() : `<div class="okpis" aria-label="Тойм">${_kpi('okpi-n', `Захиалга · ${escapeHtml(_kAll ? _pr.tag : _kLbl)}`, saleN.toLocaleString('mn-MN') + _cmpN,
       _ls.median == null ? 'баталгаажсан' : `арга хэмжээнээс дунджаар ${_ls.median} хоногийн өмнө захиалдаг`,
       _ls.median == null ? '' : `Захиалга ирсэн өдрөөс арга хэмжээ хүртэлх хоног (медиан). ${_ls.sameDay} нь тэр өдрөө, ${_ls.within2} нь 2 хоногийн дотор, ${_ls.over14} нь 2 долоо хоногоос эрт ирсэн.`)}${
@@ -12956,9 +12965,19 @@ function renderOrders() {
   if (state.ordersCal) {
     return head + `<div class="ordv"><div class="ordv-main">${ordersCalendarHtml(state.appOrders || [])}</div></div>`;
   }
-  return head + `<div class="ordv">${periodHtml}${kpis}${tabsHtml}<div class="ordv-main">${controls.replace('⟦OCNT⟧', `<span class="ocnt-m" title="${escapeHtml(_pr.tag)} — баталгаажсан захиалга">${saleN.toLocaleString('mn-MN')} захиалга</span>`)}${archBar}${body}</div></div>`;
+  return head + `<div class="ordv">${periodHtml}${kpiSum}${kpis}${tabsHtml}<div class="ordv-main">${controls.replace('⟦OCNT⟧', `<span class="ocnt-m" title="${escapeHtml(_pr.tag)} — баталгаажсан захиалга">${saleN.toLocaleString('mn-MN')} захиалга</span>`)}${archBar}${body}</div></div>`;
 }
 
+/* 📱 ГОЛ ТОВЧ ДЭЛГЭЦИЙН ДООР (2026-12-30, ҮАХ захирал): нээсэн картын алхмын товч эхний дэлгэцэд харагдахгүй байв.
+   Товчийг ХУВИЛАХГҮЙ (давхардвал аль нь ажилласан нь мэдэгдэхгүй) — картын төгсгөлд ЗӨӨНӨ, CSS sticky-гээр карт
+   дэлгэцэд байх хугацаанд доор тогтоно. Зөвхөн өөрийн картын дотор тул өөр захиалгад хүрэхгүй. */
+function pinOrderSteps() {
+  if (typeof window === 'undefined' || !window.matchMedia || !window.matchMedia('(max-width: 640px)').matches) return;
+  document.querySelectorAll('.olist-detail .order-foot > .ofb-step.ofb-go').forEach(b => {
+    const detail = b.closest('.olist-detail');
+    b.classList.add('ofb-pin'); detail.append(b);
+  });
+}
 function attachOrdersHandlers() {
   /* Статусын чип мөр (утсанд хэвтээ гүйдэг): render бүрд DOM шинээр үүсдэг тул (1) гүйлгэлт 0 руу
      буцаж «Дууссан» дарсан хүний идэвхтэй чип дэлгэцээс гарч (2) гүйлгэх дохио байхгүй байв.
@@ -13212,8 +13231,11 @@ function attachOrdersHandlers() {
   document.querySelectorAll('[data-oout]').forEach(el => el.addEventListener('click', () => { state.ordersOutSub = el.dataset.oout || ''; render(); }));
   document.querySelectorAll('[data-outg-order]').forEach(el => el.addEventListener('click', () => openOrderByNumber(el.dataset.outgOrder)));
   document.querySelectorAll('[data-ofilter]').forEach(el => {
-    el.addEventListener('click', () => { state.ordersFilter = el.dataset.ofilter; render(); });
+    el.addEventListener('click', () => { state.ordersFilter = el.dataset.ofilter; state.ordersTabsMore = false; render(); });
   });
+  document.getElementById('orders-tabs-more')?.addEventListener('click', () => { state.ordersTabsMore = !state.ordersTabsMore; render(); });
+  document.getElementById('orders-kpi-toggle')?.addEventListener('click', () => { state.ordersKpiOpen = !state.ordersKpiOpen; render(); });
+  pinOrderSteps();
   // Шүүлтүүр эвхэх/дэлгэх (утсанд — хайлт үргэлж ил, бусад нь доор)
   document.getElementById('orders-filt-toggle')?.addEventListener('click', () => { state.ordersFiltOpen = !state.ordersFiltOpen; render(); });
   document.getElementById('orders-acct-fix')?.addEventListener('click', (e) => backfillReceiptAccounts(e.currentTarget));

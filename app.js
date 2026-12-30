@@ -27672,6 +27672,10 @@ const MEVENT_PAY = {
    ⛔ БАЙГУУЛЛАГЫН харилцагчид энэ данс ХЭЗЭЭ Ч гарахгүй (тест хаана). Энэ данс руу төлбөр ирэхээ больсон гэдгийг
    `bank_income`-оор баталсны дараа л танихаас хасна. */
 const MEVENT_PAY_LEGACY = { account: '3155107584', iban: 'MN14 0015 00 3155107584', holder: 'Г.Мөнх-Учрал' };
+/* ОРЛОГЫН БАРИМТ ТАНИХ нэмэлт данс (2026-12-30, COO): захирлын ХХБ дахь хувийн данс — харилцагч энд шилжүүлсэн төлбөр
+   (№1913) «ирээгүй гүйлгээ» гэж татгалзагддаг байв. ⛔ ЗӨВХӨН орлогын баримт танина: үнийн санал, нэхэмжлэх, гэрээнд
+   ХЭЗЭЭ Ч гарахгүй, буцаалт/буулгалтын илгээгчийг ч танихгүй (`receiptAcctIsOurs`-д ОРОХГҮЙ). */
+const RECEIPT_IN_EXTRA = [{ account: '456089634', iban: 'MN84 0004 00 0456089634', bank: 'Худалдаа хөгжлийн банк', holder: 'Г.Мөнх-Учрал' }];
 const MEVENT_PAY_PERSON = {
   bank: 'Голомт банк', bankEn: 'Golomt Bank',
   account: MEVENT_PAY_LEGACY.account, iban: MEVENT_PAY_LEGACY.iban,
@@ -27731,7 +27735,10 @@ function _receiptSideIsUs(name, acct) {
   const core = norm(String(MEVENT_PAY_LEGACY.holder || '').split('.').pop());   // «Г.Мөнх-Учрал» → «мөнхучрал» (хуучин хувийн данс)
   return !!core && norm(name).includes(core);
 }
-function receiptReceiverIsUs(d) { return _receiptSideIsUs(d && d.receiverName, d && d.receiverAcct); }
+function receiptReceiverIsUs(d) {
+  return _receiptSideIsUs(d && d.receiverName, d && d.receiverAcct)
+    || RECEIPT_IN_EXTRA.some(a => acctSame(d && d.receiverAcct, a.account) || acctSame(d && d.receiverAcct, a.iban));
+}
 function receiptSenderIsUs(d) { return _receiptSideIsUs(d && d.senderName, d && d.senderAcct); }
 // 0-999 → Монгол үг (атрибутив): 750 → "долоон зуун тавин", 125 → "нэг зуун хорин таван"
 function _mnTriad(n) {

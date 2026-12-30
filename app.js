@@ -12433,6 +12433,12 @@ function calendarCells(ym) {
   return cells;
 }
 // Захиалгын бүтэн самбар (жагсаалт + календарь) харах эрх — захиалгын дэлгэц ба Тойм ИЖИЛ дүрэм.
+/* 2026-12-30 (ҮАХ захирал): «+ Шинэ захиалга» товч агуулах, цэвэрлэгээний ажилтанд хэрэггүй — тэд захиалга үүсгэдэггүй.
+   ЗӨВХӨН товчийг нууна: захиалга харах, шат ахиулах эрх өөрчлөгдөхгүй. CEO-д үргэлж харагдана. */
+function hidesNewOrderBtn() {
+  const m = state.isCEO ? null : findMember(state.me);
+  return /агуулах|нярав|цэвэрл/i.test(String((m && m.role) || ''));
+}
 function canSeeOrderBoard() {
   return canManageOrders() || state.isCEO || (state.myLevel || 0) >= 80 || capValue('orders') === true;
 }
@@ -12629,8 +12635,8 @@ function renderOrders() {
       <button type="button" class="oseg-b${state.ordersCal ? '' : ' on'}" data-ocalmode="list" aria-pressed="${!state.ordersCal}">Жагсаалт</button>
       <button type="button" class="oseg-b${state.ordersCal ? ' on' : ''}" data-ocalmode="cal" aria-pressed="${!!state.ordersCal}" title="Өдөр бүр юу гарах, юу буцаж ирэхийг харах">Календарь</button>
     </div>
-    <button class="btn btn-primary oh-new" id="new-order-btn" aria-label="Шинэ захиалга"><span class="oh-new-plus" aria-hidden="true">+</span><span class="oh-new-l"> Шинэ захиалга</span></button>
-    <button type="button" class="oh-plus" id="orders-new-plus" aria-label="Шинэ захиалга" title="Шинэ захиалга">+</button>
+    ${hidesNewOrderBtn() ? '' : `<button class="btn btn-primary oh-new" id="new-order-btn" aria-label="Шинэ захиалга"><span class="oh-new-plus" aria-hidden="true">+</span><span class="oh-new-l"> Шинэ захиалга</span></button>
+    <button type="button" class="oh-plus" id="orders-new-plus" aria-label="Шинэ захиалга" title="Шинэ захиалга">+</button>`}
   </div>`;
 
   // Захиалгыг lazy татна.
@@ -12684,7 +12690,7 @@ function renderOrders() {
   //   «Илгээгээгүй» таб ч хасав — ноорог мөр өөрөө өнгөөр ялгагдана. Хуучин хадгалсан түлхүүр → доор «Бүгд» рүү буцна.
   // 2026-12-15 (CEO): компьютерт ЗҮҮН ЦЭС бүлэгтэй (grp); утсанд хэвээр чипийн мөр. «Захиалсан» чип — зөвхөн утсанд.
   const _TABS = [{ key: 'all', label: 'Бүгд', grp: 'work' }, { key: 'booked', label: 'Захиалсан', grp: 'work', cls: 'ordv-tab-m ordv-tab-booked' },
-    { key: 'week', label: '7 хоног', grp: 'work' }, { key: 'out', label: 'Түрээсэнд гарсан захиалга', grp: 'work' }];
+    { key: 'week', label: '7 хоног', grp: 'work' }, { key: 'out', label: 'Түрээсэнд гарсан захиалга', short: 'Гарсан', grp: 'work' }];
   // 2026-12-17 (CEO): «Өнөөдөр» таб хасав — жагсаалтын «Өнөөдөр» бүлгийн гарчиг аль хэдийн хамгийн дээр харагдана.
   //   Хуучин хадгалсан 'today' түлхүүр → доор «Бүгд» рүү буцна (_okKeys). Дэд шүүлтийн код идэвхгүй үлдэв.
   // Гүйцэтгэгчид зөвхөн идэвхтэй ажил — ноорог/төлбөр/архив/цуцалсан бүлэг хэрэггүй
@@ -12764,7 +12770,7 @@ function renderOrders() {
     && (_tdSub === 'out' ? _tdOut(e) : _tdSub === 'back' ? _tdBack(e) : true));
 
   const _inArch = _ARCH.some(a => a.key === state.ordersFilter);
-  const _tabBtn = (t, on, n, back) => `<button type="button" role="tab" aria-selected="${on}" class="ordv-tab${t.cls ? ' ' + t.cls : ''}${on ? ' on' : ''}${t.hot ? ' ordv-tab-hot' : ''}${t.warn && n ? ' ordv-tab-warn' : ''}${!n && !on ? ' ordv-tab-zero' : ''}" data-ofilter="${back ? 'all' : t.key}"${back ? ' title="Идэвхтэй захиалга руу буцах"' : ''}>${escapeHtml(t.label)}<span class="ordv-tab-n">${n}</span>${back ? '<span class="ordv-tab-x" aria-hidden="true">✕</span>' : ''}</button>`;
+  const _tabBtn = (t, on, n, back) => `<button type="button" role="tab" aria-selected="${on}" class="ordv-tab${t.cls ? ' ' + t.cls : ''}${on ? ' on' : ''}${t.hot ? ' ordv-tab-hot' : ''}${t.warn && n ? ' ordv-tab-warn' : ''}${!n && !on ? ' ordv-tab-zero' : ''}" data-ofilter="${back ? 'all' : t.key}"${back ? ' title="Идэвхтэй захиалга руу буцах"' : ''}>${t.short ? `<span class="ot-l">${escapeHtml(t.label)}</span><span class="ot-s">${escapeHtml(t.short)}</span>` : escapeHtml(t.label)}<span class="ordv-tab-n">${n}</span>${back ? '<span class="ordv-tab-x" aria-hidden="true">✕</span>' : ''}</button>`;
   const _GRPS = [['work', 'Ажил'], ['dlv', 'Хүргэлт'], ['money', 'Мөнгө, бичиг'], ['other', 'Бусад']];
   const _grpHtml = ([g, h]) => {
     const btns = _TABS.filter(t => t.grp === g).map(t => _tabBtn(t, state.ordersFilter === t.key, _nOf(t.key))).join('');

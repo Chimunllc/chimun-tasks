@@ -5394,7 +5394,7 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
 .order-foot .btn.ofb-step.ofb-go { background: var(--ord-primary); border-color: var(--ord-primary); color: var(--on-primary); font-weight: 700; }
 .order-foot .btn.ofb-step.ofb-go:hover { background: color-mix(in srgb, var(--ord-primary) 88%, black); }
 .ocnt-m { display: none; }
-.brm-when, .brm-addr, .brm-n { display: none; }   /* зөвхөн утсанд */
+.brm-when, .brm-addr, .brm-n, .ot-s { display: none; }   /* зөвхөн утсанд */
 /* Барьцаа — нэрний доорх шошгоос Төлбөрийн нүд рүү (товчны доор жижиг) */
 .br-pay-dep { display: flex; }
 .br-pay-dep .br-depchip { font-size: var(--fs-xs); padding: 1px 6px; }
@@ -5553,6 +5553,8 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
   /* Гүйцэтгэгчийн мөр: сар бүтэн, цаг том, хаяг + барааны тоо; нээхэд доорх том товч л үлдэнэ */
   .orders-controls.oc-staff > .ofilt-wrap, .orders-controls.oc-staff > .oarch { display: none; }
   .ordv-tab.ord-past { order: -1; }
+  .ordv-tab .ot-l { display: none; }
+  .ordv-tab .ot-s { display: inline; }   /* «Гарсан» — урт нэр утсанд тасардаг байв */
   .olist-row > summary .br-status.st-cleaned { color: var(--on-primary); background: var(--st-cleaned); }
   .olist-row.sf-cleaned > summary { box-shadow: inset 4px 0 0 var(--st-cleaned); }
   .olist-row.compact > summary .br-cust-cell { grid-column: 1 / 4; }

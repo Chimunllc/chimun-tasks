@@ -3321,6 +3321,16 @@ function finish() {
     st.isCEO = true; st.ordersPeriod = 'this'; const hm = String(RO());
     ok(!/oc-staff|class="brm-|\(ирэх\)|ordv-tab-m" data-ofilter="done"/.test(hm), 'утас: мөнгө хардаг хүний жагсаалт өөрчлөгдөхгүй');
   }
+  // ── «+ Шинэ захиалга» товч: агуулах, цэвэрлэгээнд нуугдана, бусдад хэвээр (2026-12-30, ҮАХ захирал) ──
+  {
+    const T = vm.runInContext('TEAM', sandbox), keep = T.slice(), ceo0 = st.isCEO, me0 = st.me, mp0 = st.memberPerms;
+    const has = (role, ceo) => { T.length = 0; T.push({ id: 'NB1', name: 'Х', role, level: 40, phone: '90000001', email: 'nb1@x.mn' }); st.me = 'nb1@x.mn'; st.isCEO = !!ceo;
+      st.memberPerms = { 'nb1@x.mn': { orders: true, 'orders.pay': false } }; vm.runInContext('try{_pidReset()}catch(e){}', sandbox); const x = String(RO()); return [/id="new-order-btn"/.test(x), /id="orders-new-plus"/.test(x)].join(); };
+    ['Агуулахын ажилтан', 'Агуулахын ахлах / Нярав', 'Цэвэрлэгээ / үйлчилгээний ажилтан'].forEach(r => eq(has(r), 'false,false', 'шинэ захиалгын товч нуугдана: ' + r));
+    ['Захиалгын ажилтан', 'Жолооч', 'Эвент менежер'].forEach(r => eq(has(r), 'true,true', 'шинэ захиалгын товч хэвээр: ' + r));
+    eq(has('Агуулахын ажилтан', true), 'true,true', 'шинэ захиалгын товч: CEO-д үргэлж');
+    T.length = 0; keep.forEach(m => T.push(m)); Object.assign(st, { isCEO: ceo0, me: me0, memberPerms: mp0 }); vm.runInContext('try{_pidReset()}catch(e){}', sandbox);
+  }
   // ── Хайлтын талбар дахин зурахад устахгүй (утасны гар хаагдахгүй) ──
   {
     const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
@@ -31133,7 +31143,7 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
       O(9007, 'rented', -90, -80), O(9008, 'stowed', -3, -1, A), O(9009, 'canceled', 0, 1, A)];
     const seen = (sub) => { st.ordersOutSub = sub; const h = F.renderOrders(); return [h, st.appOrders.map(o => o.number).filter(n => new RegExp('data-row-oid="o' + n + '"').test(h))]; };
     eq(seen('')[1], [9002, 9005, 9006, 9007], 'гарсан: агуулахаас явсан бүгд (сарын чипээс үл хамаарна), байршуулсан/цуцалсан/гараагүй орохгүй');
-    ok(/data-ofilter="out"[^>]*>Түрээсэнд гарсан захиалга<span class="ordv-tab-n">4</.test(seen('')[0]), 'гарсан: зүүн цэсэнд тоотойгоо');
+    ok(/data-ofilter="out"[^>]*><span class="ot-l">Түрээсэнд гарсан захиалга<\/span><span class="ot-s">Гарсан<\/span><span class="ordv-tab-n">4</.test(seen('')[0]), 'гарсан: зүүн цэсэнд тоотойгоо');
     eq(seen('dlv')[1], [9002, 9005, 9006], 'гарсан: «Хүргэлттэй» шүүлт (хаягтай эсвэл хүргэлтийн мөртэй)');
     eq(seen('pick')[1], [9007], 'гарсан: «Ирж авсан» шүүлт');
     const g = F.outGoods(st.appOrders.filter(o => ['delivering', 'rented'].includes(o.status)));

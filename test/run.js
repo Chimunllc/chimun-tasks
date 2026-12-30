@@ -20240,6 +20240,34 @@ async function swFetchTests() {
       eq([due(wo({}), t0), due(wo(sr('ok')), t0), due(wo({}), t0 + 9 * 864e5), due(wo({}, '2026-12'), t0)], [true, false, false, false], 'сануулга: дүгнээгүй, 7 хоногийн доторх л');
       vm.runInContext('state.isCEO = false', sandbox);
     }
+    // ── 📷 ЗУРГИЙН АЛДАА (2026-12-30, COO): ажлаар нь нэг тэмдэглэгээ = хагас оноо ──
+    {
+      const AT = ym => (ym || '2027-01') + '-05T02:00:00Z';
+      const po = (key, n, extra, sm2, ym) => ({ number: 10, status: 'rented', starts_at: '2027-01-06', note: '⟦RT|9|18⟧ ⟦DLV|pickup|0|0⟧', items: [{ qty: 30 }], stage_meta: {
+        [key]: { by: 'S', helpers: ['H1'], at: AT(ym), photos: Array.from({ length: n }, (_, i) => 'u' + i), ...extra }, ...sm2 } });
+      const sp = (o, k) => F.stageEntryPts(o, k, o.stage_meta[k], F.stagePtsCtx());
+      const net = (o, k) => { const x = sp(o, k); return (x.good - x.badPts) / x.pts; };
+      const pb = (k, lvl, at) => ({ photoBad: [{ by: 'M', at: '2027-01-06T00:00:00Z', stage: k, stageAt: at || AT(), why: ['Буруу зураг оруулсан'], note: 'Өөр захиалгын зураг', ...(lvl ? { lvl } : {}) }] });
+      eq([net(po('setup', 1), 'setup'), net(po('setup', 6), 'setup')], [1, 1], '⛔ 📷 зургийн тоо оноонд нөлөөлөхгүй');
+      ['clean', 'prepare', 'deliver', 'setup'].forEach(k => eq(net(po(k, 4, {}, pb(k)), k), 0.5, '📷 зургийн алдаа = хагас оноо ' + k));
+      eq(net(po('dispatch', 1, {}, pb('dispatch')), 'dispatch'), 1, '📷 тоогоор баталдаг дамжлагад хамаарахгүй');
+      const why = F.stagePenReason(sp(po('prepare', 1, {}, pb('prepare')), 'prepare').bad, 'prepare');
+      ok(/буруу зураг/.test(why) && /Өөр захиалгын зураг/.test(why), '📷 шалтгаан, тайлбар ажилтанд харагдана');
+      eq(net(po('prepare', 1, {}, pb('clean')), 'prepare'), 1, '📷 өөр дамжлагын тэмдэглэгээ нөлөөлөхгүй');
+      eq(net(po('prepare', 1, {}, pb('prepare', 'none')), 'prepare'), 1, '📷 цуцалсан бол бүтэн оноо');
+      eq(net(po('prepare', 1, {}, pb('prepare', '', '2027-01-01T00:00:00Z')), 'prepare'), 1, '📷 шатыг дахин хийсэн бол хуучин тэмдэглэгээ хүчингүй');
+      eq(net(po('prepare', 1, {}, pb('prepare', '', AT('2026-12')), '2026-12'), 'prepare'), 1, '⛔ 2026-12: зургаас болж хасахгүй');
+      eq(net(po('prepare', 1, {}, { ...pb('prepare'), prepShort: [{ by: 'M', where: 'client', lvl: 'fail', items: ['x'], n: 1, tot: 1, note: 'x' }] }), 'prepare'), -1, '📷 хасалт нийлэхгүй — хамгийн их нь');
+      const pay = stagePayByPerson([po('setup', 1, {}, pb('setup'))], '2027-01');
+      ok(pay.S.penPts > pay.H1.penPts && pay.H1.penPts > 0 && pay.S.penOrders[0].why === 'photo', '📷 хамтрагч ч хувиа үүрнэ');
+      const can = vm.runInContext('photoBadCan', sandbox);
+      vm.runInContext('state.isCEO = true', sandbox);
+      eq([can(po('prepare', 1), 'prepare'), can(po('prepare', 0), 'prepare'), can(po('prepare', 1, { skipped: true }), 'prepare'), can(po('prepare', 1, {}, {}, '2026-12'), 'prepare')], [true, false, false, false], '📷 тэмдэглэх товч зөв үед л');
+      vm.runInContext('state.isCEO = false', sandbox);
+      const pm = src.slice(src.indexOf('function photoBadCan'), src.indexOf('function openStageAdvanceModal'));
+      ok(/monthLocked\(/.test(pm) && /prepAccCanEdit\(\)/.test(pm), '⛔ scan: хаагдсан сард тэмдэглэхгүй, зөвхөн менежер+');
+      ok(/r\.note\.length >= 3/.test(pm) && /rest\/v1\/app_orders\?id=eq\./.test(pm), '⛔ scan: тайлбаргүй хасахгүй, серверийн сүүлийн утга дээр нэмнэ');
+    }
     // Хамтрагч ч хувиа үүрнэ (сан шиг)
     const hl = lateO('2026-10-03', '2026-10-02'); hl.stage_meta.deliver.helpers = ['H'];
     const rh = stagePayByPerson([hl], '2026-10');

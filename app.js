@@ -12949,6 +12949,7 @@ function attachOrdersHandlers() {
   // Захиалгын төлбөр бүртгэх / төлөв урагшлуулах / цуцлах (байрандаа засах)
   document.querySelectorAll('[data-bq-pay]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); openBqPaymentModal(b.dataset.bqPay); }));
   document.querySelectorAll('[data-bq-scan]').forEach(b => b.addEventListener('click', () => openOrderScanModal(b.dataset.bqScan)));
+  document.querySelectorAll('[data-photobad]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); openPhotoBadModal(b.dataset.photobad, b.dataset.photobadK); }));
   document.querySelectorAll('[data-stagephoto]').forEach(img => img.addEventListener('click', () => openStagePhoto(img.dataset.stagephoto)));
   // ✋ «Би ч оролцсон» — мэдүүлэг нэмнэ (мөнгө ШУУД болохгүй, баталгаажуулалт хүлээнэ)
   document.querySelectorAll('[data-claim]').forEach(b2 => b2.addEventListener('click', (e) => {
@@ -17837,6 +17838,18 @@ function stageBadShare(o, key, late) {
   }
   return null;
 }
+/* ─── 📷 ЗУРГИЙН АЛДАА (2026-12-30, COO) ──────────────────────────────────
+   «Нэг зураг бүрээр нь оноо нэмж басахгүй, ерөнхий зургийн алдаатай гэж бичнэ.
+   Буруу зураг оруулсан, эсвэл ажил дээр алдаа гарсан бол шууд хасна.»
+   Менежер+ ДАМЖЛАГЫГ бүхэлд нь тэмдэглэнэ (`stage_meta.photoBad`) → оноо хагас.
+   ⛔ `stageErrOn` (2027-01)-оос өмнөх ажилд үйлчлэхгүй. */
+function stageHasPhotoRule(key) { return STAGE_FEE_STAGES.indexOf(key) >= 0 && stageEvidence(key) === 'photo'; }
+// Тухайн дамжлагын СҮҮЛИЙН тэмдэглэгээ. Шатыг дахин хийсэн (`at` солигдсон) бол хүчингүй.
+function photoBadOf(o, key) {
+  const sm = (o && o.stage_meta) || {}, a = Array.isArray(sm.photoBad) ? sm.photoBad.filter(x => x && x.stage === key) : [];
+  const rec = a[a.length - 1];
+  return (rec && rec.lvl !== 'none' && sm[key] && rec.stageAt === sm[key].at) ? rec : null;
+}
 /* Нэг дамжлагын оноо: нийт · сайн · муу (хасах). ГАНЦ бодолт — бонусын нэгтгэл
    (`stagePayByPerson`) ба дамжлагын түүхийн шошго хоёул үүнийг дуудна, тоо зөрөхгүй.
    `ctx` = {bands, pen, lateOf(o)} — хоцролтыг захиалга бүрд НЭГ удаа бодно.
@@ -17851,7 +17864,10 @@ function stageEntryPts(o, key, e, ctx) {
      «алгасаж» бонус авч байв. 9 сар хэвээр (`from`). */
   if (e.skipped && on) return null;
   const late = on ? ctx.lateOf(o) : null;
-  const bad = on ? stageBadShare(o, key, late) : null;
+  let bad = on ? stageBadShare(o, key, late) : null;
+  // 📷 Зургийн алдаа = хагас оноо. Алдаанууд НИЙЛЭХГҮЙ — их нь үйлчилнэ.
+  const pb = (on && stageHasPhotoRule(key) && stageErrOn(o, key)) ? photoBadOf(o, key) : null;
+  if (pb && (!bad || bad.share < STAGE_ERR_SHARE.wh)) bad = { share: STAGE_ERR_SHARE.wh, why: 'photo', rec: pb };
   /* ⭐ Маш сайн суурилуулалт = НЭМЭЛТ оноо (2026-12-20, COO). Зөвхөн хасалтгүй үед —
      хоцорсон/алдаатай ажилд нэмэлт өгөхгүй. Дарсан хүн ба туслагчдад ижил жингээр. */
   const bonusPts = (on && !bad && key === 'setup') ? pts * setupRateBonus(o) : 0;
@@ -17869,6 +17885,11 @@ function stagePtsCtx() {
 // Хасах онооны ШАЛТГААН — ажилтан «аан, ийм алдаа хийсэн юм байна» гэж ойлгох үгээр.
 function stagePenReason(bad, key) {
   if (!bad) return '';
+  if (bad.why === 'photo') {
+    const r = bad.rec || {}, who = r.by ? (memberName(r.by) || r.by) : '';
+    return `Зургийн алдаа${(Array.isArray(r.why) && r.why.length) ? ` (${r.why.join(', ').toLowerCase()})` : ''}`
+      + (r.note ? `: ${r.note}` : '') + (who ? ` · ${who} тэмдэглэв` : '');
+  }
   if (bad.why === 'err' || bad.why === 'passed') {
     const r = bad.rec || {}, k = bad.why === 'passed' ? bad.stage : key;
     const what = [(Array.isArray(r.items) && r.items.length) ? r.items.join(', ') : '', r.note || ''].filter(Boolean).join(' — ');
@@ -18111,8 +18132,9 @@ function stagePenWhy(sp) {
   const po = (sp && sp.penOrders) || [];
   const lateN = new Set(po.filter(x => x.why === 'late').map(x => x.number)).size;
   const defN = po.filter(x => x.why === 'defect').length;
+  const phN = po.filter(x => x.why === 'photo').length;
   const tl = sp && sp.taskPenFee ? (sp.taskLateN || 0) : 0;
-  return [lateN ? `${lateN} захиалга хоцорсон` : '', defN ? `${defN} ажил чанаргүй` : '', tl ? `${tl} даалгавар хоцорсон` : ''].filter(Boolean).join(' · ');
+  return [lateN ? `${lateN} захиалга хоцорсон` : '', defN ? `${defN} ажил чанаргүй` : '', phN ? `${phN} ажлын зургийн алдаа` : '', tl ? `${tl} даалгавар хоцорсон` : ''].filter(Boolean).join(' · ');
 }
 function stageBonusRowsHtml(sp, bonus, lineFn, label) {
   const earned = sp ? (sp.ledFee || 0) + (sp.helperFee || 0) : 0;
@@ -18130,7 +18152,8 @@ function stageBonusRowsHtml(sp, bonus, lineFn, label) {
 function stagePenListHtml(sp) {
   const by = {};
   ((sp && sp.penOrders) || []).forEach(x => {
-    const g = by[x.number + '|' + x.why] || (by[x.number + '|' + x.why] = { number: x.number, text: x.text, keys: [], pts: 0, fee: 0 });
+    const gk = x.number + '|' + x.why + (x.why === 'photo' ? '|' + x.key : '');   // зургийн тайлбар дамжлага бүрд өөр
+    const g = by[gk] || (by[gk] = { number: x.number, text: x.text, keys: [], pts: 0, fee: 0 });
     g.keys.push(stageHistLabel(x.key)); g.pts += x.pts || 0; g.fee += x.fee || 0;
   });
   const rows = Object.values(by).sort((a, z) => z.fee - a.fee);
@@ -38467,6 +38490,7 @@ function stageMetaHtml(o) {
   return `<div class="order-stagemeta">${keys.map(k => {
     const e = sm[k]; const photos = (e.photos || []).filter(Boolean);
     const stars = e.rating ? `<span class="sm-stars" title="${e.ratedBy ? escapeHtml((memberName(e.ratedBy) || e.ratedBy) + ' үнэлэв') : ''}">${'★'.repeat(e.rating)}<span style="color:var(--border-strong);">${'★'.repeat(5 - e.rating)}</span></span>` : '';
+    const _pb = photoBadOf(o, k);
     const _ph = photos.length ? `<div class="sm-photos">${photos.map(u => `<img src="${escapeHtml(driveThumbUrl(u, 120))}" data-stagephoto="${escapeHtml(u)}" loading="lazy" referrerpolicy="no-referrer" />`).join('')}</div>` : '';
     const _skip = e.skipped ? `<span class="sm-skip" title="${escapeHtml(e.reason || '')}">⏭ алгассан</span> ` : '';
     const _helpers = (Array.isArray(e.helpers) && e.helpers.length) ? ` <span style="color:var(--muted);font-weight:400;" title="${escapeHtml(e.helpers.map(h => memberName(h) || h).join(', '))}">🤝 +${e.helpers.length} (${escapeHtml(e.helpers.map(h => memberName(h) || h).join(', ')).slice(0, 40)})</span>` : '';
@@ -38502,16 +38526,19 @@ function stageMetaHtml(o) {
     const _ptsTag = _sp ? (_sp.badPts > 0
         ? `<span class="sm-pts bad">${_sgn(_r1(_sp.good - _sp.badPts))} оноо</span>`
         : `<span class="sm-pts">+${_r1(_sp.pts + (_sp.bonusPts || 0))} оноо</span>`) : '';
+    // Өөр, илүү том хасалт үйлчилж байвал ч зургийн тайлбар ажилтанд харагдана
+    const _pbNote = (_pb && !(_sp && _sp.bad && _sp.bad.why === 'photo')) ? `<div class="sm-pen">📷 ${escapeHtml(stagePenReason({ why: 'photo', rec: _pb }, k))}</div>` : '';
+    const _pbBtn = photoBadCan(o, k) ? `<button class="btn sm-claim-btn" data-photobad="${escapeHtml(String(o.id))}" data-photobad-k="${escapeHtml(k)}">📷 ${_pb ? 'Зургийн алдааг засах' : 'Зургийн алдаа'}</button>` : '';
     const _bonHtml = (_sp && _sp.bonusPts > 0)
       ? `<div class="sm-check ok">⭐ Маш сайн суурилуулалт — <b>+${_r1(_sp.bonusPts)}</b> нэмэлт оноо${(() => { const r = setupRateOf(o); return r && r.note ? ': ' + escapeHtml(r.note) : ''; })()}</div>` : '';
     const _penHtml = (_sp && _sp.badPts > 0)
-      ? `<div class="sm-pen">⚠ ${escapeHtml(stagePenReason(_sp.bad ? { ..._sp.bad, late: _sp.late } : null, k))}. ${_sp.bad && _sp.bad.why === 'late' ? 'Цагтаа' : 'Алдаагүй'} бол <b>+${_r1(_sp.pts)} оноо</b> авах байсан.</div>` : '';
+      ? `<div class="sm-pen">⚠ ${escapeHtml(stagePenReason(_sp.bad ? { ..._sp.bad, late: _sp.late } : null, k))}. ${_sp.bad && _sp.bad.why === 'late' ? 'Цагтаа' : _sp.bad && _sp.bad.why === 'photo' ? 'Зураг зөв' : 'Алдаагүй'} бол <b>+${_r1(_sp.pts)} оноо</b> авах байсан.</div>` : '';
     // ☑ Бэлтгэлийн жагсаалт — хэдийг чеклэсэн, юуг чеклээгүй (нярав ачихдаа харна)
     const _ck = (k === 'prepare' && e.check && Number(e.check.n) > 0)
       ? `<div class="sm-check${(e.check.miss || []).length ? '' : ' ok'}">☑ ${Number(e.check.ok) || 0}/${Number(e.check.n)} чеклэсэн${(e.check.miss || []).length ? ` · чеклээгүй: ${escapeHtml(e.check.miss.join(', '))}` : ''}</div>` : '';
     const _arr = e.arriveOk ? '<div class="sm-check ok">✓ Ирсэн бараа бүрэн, цэвэр — шалгасан</div>'
       : e.arriveErr ? `<div class="sm-check">⚠ ${e.arriveErr === 'clean' ? 'Цэвэрлэгээ' : 'Бэлтгэл'} дутуу ирсэн гэж бүртгэсэн</div>` : '';
-    return `<div class="sm-row">${_ph}<div class="sm-body">${_head}${_ptsTag}${_penHtml}${_bonHtml}${_cmt}${_cond}${_def}${_arr}${_ck}${_clHtml}${_clBtn}</div></div>`;
+    return `<div class="sm-row">${_ph}<div class="sm-body">${_head}${_ptsTag}${_penHtml}${_pbNote}${_bonHtml}${_cmt}${_cond}${_def}${_arr}${_ck}${_clHtml}${_clBtn}${_pbBtn}</div></div>`;
   }).join('')}</div>`;
 }
 // ⛔ ЗУРАГ ХАРАХ ГАЗАР ГАНЦ — #lightbox (2026-09-19).
@@ -39042,6 +39069,75 @@ async function openSetupRateModal(oid) {
     } else showToast(l === 'none' ? 'Үнэлгээ цуцлагдлаа' : '✅ Үнэлгээ хадгалагдлаа', 'success', 2500);
     render();
   };
+}
+/* 📷 ЗУРГИЙН АЛДАА (2026-12-30, COO) — менежер+ ажлаар нь нэг удаа, ТАЙЛБАРТАЙ тэмдэглэнэ; тайлбаргүй бол хасахгүй.
+   Бичлэг `stage_meta.photoBad` = [{by, at, stage, stageAt, why:[…], note, lvl?:'none'}] — түүх үлдэнэ. */
+const PHOTO_BAD_WHY = ['Буруу зураг оруулсан', 'Бүдэг, харанхуй', 'Бараа бүрэн харагдахгүй', 'Ажилд алдаа гарсан'];
+function photoBadCan(o, key) {
+  const e = o && o.stage_meta && o.stage_meta[key];
+  if (!e || typeof e !== 'object' || !e.by || e.skipped || !stageHasPhotoRule(key) || !(e.photos || []).filter(Boolean).length) return false;
+  if (!stageErrOn(o, key)) return false;                  // 2027-01-ээс өмнөх ажилд үйлчлэхгүй
+  if (monthLocked(String(e.at || '').slice(0, 7))) return false;   // ⛔ олгосон цалин өөрчлөгдөхгүй
+  return prepAccCanEdit();
+}
+async function openPhotoBadModal(oid, key) {
+  const o = (state.appOrders || []).find(x => String(x.id) === String(oid));
+  if (!o || !photoBadCan(o, key)) { showToast('Энэ зургийг тэмдэглэх боломжгүй', 'warn', 3000); return; }
+  const e = o.stage_meta[key], cur = photoBadOf(o, key), all = e.photos.filter(Boolean);
+  const people = [e.by, ...(Array.isArray(e.helpers) ? e.helpers : [])].filter(Boolean).map(String).filter((k, i, a) => a.indexOf(k) === i);
+  const why = new Set(cur && Array.isArray(cur.why) ? cur.why : []);
+  const r1 = n => Math.round(n * 10) / 10;
+  const net = rec => { const sm = { ...o.stage_meta, photoBad: rec ? [rec] : [] }, sp = stageEntryPts({ ...o, stage_meta: sm }, key, e, stagePtsCtx()); return sp ? r1(sp.good - sp.badPts) : 0; };
+  const modal = document.createElement('div');
+  modal.className = 'modal-bg open'; modal.style.zIndex = '9500';
+  modal.innerHTML = `<div class="modal sa-modal">
+    <div class="modal-head"><b>📷 Зургийн алдаа · #${escapeHtml(String(o.number ?? ''))}</b><button class="btn modal-x" data-pb-x>✕</button></div>
+    <div class="sa-sec-hint">${escapeHtml(stageHistLabel(key))}: <b>${escapeHtml(people.map(k => memberName(k) || k).join(', '))}</b>${e.at ? ' · ' + escapeHtml(_stageTimeFmt(e.at)) : ''}</div>
+    <div class="sa-ph-grid">${all.map(u => `<div class="sa-thumb"><img src="${escapeHtml(driveThumbUrl(u, 200))}" alt="" referrerpolicy="no-referrer"></div>`).join('')}</div>
+    <div class="sa-sec"><div class="sa-sec-h"><span class="sa-sec-n">1</span><span class="sa-sec-t">Ямар алдаа вэ? <span class="sa-req">*</span></span></div>
+      <div class="we-chips">${PHOTO_BAD_WHY.map((x, i) => `<span class="sa-help-chip" role="button" tabindex="0" data-pb-w="${i}">${escapeHtml(x)}</span>`).join('')}</div></div>
+    <div class="sa-sec"><div class="sa-sec-h"><span class="sa-sec-n">2</span><span class="sa-sec-t">📝 Тайлбар <span class="sa-req">*</span></span></div>
+      <textarea id="pb-note" class="ui-raw sa-note" rows="2" placeholder="Жиш. Бараа харагдахгүй байна. Гэрэлтэй газар бүх барааг багтааж авна уу">${escapeHtml(cur ? cur.note || '' : '')}</textarea></div>
+    <div class="ps-calc" id="pb-calc"></div>
+    <div class="modal-foot modal-foot-r">${cur ? '<button class="btn" id="pb-undo">Тэмдэглэгээг цуцлах</button>' : ''}<button class="btn" data-pb-x>Болих</button><button class="btn btn-primary" id="pb-save">Оноо хасах</button></div>
+  </div>`;
+  document.body.appendChild(modal);
+  const $ = q => modal.querySelector(q);
+  const read = lvl => ({ by: state.me || '', at: new Date().toISOString(), stage: key, stageAt: e.at,
+    why: PHOTO_BAD_WHY.filter(x => why.has(x)), note: $('#pb-note').value.trim().slice(0, 300), ...(lvl ? { lvl } : {}) });
+  const paint = () => {
+    modal.querySelectorAll('[data-pb-w]').forEach(b => { b.classList.toggle('on', why.has(PHOTO_BAD_WHY[+b.dataset.pbW])); });
+    const r = read(), a = net(null), z = net(r);
+    $('#pb-calc').textContent =
+      `${stageHistLabel(key)}: ${a} → ${z} оноо.${a === z ? ' Энэ ажилд илүү том хасалт аль хэдийн үйлчилж байна.' : ''} Ажилтанд тайлбартай мэдэгдэл очно.`;
+    $('#pb-save').disabled = !(r.why.length && r.note.length >= 3);
+  };
+  modal.querySelectorAll('[data-pb-w]').forEach(b => { b.onclick = () => { const x = PHOTO_BAD_WHY[+b.dataset.pbW]; if (why.has(x)) why.delete(x); else why.add(x); paint(); }; });
+  $('#pb-note').oninput = paint;
+  modal.querySelectorAll('[data-pb-x]').forEach(b => { b.onclick = () => modal.remove(); });
+  paint();
+  const save = async (rec, btn) => {
+    btn.disabled = true;
+    let baseSm = o.stage_meta;
+    try {   // бусдын хадгалсныг дарахгүйн тулд серверийн хамгийн сүүлийн stage_meta дээр нэмнэ
+      const gr = await fetchWithTimeout(`${DB_URL}/rest/v1/app_orders?id=eq.${encodeURIComponent(o.id)}&select=stage_meta`,
+        { headers: { apikey: DB_ANON_KEY, Authorization: 'Bearer ' + pgrstBearer() } }, 8000);
+      if (gr.ok) { const rr = await gr.json(); if (rr && rr[0] && rr[0].stage_meta != null) baseSm = rr[0].stage_meta; }
+    } catch (_) { /* сүлжээ унавал санах ойн утгаар */ }
+    const sm = (baseSm && typeof baseSm === 'object' && !Array.isArray(baseSm)) ? { ...baseSm } : {};
+    sm.photoBad = [...(Array.isArray(sm.photoBad) ? sm.photoBad : []), rec].slice(-40);
+    try { await patchOrderFields(o, { stage_meta: sm }); o.stage_meta = sm; }
+    catch (err) { showToast('⚠ Хадгалагдсангүй: ' + (err && err.message || err), 'error', 5000); btn.disabled = false; return; }
+    modal.remove();
+    const off = rec.lvl === 'none';
+    people.forEach(k => { if (k !== String(state.me)) pushBroadcast(k, { kind: 'orders', url: './',
+      title: off ? `✅ #${o.number} — ${stageHistLabel(key)}: зургийн хасалт цуцлагдлаа` : `📷 #${o.number} — ${stageHistLabel(key)}: зургийн алдаа, оноо хасагдлаа`,
+      body: off ? 'Зургийн хасалтыг буцаасан.' : stagePenReason({ why: 'photo', rec }, key) }); });
+    showToast(off ? 'Тэмдэглэгээ цуцлагдлаа' : '📷 Тэмдэглэгдлээ — ажилтанд мэдэгдэв', 'success', 3000);
+    render();
+  };
+  $('#pb-save').onclick = () => save(read(), $('#pb-save'));
+  if (cur) $('#pb-undo').onclick = () => save(read('none'), $('#pb-undo'));
 }
 function openStageAdvanceModal(oid, to) {
   const o = (state.appOrders || []).find(x => String(x.id) === String(oid)); if (!o) return;

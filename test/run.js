@@ -17216,6 +17216,28 @@ async function swFetchTests() {
   ok(!/▲|▼|≈/.test(T('А', 1e6, null, '2026-11', false)), 'хавтан: харьцуулах суурьгүй бол өөрчлөлт гарахгүй');
 }
 
+// Дугуй график, захиалгын хүснэгт (2026-12-30, ҮАЗ)
+{
+  const D = vm.runInContext('donutCard', sandbox), RI = vm.runInContext('renderIncomeSections', sandbox), st = vm.runInContext('state', sandbox);
+  const rows = [40, 20, 15, 10, 8, 4, 3].map((v, i) => ({ name: 'А' + i, val: v * 1e6, n: 1, body: 'дэлгэрэнгүй' + i }));
+  const h = D('Т', '', rows, 'хоосон');
+  eq((h.match(/<circle/g) || []).length, 6, 'дугуй график: 5 ангилал + Бусад');
+  ok(/Бусад 2 ангилал/.test(h) && />7 сая₮</.test(h), 'дугуй график: үлдсэн ангилал «Бусад»-д');
+  ok(rows.every(r => h.includes(r.body)), 'дугуй график: ангилал бүрийн задаргаа алдагдахгүй');
+  const len = [...h.matchAll(/stroke-dasharray="([\d.]+)/g)].reduce((t, x) => t + Number(x[1]) + 2, 0);
+  ok(Math.abs(len - 2 * Math.PI * 54) < 1, 'дугуй график: зүсмэгүүдийн нийлбэр бүтэн тойрог');
+  ok(/хоосон/.test(D('Т', '', [], 'хоосон')), 'дугуй график: датагүй үед бичвэр');
+  const sv = [st._repOrd, st._repOrdAll]; st._repOrd = undefined; st._repOrdAll = false;
+  const mi = { byCat: {}, byProd: {}, count: 14, paidSum: 0, rentalSum: 0, byOrder: Array.from({ length: 14 }, (_, i) => ({ no: 500 + i, customer: 'Х' + i, date: '2026-12-05', days: 1, total: 100000, paid: i === 12 ? 30000 : i === 13 ? 80000 : 100000 })) };
+  const nos = x => [...x.matchAll(/data-rv-open="(\d+)"/g)].map(m => m[1]);
+  let o = RI('2026-12', mi);
+  eq(nos(o).slice(0, 2), ['512', '513'], 'захиалга: их үлдэгдэлтэй нь эхэнд');
+  eq(nos(o).length, 10, 'захиалга: эхний 10 мөр'); ok(/Бусад 4 захиалга/.test(o), 'захиалга: үлдсэн нь хураалттай');
+  st._repOrd = 'owed'; o = RI('2026-12', mi);
+  eq(nos(o), ['512', '513'], 'захиалга: «Үлдэгдэлтэй» шүүлт');
+  [st._repOrd, st._repOrdAll] = sv;
+}
+
 // Рендэр — загвар эвдэрвэл (хаалт дутуу, тодорхойгүй хувьсагч) энд унана.
 // Нэвтрэлт шаардсан дэлгэц тул браузераар шалгах боломжгүй, тестээр барина.
 {
@@ -28259,7 +28281,7 @@ async function swFetchTests() {
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
   ok(/'returned', 'stowed', 'stopped', 'archived'\]\.includes\(st\)[\s\S]{0,260}data-app-damage/.test(appSrc), 'scan: ⚠ Эвдрэл товч дууссан/архивласан захиалгад ч бий');
   ok(/const _dd = orderDeductions\(o\)/.test(appSrc) && /нэмэлт төлбөр \$\{fmtMoney\(_dd\.receivable\)\}[\s\S]{0,160}Авлагад/.test(appSrc), 'scan: картан дээр «нэмэлт төлбөр … Авлагад» гарна');
-  ok(/renderDeductionsCard\(month, finBasis\(\)\) \+ catCard/.test(appSrc), 'scan: Дүн шинжилгээний орлогын задаргаанд карт орсон');
+  ok(!/renderDeductionsCard\(month, finBasis/.test(appSrc), 'scan: барьцааны карт Дүн шинжилгээнд гарахгүй (2026-12-30, ҮАЗ) — Захиалга → «Буцаалт · барьцаа»-д');
   ok(/суутгал\/нөхөн төлбөр \$\{fmtSaya\(_mi\.dedInc\)\} орсон/.test(appSrc), 'scan: орлогын KPI «суутгал/нөхөн төлбөр орсон» гэж нэрлэнэ');
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
   for (const c of ['.dd-card', '.dd-kpis', '.dd-row', '.rf-hold', '.dmg-late']) ok(css.includes(c + ' {') || css.includes(c + ','), `scan: CSS ${c} бий`);

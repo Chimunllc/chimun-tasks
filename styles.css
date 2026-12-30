@@ -248,7 +248,9 @@
     --ftc-h: 168px;         /* баганын бүтэн өндөр (100% = энэ) */
     --ftc-axis-w: 44px;     /* зүүн талын тоо ба «Ашиг» шошго */
     --ftc-bar-w: 26px;      /* орлого/зардлын багана — нарийн дэлгэцэд өөрөө шахагдана */
-    --ftc-out-c: color-mix(in srgb, var(--muted) 50%, var(--panel));   /* зардлын багана — саарал */
+    --fin-net: color-mix(in srgb, var(--ok) 45%, black);      /* ашиг — бараан ногоон (орлого = --ok) */
+    --fin-in-ink: color-mix(in srgb, var(--ok) 78%, black);   /* орлогын том тоо */
+    --dn-1: #257de0; --dn-2: #f47230; --dn-3: #00b894; --dn-4: #f2a600; --dn-5: #ee7fac;   /* дугуй график */
     --ftc-bar-min: 4px;     /* 0-ээс их дүн ҮРГЭЛЖ харагдана (нимгэн зураас) */
     --ftc-sw: 11px;         /* тайлбарын өнгөт дөрвөлжин */
 
@@ -352,6 +354,9 @@
     --warn-ink: var(--warn);
     --ok-ink: var(--ok);
     --danger-ink: var(--danger);
+    --fin-net: color-mix(in srgb, var(--ok) 45%, white);
+    --fin-in-ink: var(--ok);
+    --dn-1: #338ced; --dn-2: #e76624; --dn-3: #00a888; --dn-4: #d28e05; --dn-5: #e24d8b;
     --ord-primary: #7d87de;
     --dlv-out: #1d4ed8;
     --st-draft: #9b9a97;
@@ -6523,18 +6528,18 @@ details.recon-fold[open] > summary::before { content: '▾'; }
 .rep-cmp-eq { color: var(--muted); }
 .rep-cmp-up { color: var(--ok-ink); }
 .rep-cmp-dn { color: var(--danger-ink); }
-/* Ашиг · Орлого · Зардал — тоо хар, өнгө зөвхөн өөрчлөлтөд (`repTile`) */
+/* Ашиг · Орлого · Зардал — тоо нь графикийн баганатайгаа ижил өнгөтэй (`repTile`) */
 .rep-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); }
 .rep-tile { min-width: 0; padding: var(--space-4); border: 1px solid var(--border);
   border-radius: var(--r-xl); background: var(--panel); }
 .rep-tile-l { font-size: var(--fs-md); color: var(--muted); }
 .rep-tile-v { margin-top: var(--space-1); font-size: var(--fs-2xl); font-weight: 800; line-height: 1.15;
   color: var(--text); white-space: nowrap; }
+.rep-tile-v.is-in { color: var(--fin-in-ink); }
+.rep-tile-v.is-out { color: var(--danger-ink); }
+.rep-tile-v.is-net { color: var(--fin-net); }
 .rep-tile-v.is-neg { color: var(--danger-ink); }
 .rep-tile-d { margin-top: var(--space-1); font-size: var(--fs-md); color: var(--muted); }
-.rep-spark { display: block; width: 100%; max-width: 260px; margin-top: var(--space-2); overflow: visible; }
-.rep-spark polyline { fill: none; stroke: var(--primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.rep-spark circle { fill: var(--primary); }
 .rep-tile-s { margin-top: var(--space-2); font-size: var(--fs-sm); color: var(--muted); line-height: 1.5; }
 @media (max-width: 720px) {
   .rep-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
@@ -7957,10 +7962,6 @@ details[open] .sc-adv-sum::before { content:'▾ '; }
    жинхэнэ зардлаас ялгаж харуулна: тасархай хүрээ, бүдэг бичиг. */
 .fin-grp-neutral { color: var(--muted); }
 /* Тайлан: цэвэр ашгийн доорх «− захирлын авсан = үлдсэн ашиг» мөрүүд */
-.rep-draw { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--panel); padding: var(--space-2) var(--space-4); margin-top: var(--space-3); font-size: var(--fs-md); }
-.rep-draw-r { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; }
-.rep-draw-r b { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.rep-draw-t { font-weight: 800; border-top: 1px solid var(--border); }
 .fin-grp-neutral .fin-grp-s { font-weight: 600; }
 .fin-grp-neutral .fin-grp-l { white-space: normal; }   /* утсанд «зардалд ОРОХГҮЙ» таслагдахгүй, доош нугалагдана */
 .fin-grp-neutral.fin-grp-1 { border-left-style: dashed; border-left-color: var(--border-strong); }
@@ -11245,8 +11246,9 @@ select.no-asar-len {
 .ftc-leg-i { display: inline-flex; align-items: center; gap: var(--space-1); }
 .ftc-sw { display: inline-block; width: var(--ftc-sw); height: var(--ftc-sw);
   border-radius: var(--r-sm); }
-.ftc-sw-in { background: var(--primary); }
-.ftc-sw-out { background: var(--ftc-out-c); }
+.ftc-sw-in { background: var(--ok); }
+.ftc-sw-out { background: var(--danger); }
+.ftc-sw-net { background: var(--fin-net); }
 
 /* Сүүлийн 8 сар нэг дор — гүйлгэхгүй. Зураас ба багана ИЖИЛ суурьтай (`--ftc-h`). */
 .ftc-plot { position: relative; padding-left: var(--ftc-axis-w); margin-top: var(--space-4); }
@@ -11260,15 +11262,17 @@ select.no-asar-len {
 .ftc-col:hover { background: var(--panel-hover); }
 .ftc-col.on { background: var(--primary-soft); }
 .ftc-bars { display: flex; align-items: flex-end; justify-content: center; gap: 2px; width: 100%; height: var(--ftc-h); }
-.ftc-bar { flex: 0 1 var(--ftc-bar-w); max-width: 38%; border-radius: var(--r-sm) var(--r-sm) 0 0; }
-.ftc-bar-in { height: var(--ftc-in, 0); background: var(--primary); }
-.ftc-bar-out { height: var(--ftc-out, 0); background: var(--ftc-out-c); }
+.ftc-bar { flex: 0 1 var(--ftc-bar-w); max-width: 28%; border-radius: var(--r-sm) var(--r-sm) 0 0; }
+.ftc-bar-in { height: var(--ftc-in, 0); background: var(--ok); }
+.ftc-bar-out { height: var(--ftc-out, 0); background: var(--danger); }
+.ftc-bar-net { height: var(--ftc-net, 0); background: var(--fin-net); }
+.ftc-bar-net.is-neg { background: repeating-linear-gradient(45deg, var(--fin-net) 0 3px, transparent 3px 6px); }   /* алдагдал */
 .ftc-m { height: 32px; margin-top: var(--space-2); font-size: var(--fs-sm); line-height: 16px; text-align: center;
   color: var(--muted); white-space: nowrap; }
 .ftc-m i { font-style: normal; }
 .ftc-m small { display: block; font-size: var(--fs-xs); }
 .ftc-col.on .ftc-m { color: var(--primary-hover); font-weight: 700; }
-.ftc-net { font-size: var(--fs-md); line-height: 20px; font-weight: 700; white-space: nowrap; }
+.ftc-net { color: var(--fin-net); font-size: var(--fs-md); line-height: 20px; font-weight: 700; white-space: nowrap; }
 .ftc-net-l { position: absolute; left: 0; bottom: var(--space-2); font-size: var(--fs-sm); line-height: 20px; color: var(--muted); }
 .ftc-na { color: var(--muted); font-weight: 400; }
 @media (max-width: 720px) {
@@ -11584,36 +11588,56 @@ select.no-asar-len {
   font-size: var(--fs-sm); color: var(--text-soft); background: var(--info-soft); }
 .modal .fld[hidden] { display: none; }
 
-/* ═══ 📊 Зардлын задаргаа — ангилалын бар (Санхүү → Тайлан) ═══
-   Ангилал бүр = толгой (нэр ↔ дүн) + зураасан бар + эвхэгдэх гүйлгээний жагсаалт.
-   ⚠ Нээлттэй төрх = `.open` класс (`style.display` БИШ) — `.fsh-detail`-тэй ИЖИЛ шалтгаан:
-   хаалттай төрх нь эндээс ирдэг тул inline style-аар төлөв унших нь эхний даралтыг иднэ.
-   ⚠ Барны өргөн/өнгө нь мөр тус бүрд ӨӨР тул app.js-ээс inline-аар оногдоно. */
-.exp-chart { border: 1px solid var(--border); border-radius: var(--r-lg);
-  padding: var(--rep-pad); margin-top: var(--rep-pad); background: var(--panel); }
-.exp-chart-h { font-size: var(--fs-md); font-weight: 800; margin-bottom: var(--space-3); }
-.exp-chart-h span { color: var(--muted); font-weight: 400; font-size: var(--fs-xs); }
-.exp-chart-tot { display: flex; justify-content: space-between; font-size: var(--fs-sm);
-  font-weight: 700; margin-top: var(--space-2); padding-top: var(--space-2);
-  border-top: 1px solid var(--border); }
-.exp-cat { margin-bottom: var(--space-2); }
-/* Толгой: нэр л агшина (дүн/хувь тасрах ёсгүй). */
-.exp-cat-head { display: flex; justify-content: space-between; align-items: center;
-  gap: var(--space-2); font-size: var(--fs-sm); margin-bottom: var(--space-1);
-  cursor: pointer; user-select: none; }
-.exp-cat-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.exp-cat-caret { display: inline-block; width: var(--caret-w); color: var(--muted);
-  transition: transform .12s; }
-.exp-cat-head.open .exp-cat-caret { transform: rotate(90deg); }
-.exp-cat-n { color: var(--muted); }
-.exp-cat-val { white-space: nowrap; color: var(--muted); }
-.exp-cat-val b { color: var(--text); }
-.exp-cat-track { height: var(--space-2); border-radius: var(--r-xs);
-  background: var(--panel-hover); overflow: hidden; }
-.exp-cat-fill { height: 100%; border-radius: var(--r-xs); }
-.exp-cat-detail { display: none; margin: var(--space-1) 0 var(--space-1) var(--space-4); }
-.exp-cat-detail.open { display: block; }
+/* ═══ 🍩 Дугуй график — орлого, зардал ангиллаар (`donutCard`) ═══ */
+.dn-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--space-3); align-items: start; margin-bottom: var(--space-4); }
+.dn, .ro { min-width: 0; border: 1px solid var(--border); border-radius: var(--r-xl); background: var(--panel); padding: var(--space-4); }
+.dn-t { font-size: var(--fs-base); font-weight: 800; }
+.dn-note { font-size: var(--fs-sm); color: var(--muted); }
+.dn-in { display: flex; gap: var(--space-4); align-items: flex-start; margin-top: var(--space-3); }
+.dn-ring { position: relative; flex: 0 0 auto; width: 160px; }
+.dn-ring svg { display: block; transform: rotate(-90deg); }
+.dn-ring circle { fill: none; stroke: var(--dn); stroke-width: 24; }
+.dn-c { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: var(--fs-sm); color: var(--muted); }
+.dn-c b { font-size: var(--fs-xl); line-height: 1; color: var(--text); }
+.dn-c0 { --dn: var(--dn-1); } .dn-c1 { --dn: var(--dn-2); } .dn-c2 { --dn: var(--dn-3); }
+.dn-c3 { --dn: var(--dn-4); } .dn-c4 { --dn: var(--dn-5); } .dn-c5 { --dn: var(--muted-soft); }
+.dn-list { flex: 1; min-width: 0; }
+.dn-row { border-bottom: 1px solid var(--border); }
+.dn-row:last-child { border-bottom: 0; }
+.dn-row > summary { display: flex; align-items: center; gap: var(--space-2); padding: 7px 0; font-size: var(--fs-md); cursor: pointer; list-style: none; }
+.dn-row > summary::-webkit-details-marker { display: none; }
+.dn-row > summary:hover { background: var(--panel-hover); }
+.dn-sw { flex: 0 0 auto; width: 12px; height: 12px; border-radius: 3px; background: var(--dn); }
+.dn-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dn-n i { font-style: normal; color: var(--muted); }
+.dn-row > summary b { white-space: nowrap; }
+.dn-row em { width: 38px; text-align: right; font-style: normal; color: var(--muted); }
+.dn-body { max-height: 320px; overflow-y: auto; padding: 0 0 var(--space-2) 20px; }
+.dn-rest { max-height: none; }
 .exp-cat-empty { color: var(--muted); font-size: var(--fs-sm); padding: var(--space-2) 0; }
+/* 🧾 Орлого захиалгаар — хүснэгт; утсанд № · нэр/огноо · үлдэгдэл */
+.ro { margin-top: var(--rep-pad); }
+.ro-h { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.ro-h .dn-t { flex: 1 1 auto; }
+.ro-r { display: grid; grid-template-columns: 64px minmax(0, 1.6fr) minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); gap: var(--space-3); align-items: center;
+  width: 100%; padding: 10px 0; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text);
+  font: inherit; font-size: var(--fs-md); text-align: left; cursor: pointer; }
+button.ro-r:hover { background: var(--panel-hover); }
+.ro-th { cursor: default; font-size: var(--fs-sm); color: var(--muted); }
+.ro-sum { cursor: default; border-bottom: 0; font-weight: 800; }
+.ro-c { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ro-d { color: var(--muted); }
+.ro-m { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ro-owe { color: var(--danger-ink); }
+@media (max-width: 720px) {
+  .dn-in { gap: var(--space-3); }
+  .dn-ring { width: 104px; }
+  .dn-c b { font-size: var(--fs-lg); }
+  .dn-row em { display: none; }
+  .ro-r { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 2px var(--space-2); }
+  .ro-r .ro-t, .ro-r .ro-p, .ro-th .ro-d, .ro-sum .ro-d { display: none; }
+  .ro-d { grid-column: 2; grid-row: 2; font-size: var(--fs-sm); }
+}
 
 /* ═══ 🔁 Сар хооронд шилжсэн зардал (Санхүү → Тайлан) ═══
    Зардал ноогдох сараар тоологддог тул мөнгө гарсан сараас зөрнө — тэр шилжилтийг

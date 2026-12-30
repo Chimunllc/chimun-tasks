@@ -50127,39 +50127,31 @@ function _productLifetimeRev() {
   return map;
 }
 // Орлогын 3 задаргаа (ангилал / захиалга / бараа) — HTML
+const REP_ORD_N = 10;
+// Орлогын ангилал: мөр дарахад тэр ангиллын бараанууд нээгдэнэ
+function incomeDonut(mi) {
+  const prods = Object.values(mi.byProd).filter(p => p.revenue > 0).sort((a, b) => b.revenue - a.revenue);
+  return donutCard('Орлого ангиллаар', 'Түрээсийн үнээр бодсон тул дээрх орлогоос зөрж болно',
+    Object.entries(mi.byCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([name, v]) => ({ name, val: v, n: 0,
+      body: prods.filter(p => p.cat === name).map(p => `<div class="fin-tx"><span class="fin-tx-l">${escapeHtml(p.name)}</span><b class="fin-tx-a">${fmtMoney(p.revenue)}</b></div>`).join('') })),
+    'Энэ сард түрээсийн орлого алга.');
+}
 function renderIncomeSections(month, mi) {
   const [yy, mm] = month.split('-').map(Number);
   const daysInMonth = new Date(yy, mm, 0).getDate();
-  const PAL = ['#16a34a', '#0ea5e9', '#6366f1', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6', '#ef4444', '#a855f7', '#f97316', '#64748b'];
-  // ── Ангиллаар ──
-  const catRows = Object.entries(mi.byCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
-  const catTotal = catRows.reduce((s, [, v]) => s + v, 0) || 1;
-  const catMax = catRows.length ? catRows[0][1] : 1;
-  const catBars = catRows.length ? catRows.map(([name, v], i) => {
-    const pct = Math.round(v / catTotal * 100), w = Math.max(2, Math.round(v / catMax * 100));
-    return `<div style="margin-bottom:9px;">
-      <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;margin-bottom:3px;"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(name)}</span><span style="white-space:nowrap;color:var(--muted);"><b style="color:var(--text);">${fmtMoney(v)}</b> · ${pct}%</span></div>
-      <div style="height:8px;border-radius:4px;background:var(--panel-hover);overflow:hidden;"><div style="height:100%;width:${w}%;background:${PAL[i % PAL.length]};border-radius:4px;"></div></div>
-    </div>`;
-  }).join('') : '<div style="color:var(--muted);font-size:12px;padding:8px 0;">Энэ сард түрээсийн орлого алга.</div>';
-  const catCard = `<div style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:14px;background:var(--panel);">
-    <div style="font-weight:800;font-size:13px;margin-bottom:12px;">🏷 Орлого ангиллаар — ${month} <span style="color:var(--muted);font-weight:400;font-size:11px;">түрээсийн үнээр</span></div>
-    ${catBars}
-    ${catRows.length ? `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-top:10px;padding-top:8px;border-top:1px solid var(--border);"><span>Нийт түрээс</span><span>${fmtMoney(mi.rentalSum)}</span></div>` : ''}
-  </div>`;
-  // ── Захиалгаар ──
-  const shown = mi.byOrder.slice(0, 15);
-  const ordRows = shown.map(x => {
-    const bal = Math.max(0, x.total - x.paid);
-    return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:6px 8px;font-size:12px;border-bottom:1px solid var(--border);">
-      <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><b>#${x.no ?? '—'}</b> ${escapeHtml(x.customer)} <span style="color:var(--muted);">· ${escapeHtml(x.date)} · ${x.days}х</span></span>
-      <span style="white-space:nowrap;color:var(--ok);font-weight:700;">${fmtMoney(x.paid)}</span>${bal > 0 ? `<span style="white-space:nowrap;color:var(--warn);font-size:11px;">үлд ${fmtMoney(bal)}</span>` : '<span style="white-space:nowrap;color:var(--ok);font-size:11px;">✓</span>'}</div>`;
-  }).join('');
-  const ordCard = `<div style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:14px;background:var(--panel);">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div style="font-weight:800;font-size:13px;">🧾 Орлого захиалгаар — ${month} <span style="color:var(--muted);font-weight:400;font-size:11px;">${mi.count} захиалга</span></div><button class="btn" data-income-xls style="padding:5px 11px;font-size:12px;">📥 Excel</button></div>
-    ${mi.byOrder.length ? ordRows : '<div style="color:var(--muted);font-size:12px;padding:8px 0;">Энэ сард захиалга алга.</div>'}
-    ${mi.byOrder.length > 15 ? `<div style="color:var(--muted);font-size:11px;margin-top:8px;">…бусад ${mi.byOrder.length - 15} захиалга (Excel-д бүгд орно)</div>` : ''}
-    ${mi.byOrder.length ? `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-top:10px;padding-top:8px;border-top:1px solid var(--border);"><span>Нийт төлсөн</span><span style="color:var(--ok);">${fmtMoney(mi.paidSum)}</span></div>` : ''}
+  // ── Захиалгаар ── үлдэгдэлтэй нь дээр (их нь эхэнд), дараа нь төлсөн дүнгээр
+  const bal = x => Math.max(0, x.total - x.paid);
+  const owed = mi.byOrder.filter(x => bal(x) > 0).sort((a, b) => bal(b) - bal(a));
+  const only = state._repOrd === 'owed';
+  const list = only ? owed : owed.concat(mi.byOrder.filter(x => !(bal(x) > 0)));
+  const shown = state._repOrdAll ? list : list.slice(0, REP_ORD_N);
+  const sum = f => list.reduce((t, x) => t + f(x), 0);
+  const ordRow = x => `<button type="button" class="ui-raw ro-r" data-rv-open="${escapeHtml(String(x.no ?? ''))}"><b>#${escapeHtml(String(x.no ?? '—'))}</b><span class="ro-c">${escapeHtml(x.customer)}</span><span class="ro-d">${escapeHtml(x.date.slice(5))} · ${x.days} хоног</span><span class="ro-m ro-t">${fmtMoney(x.total)}</span><span class="ro-m ro-p">${fmtMoney(x.paid)}</span><span class="ro-m">${bal(x) > 0 ? `<b class="ro-owe">${fmtMoney(bal(x))}</b>` : '<span class="cu-ok">✓</span>'}</span></button>`;
+  const seg = (k, l, n) => `<button type="button" data-rep-ord="${k}"${(k === 'owed') === only ? ' class="on"' : ''}>${l} ${n}</button>`;
+  const ordCard = `<div class="ro"><div class="ro-h"><div class="dn-t">🧾 Орлого захиалгаар</div><div class="rep-basis-seg">${seg('all', 'Бүгд', mi.byOrder.length)}${seg('owed', 'Үлдэгдэлтэй', owed.length)}</div><button class="btn" data-income-xls>📥 Excel</button></div>
+    ${list.length ? `<div class="ro-r ro-th"><span>№</span><span>Харилцагч</span><span class="ro-d">Огноо</span><span class="ro-m ro-t">Нийт</span><span class="ro-m ro-p">Төлсөн</span><span class="ro-m">Үлдэгдэл</span></div>${shown.map(ordRow).join('')}
+    <div class="ro-r ro-sum"><span></span><span>Нийт</span><span class="ro-d"></span><span class="ro-m ro-t">${fmtMoney(sum(x => x.total))}</span><span class="ro-m ro-p">${fmtMoney(sum(x => x.paid))}</span><span class="ro-m ${sum(bal) > 0 ? 'ro-owe' : ''}">${fmtMoney(sum(bal))}</span></div>
+    ${list.length > REP_ORD_N ? `<button type="button" class="cu-more" id="rep-ord-more">${state._repOrdAll ? 'Хураах ▴' : `Бусад ${list.length - REP_ORD_N} захиалга ▾`}</button>` : ''}` : `<div class="exp-cat-empty">${only ? 'Үлдэгдэлтэй захиалга алга.' : 'Энэ сард захиалга алга.'}</div>`}
   </div>`;
   // ── Бараа бүрийн үзүүлэлт ──
   const life = _productLifetimeRev();
@@ -50186,9 +50178,9 @@ function renderIncomeSections(month, mi) {
     <div style="font-size:10.5px;color:var(--muted);margin-bottom:10px;">Ашиглалт % = түрээслэгдсэн нэгж-хоног ÷ (сарын хоног × нөөц). ROI× = бүх цагийн орлого ÷ (өртөг × нөөц).</div>
     ${prods.length ? `<table style="width:100%;border-collapse:collapse;min-width:440px;"><thead><tr style="font-size:10.5px;color:var(--muted);text-align:right;"><th style="padding:4px 8px;text-align:left;">Бараа</th><th style="padding:4px 8px;">Түрээс (сар)</th><th style="padding:4px 8px;">Нөөц</th><th style="padding:4px 8px;">Ашиглалт</th><th style="padding:4px 8px;">ROI</th></tr></thead><tbody>${prodRows}</tbody></table>${prods.length > 20 ? `<div style="color:var(--muted);font-size:11px;margin-top:8px;">…бусад ${prods.length - 20} бараа (Excel-д бүгд орно)</div>` : ''}` : '<div style="color:var(--muted);font-size:12px;padding:8px 0;">Энэ сард бараа түрээслэгдээгүй.</div>'}
   </div>`;
-  return renderDeductionsCard(month, finBasis()) + catCard + ordCard + prodCard;
+  return ordCard + prodCard;
 }
-/* 🔒 БАРЬЦАА, СУУТГАЛ — Дүн шинжилгээнд (2026-11-05, CEO: «хаягдаад байна»).
+/* 🔒 БАРЬЦАА, СУУТГАЛ (2026-11-05, CEO: «хаягдаад байна»). ⚠ 2026-12-30-аас Дүн шинжилгээнд ГАРАХГҮЙ (ҮАЗ).
    Суутгасан мөнгө ашгийн орлогод орсон (`finMonthIncome.dedInc`) — энд нэрээр нь:
    аль захиалгаас, хэдийг, ямар шалтгаанаар. Авах ёстой ба тодорхойгүй барьцаа ч гарна —
    хаягдсан мөнгө нүдэнд тусна. Мөр бүр `orderDeductions`-оос; өөр газар дахин бодохгүй. */
@@ -50821,9 +50813,10 @@ function financeTrendChart(series, selMonth) {
     const net = noEx ? '<span class="ftc-na">—</span>'
       : s.net < 0 ? `<span class="ftc-bad">▼−${sm(s.net)}</span>` : `+${sm(s.net)}`;
     return `<div data-trend-month="${s.month}" class="ftc-col${s.month === selMonth ? ' on' : ''}" title="${s.month} · Орлого ${fmtMoney(s.income)} · Зардал ${noEx ? 'бүртгэгдээгүй' : fmtMoney(s.expense)}${noEx ? '' : ` · Ашиг ${fmtMoney(s.net)}`}">
-      <div class="ftc-bars" style="--ftc-in:${barH(s.income)};--ftc-out:${barH(s.expense)};">
+      <div class="ftc-bars" style="--ftc-in:${barH(s.income)};--ftc-out:${barH(s.expense)};--ftc-net:${noEx ? '0' : barH(Math.abs(s.net))};">
         <div class="ftc-bar ftc-bar-in"></div>
         <div class="ftc-bar ftc-bar-out"></div>
+        <div class="ftc-bar ftc-bar-net${s.net < 0 ? ' is-neg' : ''}"></div>
       </div>
       <div class="ftc-m">${Number(m)}<i> сар</i>${m === '01' || s === win[0] ? `<small>${y}</small>` : ''}</div>
       <div class="ftc-net">${net}</div>
@@ -50835,10 +50828,11 @@ function financeTrendChart(series, selMonth) {
   const tn = tot.i - tot.e;
   return `<div class="ftc">
     <div class="ftc-head">
-      <div class="ftc-t">Орлого ба зардал, сая₮</div>
+      <div class="ftc-t">Орлого, зардал, ашиг, сая₮</div>
       <div class="ftc-leg">
         <span class="ftc-leg-i"><span class="ftc-sw ftc-sw-in"></span>Орлого</span>
         <span class="ftc-leg-i"><span class="ftc-sw ftc-sw-out"></span>Зардал</span>
+        <span class="ftc-leg-i"><span class="ftc-sw ftc-sw-net"></span>Ашиг</span>
       </div>
     </div>
     <div class="ftc-plot">
@@ -50856,16 +50850,30 @@ function financeTrendChart(series, selMonth) {
     </div>
   </div>`;
 }
-// Хавтангийн жижиг зураас: сүүлийн саруудын чиг. Сүүлийн цэг = сонгосон сар. Цэвэр функц.
-function repSpark(vals) {
-  if (!vals || vals.length < 2) return '';
-  const lo = Math.min(...vals), span = (Math.max(...vals) - lo) || 1;
-  const pt = vals.map((v, i) => [5 + i * 190 / (vals.length - 1), 27 - (v - lo) / span * 22].map(x => x.toFixed(1)));
-  const [cx, cy] = pt[pt.length - 1];
-  return `<svg class="rep-spark" viewBox="0 0 200 32" aria-hidden="true"><polyline points="${pt.map(q => q.join(',')).join(' ')}"/><circle cx="${cx}" cy="${cy}" r="4"/></svg>`;
+const DONUT_N = 5;   // дугуй графикт нэрээр гарах ангилал; үлдсэн нь «Бусад» нэг хэсэг
+/* Дугуй график + ижил өнгийн жагсаалт. rows: [{ name, val, n, body }] (их дүнгээс), body = дарахад нээгдэх HTML.
+   ⚠ Өнгө нь `.dn-c0…5` класс (`--dn-*` токен); зүсмэгийн хэмжээ нь датанаас тул SVG атрибут. */
+function donutCard(title, note, rows, empty) {
+  const tot = rows.reduce((t, x) => t + x.val, 0);
+  if (!(tot > 0)) return `<div class="dn"><div class="dn-t">${title}</div><div class="exp-cat-empty">${empty}</div></div>`;
+  const top = rows.length > DONUT_N + 1 ? rows.slice(0, DONUT_N) : rows;
+  const rest = rows.slice(top.length), restSum = rest.reduce((t, x) => t + x.val, 0);
+  const C = 2 * Math.PI * 54, gap = rows.length > 1 ? 2 : 0;
+  let off = 0;
+  const arcs = top.map(x => x.val).concat(rest.length ? [restSum] : []).map((v, i) => {
+    const len = v / tot * C, vis = Math.max(1, len - gap);
+    const a = `<circle class="dn-c${i}" cx="75" cy="75" r="54" stroke-dasharray="${vis.toFixed(1)} ${(C - vis).toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}"/>`;
+    off += len; return a;
+  }).join('');
+  const pct = v => { const x = v / tot * 100; return x > 0 && x < 1 ? '<1%' : Math.round(x) + '%'; };
+  const line = (name, v, n, c) => `<span class="dn-sw ${c}"></span><span class="dn-n">${escapeHtml(name)}${n ? ` <i>(${n})</i>` : ''}</span><b>${fmtSaya(v)}</b><em>${pct(v)}</em>`;
+  const row = (x, c) => `<details class="dn-row"><summary>${line(x.name, x.val, x.n, c)}</summary><div class="dn-body">${x.body}</div></details>`;
+  return `<div class="dn"><div class="dn-t">${title}</div>${note ? `<div class="dn-note">${note}</div>` : ''}
+    <div class="dn-in"><div class="dn-ring"><svg viewBox="0 0 150 150" aria-hidden="true">${arcs}</svg><div class="dn-c"><b>${fmtSaya(tot).replace(' сая₮', '')}</b>${/сая₮/.test(fmtSaya(tot)) ? '<span>сая₮</span>' : ''}</div></div>
+      <div class="dn-list">${top.map((x, i) => row(x, 'dn-c' + i)).join('')}${rest.length ? `<details class="dn-row"><summary>${line(`Бусад ${rest.length} ангилал`, restSum, 0, 'dn-c5')}</summary><div class="dn-body dn-rest">${rest.map(x => row(x, 'dn-c5')).join('')}</div></details>` : ''}</div></div></div>`;
 }
-// Тооны хавтан: тоо хар, өнгө нь ЗӨВХӨН өөрчлөлт сайн/муу эсэхийг хэлнэ. base=null бол харьцуулалтгүй.
-function repTile(label, val, base, baseMonth, downGood, vals, sub) {
+// Тооны хавтан: тоо нь графикийн баганатайгаа ижил өнгөтэй (tone: in · out · net). base=null бол харьцуулалтгүй.
+function repTile(label, val, base, baseMonth, downGood, sub, tone) {
   let d = '';
   if (base !== null && base !== undefined) {
     const diff = val - base, up = diff > 0, mo = Number(String(baseMonth).slice(5)) + '-р сараас';
@@ -50874,9 +50882,8 @@ function repTile(label, val, base, baseMonth, downGood, vals, sub) {
   }
   return `<div class="rep-tile">
       <div class="rep-tile-l">${label}</div>
-      <div class="rep-tile-v${val < 0 ? ' is-neg' : ''}">${fmtSaya(val)}</div>
+      <div class="rep-tile-v${tone ? ' is-' + tone : ''}${val < 0 ? ' is-neg' : ''}">${fmtSaya(val)}</div>
       <div class="rep-tile-d">${d}</div>
-      ${repSpark(vals)}
       ${sub ? `<div class="rep-tile-s">${sub}</div>` : ''}</div>`;
 }
 function renderReports() {
@@ -50940,26 +50947,16 @@ function renderReports() {
       <div style="text-align:center;"><div style="font-weight:800;font-size:19px;">💰 Ашиг — ${month}</div><div style="font-size:11.5px;color:var(--muted);margin-top:1px;">${escapeHtml(brLabel)} · салбар лензээр</div></div>
       <button class="btn" data-report-month="1" style="padding:6px 14px;font-size:17px;line-height:1;border-radius:10px;"${month >= curMonth ? ' disabled' : ''}>›</button>
     </div>`;
-  // Захирлын ашгаас авсан — зардал биш, цэвэр ашгийн ДООР тусдаа мөр
-  const _dr = finBranchDraws((state.financeRequests || []).filter(r => r.status !== 'deleted').map(financeAsTask), month, wantBr);
-  const drawRows = _dr.total ? `<div class="rep-draw">
-      <div class="rep-draw-r"><span>Цэвэр ашиг</span><b>${fmtMoney(net)}</b></div>
-      <div class="rep-draw-r"><span>− ${finDrawLabel(wantBr)} (ашгаас) · ${_dr.list.length} гүйлгээ</span><b>${fmtMoney(-_dr.total)}</b></div>
-      <div class="rep-draw-r rep-draw-t"><span>= Үлдсэн ашиг</span><b>${fmtMoney(net - _dr.total)}</b></div>
-    </div>` : '';
   // Гурван тоо зэрэгцээ. Зардал бүртгээгүй сартай ашиг/зардлыг харьцуулахгүй (худлаа өсөлт гарна).
-  const _tw = ftcWindow(series, month, curMonth);
-  const _sp = _tw.slice(0, _tw.findIndex(s => s.month === month) + 1);
-  const _spE = _sp.filter(s => !ftcNoExpense(s));
   const _noNow = ftcNoExpense({ income, expense });   // энэ сарын зардал хараахан бүртгэгдээгүй
   const _pOk = prevM && !ftcNoExpense(prevM) && !_noNow;
   const _yOk = yoyM && !ftcNoExpense(yoyM) && !_noNow, _yd = _yOk ? net - yoyM.net : 0;
   const netSub = _noNow ? '⚠ Зардал бүртгэгдээгүй тул ашиг өндөр харагдаж байна' : [margin === null ? '' : `Марж <b>${margin}%</b>`,
     _yOk && Math.abs(_yd) >= 1000 ? `өнгөрсөн оноос <b class="rep-cmp ${_yd > 0 ? 'rep-cmp-up' : 'rep-cmp-dn'}">${_yd > 0 ? '▲' : '▼'} ${fmtBig(Math.abs(_yd))}</b>` : ''].filter(Boolean).join(' · ');
   const tiles = `<div class="rep-tiles">
-      ${repTile('Цэвэр ашиг', net, _pOk ? prevM.net : null, prevM && prevM.month, false, _noNow ? null : _spE.map(s => s.net), netSub)}
-      ${repTile(incomeLabel, income, prevM ? prevM.income : null, prevM && prevM.month, false, _sp.map(s => s.income), incomeSub)}
-      ${repTile('Зардал (ноогдох сараар)', expense, _pOk ? prevM.expense : null, prevM && prevM.month, true, _noNow ? null : _spE.map(s => s.expense), expN + ' гүйлгээ · ' + escapeHtml(brLabel) + '<br>' + escapeHtml(expBridge))}
+      ${repTile('Цэвэр ашиг', net, _pOk ? prevM.net : null, prevM && prevM.month, false, netSub, 'net')}
+      ${repTile(incomeLabel, income, prevM ? prevM.income : null, prevM && prevM.month, false, incomeSub, 'in')}
+      ${repTile('Зардал (ноогдох сараар)', expense, _pOk ? prevM.expense : null, prevM && prevM.month, true, expN + ' гүйлгээ · ' + escapeHtml(brLabel) + '<br>' + escapeHtml(expBridge), 'out')}
     </div>`;
   /* Суурь солих товч нь ЗӨВХӨН ОРЛОГЫГ хөдөлгөнө. Зардал нь ҮРГЭЛЖ ноогдох
      сараар (finExpMonth) — Монгол Улсын НББ-ийн хуулийн дагуу (2026-10-03 CEO). */
@@ -50972,7 +50969,6 @@ function renderReports() {
     ${monthNav}
     ${basisToggle}
     ${tiles}
-    ${drawRows}
     <div class="rep-center rep-xls-row">
       <button class="btn btn-primary" data-report-all-xls>📥 Бүгдийг татах (Excel — ${month})</button>
     </div>`;
@@ -50985,29 +50981,16 @@ function renderReports() {
   expItems.forEach(t => { const c = finSubName(t.category) || 'Ангилалгүй'; byCat[c] = (byCat[c] || 0) + (Number(t.amount) || 0); (txByCat[c] = txByCat[c] || []).push(t); });
   const catRows = Object.entries(byCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   const expTotal = catRows.reduce((s, [, v]) => s + v, 0);
-  const maxV = catRows.length ? catRows[0][1] : 1;
-  const PAL = ['#6366f1', '#f59e0b', '#16a34a', '#ec4899', '#0ea5e9', '#8b5cf6', '#ef4444', '#14b8a6', '#a855f7', '#f97316', '#64748b'];
-  // Ангилал дээр дарахад гүйлгээ нь задардаг тул тухайн сарын tx-г state-д хадгална (attachReportsHandlers уншина)
-  state._reportCatTx = txByCat;
-  const bars = catRows.length
-    ? catRows.map(([name, v], i) => {
-        const pct = expTotal ? Math.round(v / expTotal * 100) : 0;
-        const w = Math.max(2, Math.round(v / maxV * 100));
-        const col = PAL[i % PAL.length];
-        const n = (txByCat[name] || []).length;
-        /* ⚠ Барны өргөн/өнгө нь МӨР ТУС БҮРД ӨӨР тул inline хэвээр — бусад бүгд `.exp-cat-*` классаар. */
-        return `<div class="exp-cat">
-          <div class="exp-cat-head" data-cat-toggle="${escapeHtml(name)}"><span class="exp-cat-name"><span class="exp-cat-caret" data-cat-caret>▸</span> ${escapeHtml(name)} <span class="exp-cat-n">(${n})</span></span><span class="exp-cat-val"><b>${fmtMoney(v)}</b> · ${pct}%</span></div>
-          <div class="exp-cat-track"><div class="exp-cat-fill" style="width:${w}%;background:${col};"></div></div>
-          <div class="exp-cat-detail" data-cat-detail="${escapeHtml(name)}"></div>
-        </div>`;
-      }).join('')
-    : '<div class="exp-cat-empty">Энэ сард батлагдсан зардал алга.</div>';
-  const expChart = `<div class="exp-chart">
-    <div class="exp-chart-h">📊 Зардлын задаргаа — ${month} <span>${escapeHtml(brLabel)} · батлагдсан</span></div>
-    ${bars}
-    ${catRows.length ? `<div class="exp-chart-tot"><span>Нийт зардал</span><span>${fmtSaya(expTotal)}</span></div>` : ''}
-  </div>`;
+  const expTx = txs => txs.slice().sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0)).map(t => {
+    const st = finStage(t), tone = FIN_TX_TONE[st.color] || '';
+    const who = escapeHtml(t.beneficiary || memberName(t.createdBy) || '—');
+    const purp = t.purpose ? `<span class="fin-tx-p"> · ${escapeHtml(String(t.purpose).slice(0, 40))}</span>` : '';
+    const dt = t.requested_at ? `<span class="fin-tx-d">${escapeHtml(String(t.requested_at).slice(5, 10))}</span>` : '';
+    return `<div data-rep-fin="${escapeHtml(t.id)}" class="fin-tx"><span class="fin-tx-l"><b class="fin-tx-m ${tone}">${st.mark}</b> ${who}${purp}</span>${dt}<b class="fin-tx-a">${fmtMoney(Number(t.amount) || 0)}</b></div>`;
+  }).join('');
+  const expDonut = donutCard('Зардал ангиллаар', `${escapeHtml(brLabel)} · батлагдсан гүйлгээгээр`,
+    catRows.map(([name, v]) => ({ name, val: v, n: txByCat[name].length, body: expTx(txByCat[name]) })), 'Энэ сард батлагдсан зардал алга.');
+  const donuts = `<div class="dn-two">${mi ? incomeDonut(mi) : ''}${expDonut}</div>`;
   // ── 🔁 Сар хооронд шилжсэн зардал (accrual reclass) — ил тод байдал ──
   // Зардал ноогдох сараар тоологддог тул төлсөн сараас зөрдөг.
   // Энэ панел тухайн сартай холбоотой шилжилтийг ил гаргана (жишээ: 9-д төлсөн цалин 8-р сард).
@@ -51206,6 +51189,7 @@ function renderReports() {
     const lateRows = days.filter(d => d.late).sort((a, z) => z.late - a.late);
     const lateList = lateRows.flatMap(d => d.orders.map(o => ({ ...o, day: d.day })))
       .sort((a, z) => z.lateH - a.lateH);
+    const lateFold = a => a.slice(0, 5).join('') + (a.length > 5 ? `<details class="dsp-det"><summary>Бусад ${a.length - 5} хоцорсон захиалга</summary>${a.slice(5).join('')}</details>` : '');
     const dayRow = d => `<div class="dsp-day${d.late ? ' bad' : ''}">
       <span class="dsp-day-d">${escapeHtml(d.day.slice(5))}</span>
       <span class="dsp-day-bar"><span class="dsp-day-fill dsp-w${Math.round((d.n - d.late) * 10 / d.n) * 10}"></span></span>
@@ -51216,11 +51200,11 @@ function renderReports() {
         <span class="rsrc-pct ${cls}">${st.pct === null ? '—' : st.pct + '%'}</span></div>
       <div class="rsrc-note">${st.n} хүргэлт хэмжигдсэн${st.late ? ` · <b>${st.late} хоцорсон</b> · дунджаар ${st.avgLate} цаг` : ' · бүгд цагтаа'}.
         ${st.pickup ? `<br>Очиж авах ${st.pickup} захиалга хэмжигдээгүй — харилцагч өөрөө цагаа сонгодог.` : ''}</div>
-      ${lateList.length ? `<div class="dsp-late-list">${lateList.map(o => `<button class="dsp-late-row" data-rv-open="${escapeHtml(String(o.number ?? ''))}">
+      ${lateList.length ? `<div class="dsp-late-list">${lateFold(lateList.map(o => `<button class="dsp-late-row" data-rv-open="${escapeHtml(String(o.number ?? ''))}">
         <span class="dsp-lr-n">#${escapeHtml(String(o.number ?? '—'))}</span>
         <span class="dsp-lr-c">${escapeHtml(String(o.customer || '').slice(0, 22))}</span>
         <span class="dsp-lr-d">${escapeHtml(o.day.slice(5))}</span>
-        <span class="dsp-lr-h">${o.lateH}ц</span></button>`).join('')}</div>` : ''}
+        <span class="dsp-lr-h">${o.lateH}ц</span></button>`))}</div>` : ''}
       <details class="dsp-det"><summary>Өдрөөр харах (${days.length} өдөр) · тооцооны журам</summary>
         <div class="rsrc-note">Цагтаа = «Талбайд буулгасан» (суурилуулалттай бол «Суурилуулсан») цаг ≤ арга хэмжээ эхлэх цаг. Зураг хожим оруулсан бол утсанд зураг авсан цагаар.</div>
         ${days.length ? `<div class="dsp-days">${days.map(dayRow).join('')}</div>` : ''}
@@ -51233,11 +51217,11 @@ function renderReports() {
     + insightsBanner
     + ceoSections
     + trendChart
+    + donuts
     + dispatchPanel
     + srcPanel
     + leadPanel
     + incomeSections
-    + expChart
     + shiftPanel
     + `<div style="font-weight:800;font-size:13px;margin:20px 0 8px;">📁 Дэлгэрэнгүй тайлангууд</div>`
     + `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;">${cards}</div>`;
@@ -51264,34 +51248,9 @@ function attachReportsHandlers() {
   document.getElementById('rep-pricing')?.addEventListener('click', () => openPricingReport());
   const allXls = document.querySelector('[data-report-all-xls]'); if (allXls) allXls.onclick = exportAllReports;
   const incXls = document.querySelector('[data-income-xls]'); if (incXls) incXls.onclick = exportIncomeOrdersExcel;
-  // Ангиллын мөр дээр дарахад тэр дор нь гүйлгээ задарна (хуудсаас гарахгүй, inline)
-  document.querySelectorAll('[data-cat-toggle]').forEach(row => row.addEventListener('click', () => {
-    const name = row.dataset.catToggle;
-    const detail = document.querySelector(`[data-cat-detail="${CSS.escape(name)}"]`);
-    if (!detail) return;
-    /* ⚠ Нээлттэй төрх = `.open` класс (`style.display` БИШ): хаалттай төрх нь
-       `.exp-cat-detail`-ийн CSS-ээс ирдэг тул inline style уншиж «нээлттэй эсэх»-ийг
-       тогтоох нь эхний даралтыг чимээгүй иднэ (`.fsh-detail`-тэй ИЖИЛ).
-       Сум нь толгойн `.open` класаас эргэнэ. */
-    const open = detail.classList.contains('open');
-    if (open) { detail.classList.remove('open'); row.classList.remove('open'); return; }
-    if (!detail.dataset.built) {
-      const txs = (state._reportCatTx && state._reportCatTx[name] || []).slice().sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0));
-      detail.innerHTML = txs.map(t => {
-        const st = finStage(t);
-        const mark = st.mark, tone = FIN_TX_TONE[st.color] || '';
-        const who = escapeHtml(t.beneficiary || memberName(t.createdBy) || '—');
-        const purp = t.purpose ? `<span class="fin-tx-p"> · ${escapeHtml(String(t.purpose).slice(0, 40))}</span>` : '';
-        const dt = t.requested_at ? `<span class="fin-tx-d">${escapeHtml(String(t.requested_at).slice(5, 10))}</span>` : '';
-        return `<div data-fin-open="${escapeHtml(t.id)}" class="fin-tx">
-          <span class="fin-tx-l"><b class="fin-tx-m ${tone}">${mark}</b> ${who}${purp}</span>${dt}<b class="fin-tx-a">${fmtMoney(Number(t.amount) || 0)}</b></div>`;
-      }).join('');
-      detail.querySelectorAll('[data-fin-open]').forEach(r => r.addEventListener('click', () => openExpenseModal(r.dataset.finOpen)));
-      detail.dataset.built = '1';
-    }
-    detail.classList.add('open');
-    row.classList.add('open');
-  }));
+  document.querySelectorAll('[data-rep-fin]').forEach(b => b.onclick = () => openExpenseModal(b.dataset.repFin));
+  document.querySelectorAll('[data-rep-ord]').forEach(b => b.onclick = () => { state._repOrd = b.dataset.repOrd; state._repOrdAll = false; render(); });
+  const ordMore = document.getElementById('rep-ord-more'); if (ordMore) ordMore.onclick = () => { state._repOrdAll = !state._repOrdAll; render(); };
   // 🔁 Сар хооронд шилжсэн зардал — эвх/задал + мөр дээр дарж дэлгэрэнгүй
   /* ⚠ Эвх/задал нь `style.display`-ээр БИШ `.open` класаар — хаалттай төрх нь
      `.fsh-detail`-ийн CSS-д байдаг тул inline style уншиж «нээлттэй эсэх»-ийг

@@ -3420,7 +3420,12 @@ function finish() {
   let h = String(RO());
   ok(/data-ofilter="att">⚠ Анхаарах<span class="ordv-tab-n">1</.test(h), 'анхаарах: цэсэнд тоотой (хугацаанаас үл хамаарна)');
   { const L = h.slice(h.indexOf('class="olist"'));
-    ok(L.indexOf('Ирээгүй · хугацаа хэтэрсэн') > 0 && L.indexOf('>⚠ Анхаарах<') > 0 && L.indexOf('>⚠ Анхаарах<') < L.indexOf('Ирээгүй · хугацаа хэтэрсэн'), 'анхаарах: Бүгд жагсаалтын ХАМГИЙН ДЭЭР, «Ирээгүй»-ээс өмнө'); }
+    ok(L.indexOf('Ирээгүй · хугацаа хэтэрсэн') > 0 && !L.includes('>⚠ Анхаарах<') && !L.includes('data-row-oid="p4_1"'), 'анхаарах: Бүгд жагсаалтад гарахгүй, «Ирээгүй» хэвээр (2026-12-30)');
+    st.ordersFilter = 'att'; const hA = String(RO());
+    ok(/data-row-oid="p4_1"/.test(hA) && !/data-row-oid="p4_2"/.test(hA), 'анхаарах: өөрийн цэсэнд гарна');
+    st.ordersFilter = 'out'; ok(/data-row-oid="p4_1"/.test(String(RO())), 'анхаарах: «Түрээсэнд гарсан захиалга»-д хэвээр');
+    st.ordersFilter = 'all'; st.ordersSearch = 'х1'; ok(/data-row-oid="p4_1"/.test(String(RO())), 'анхаарах: Бүгд-д хайхад олдоно');
+    st.ordersSearch = ''; }
   // 2) Зүүн цэсний бүлгүүд
   ['Ажил', 'Хүргэлт', 'Мөнгө, бичиг', 'Бусад'].forEach(g => ok(h.includes('<div class="ordv-grp-h">' + g + '</div>'), 'зүүн цэс: «' + g + '» бүлэг'));
   ok(/class="oarch oarch-side"/.test(h) && (h.match(/id="orders-report-btn"/g) || []).length === 1, 'зүүн цэс: «Дууссан, архив» Бусад бүлэгт (тайлангийн id давхардахгүй)');
@@ -3475,7 +3480,7 @@ function finish() {
   let h = String(RO());
   ok(/data-ofilter="late">Хугацаа хэтэрсэн<span class="ordv-tab-n">2</.test(h), 'цэс: «Хугацаа хэтэрсэн» = ирээгүй + аваагүй (2)');
   ok(/data-ofilter="att">⚠ Анхаарах<span class="ordv-tab-n">1</.test(h), 'цэс: гараар шилжүүлсэн Анхаарахад тоологдоно');
-  ok(/class="ogroup og-notpick"/.test(h) && /class="ogroup og-over"/.test(h) && /class="ogroup og-att"/.test(h), 'жагсаалт: Ирээгүй / Аваагүй / Анхаарах бүлэг');
+  ok(/class="ogroup og-notpick"/.test(h) && /class="ogroup og-over"/.test(h) && !/class="ogroup og-att"/.test(h), 'жагсаалт: Ирээгүй / Аваагүй бүлэг хэвээр, Анхаарах нь Бүгд-д гарахгүй');
   const c1 = String(CARD(st.appOrders[0]));
   ok(c1.includes('data-app-attn="p12_1"') && !c1.includes('data-app-loss-close'), 'карт: ирээгүй захиалгад «Анхаарах руу» (хаах товчгүй)');
   const c2 = String(CARD(st.appOrders[1]));

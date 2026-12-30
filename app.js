@@ -12555,7 +12555,8 @@ function renderOrders() {
     const b = bucketOf(e.o.status);
     // 🚚 Хүргэлттэй / 🏬 Ирж авна (2026-12-11) — идэвхтэй (ноорог + захиалсан) захиалгаас, авах хэлбэрээр
     if (f === 'dlv' || f === 'pick') return _OPEN_B.includes(b) && isDeliveryOrder(e.o) === (f === 'dlv');
-    if (f === 'all') return q ? !['canceled', 'deleted'].includes(b) : (_OPEN_B.includes(b) || orderUncounted(e.o));
+    // 2026-12-30 (ҮАХ захирал): «Анхаарах»-д байгаа захиалга «Бүгд» жагсаалтад байнга харагдахгүй — «⚠ Анхаарах» цэсэнд, хайлтад гарна.
+    if (f === 'all') return q ? !['canceled', 'deleted'].includes(b) : ((_OPEN_B.includes(b) || orderUncounted(e.o)) && !orderIsAttention(e.o, todayStr));
     if (f === 'done') return b === 'done' && !orderUncounted(e.o);   // тоолоогүй нь «Бүгд»-д, дуусаагүй ажил
     if (f === 'today' || f === 'tomorrow') return _OPEN_B.includes(b) && orderTimeGroup(e.o, todayStr) === f;
     // 📅 7 хоног (2026-12-11) — идэвхтэй, ЭХЛЭХ өдөр нь өнөөдрөөс +6 хоног хүртэл (Өнөөдөр/Маргааштай ижил хасалт)

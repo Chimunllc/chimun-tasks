@@ -5394,7 +5394,7 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
 .order-foot .btn.ofb-step.ofb-go { background: var(--ord-primary); border-color: var(--ord-primary); color: var(--on-primary); font-weight: 700; }
 .order-foot .btn.ofb-step.ofb-go:hover { background: color-mix(in srgb, var(--ord-primary) 88%, black); }
 .ocnt-m { display: none; }
-.brm-when, .brm-addr, .brm-n, .ot-s { display: none; }   /* зөвхөн утсанд */
+.brm-when, .brm-addr, .brm-n, .ot-s, .osum-m, .otm-btn, .br-okm { display: none; }   /* зөвхөн утсанд */
 /* Барьцаа — нэрний доорх шошгоос Төлбөрийн нүд рүү (товчны доор жижиг) */
 .br-pay-dep { display: flex; }
 .br-pay-dep .br-depchip { font-size: var(--fs-xs); padding: 1px 6px; }
@@ -5553,6 +5553,21 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
   /* Гүйцэтгэгчийн мөр: сар бүтэн, цаг том, хаяг + барааны тоо; нээхэд доорх том товч л үлдэнэ */
   .orders-controls.oc-staff > .ofilt-wrap, .orders-controls.oc-staff > .oarch { display: none; }
   .ordv-tab.ord-past { order: -1; }
+  /* Мөнгө хардаг хүн (2026-12-30): борлуулалт нэг мөр, табууд «Бусад» дотор, «✓ Төлсөн» нүд дүнгийн хажууд */
+  .orders-controls.oc-mgr > .oarch, .orders-controls.oc-mgr > .ocnt-m { display: none; }
+  .osum-m { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; min-height: 40px; margin: 0 0 var(--space-2); padding: 0 var(--space-1); border: none; background: none; font-family: inherit; font-size: var(--fs-md); color: var(--text-soft); text-align: left; }
+  .osum-m b { font-size: var(--fs-base); color: var(--ok-ink); white-space: nowrap; }
+  .osum-m[aria-expanded="false"] + .okpis { display: none; }
+  .ordv-tab.otm-btn { display: inline-flex; }
+  .otm-n { color: var(--danger); font-weight: 700; }
+  .ordv-tabs[data-otm="0"] .ordv-tab[data-ofilter]:not(.on):not([data-ofilter="all"]):not([data-ofilter="week"]):not([data-ofilter="out"]) { display: none; }
+  .ordv-tabs[data-otm] .ordv-tab { padding: 8px 11px; }
+  .ordv-tabs[data-otm] { flex-wrap: wrap; overflow: visible; gap: 6px; -webkit-mask-image: none; mask-image: none; }
+  .ordv-tabs[data-otm="1"] > .ordv-grp > .oarch-side { display: block; flex: 1 1 100%; margin: 0; }
+  .ordv-tabs[data-otm="1"] .oarch-side .oarch-pop { position: static; min-width: 0; margin-top: var(--space-1); box-shadow: none; }
+  .olist-row > summary .br-okm { display: inline; margin-left: var(--space-1); color: var(--ok-ink); font-weight: 700; }
+  .olist-row > summary .br-pay-cell.pc-ok { display: none; }
+  .olist-detail > .btn.ofb-pin { position: sticky; bottom: calc(env(safe-area-inset-bottom) - 78px); /* .tasks-ийн 160px доод зай − доод цэс */ z-index: 5; display: flex; width: 100%; min-height: 52px; margin-top: var(--space-2); justify-content: center; align-items: center; background: var(--ord-primary); border-color: var(--ord-primary); color: var(--on-primary); font-size: var(--fs-lg); font-weight: 700; box-shadow: var(--shadow-lg, 0 2px 10px color-mix(in srgb, var(--text) 25%, transparent)); }
   .ordv-tab .ot-l { display: none; }
   .ordv-tab .ot-s { display: inline; }   /* «Гарсан» — урт нэр утсанд тасардаг байв */
   .olist-row > summary .br-status.st-cleaned { color: var(--on-primary); background: var(--st-cleaned); }

@@ -5125,6 +5125,7 @@ function renderSidebar() {
     const dCnt = document.getElementById('cnt-documents');
     if (dCnt) { const n = (state.companyDocs || []).length; dCnt.textContent = n ? String(n) : ''; }
   }
+  document.querySelectorAll('.mobile-nav-item[data-view="orders"]').forEach(el => { el.style.display = canSeeOrders() ? '' : 'none'; });   // утасны доод цэс
   /* Гүйлгээ — ЗӨВХӨН бүх санхүүг хардаг хүнд (CEO · нягтлан · салбар засагч). 2026-10-05, CEO:
      зардал банкны хуулгаас өөрөө ордог болсноос хойш энгийн ажилтан хүсэлт үүсгэдэггүй
      (8 сараас хойш 0) — тэдэнд зөвхөн хуучирсан өөрийн жагсаалт харагддаг байв.
@@ -5234,6 +5235,35 @@ function renderTitle() {
    ⚠ Шалтгааныг НЭГ удаа логт бичнэ — чимээгүй өнгөрвөл бүрхүүл эвдэрснийг хэн ч
      мэдэхгүй; render() нь байнга дуудагддаг тул давтан бичихгүй. */
 let _taskHostMissingLogged = false;
+/* ⌨ БИЧИЖ БУЙ ХАЙЛТЫН ТАЛБАРЫГ УСТГАХГҮЙ (2026-12-30, ҮАХ захирал: «хайхад утасны гар шууд алга болдог»).
+   Дэлгэц дахин зурагдах бүрд (үсэг бичих, ард шинэ дата ирэх) талбар шинээр үүсдэг тул утасны гар хаагддаг байв.
+   Одоо: талбар фокустай бол ТҮҮНИЙГ ба эцгүүдийг нь хөдөлгөхгүй, эргэн тойрныг нь л солино.
+   Фокусгүй, эсвэл бүтэц нь өөр (календарь, алдааны дэлгэц) бол ердийн innerHTML. */
+function swapHtmlKeepInput(wrap, html, id) {
+  const inp = document.activeElement;
+  const full = () => { wrap.innerHTML = html; return false; };
+  if (!inp || inp.id !== id || !wrap.contains(inp)) return full();
+  const box = document.createElement('div');
+  box.innerHTML = html;
+  const neu = box.querySelector('#' + id);
+  if (!neu) return full();
+  const path = (el, top) => { const a = []; for (let n = el; n && n !== top; n = n.parentElement) a.unshift(n); return a; };
+  const was = path(inp, wrap), now = path(neu, box);
+  if (was.length !== now.length || was.some((n, i) => n.tagName !== now[i].tagName)) return full();
+  let oldTop = wrap, newTop = box;
+  was.forEach((keep, i) => {
+    const next = now[i], kids = [...newTop.childNodes], at = kids.indexOf(next);
+    [...oldTop.childNodes].forEach(n => { if (n !== keep) n.remove(); });
+    keep.before(...kids.slice(0, at));
+    keep.after(...kids.slice(at + 1));
+    if (keep !== inp) {
+      [...keep.attributes].forEach(a => { if (!next.hasAttribute(a.name)) keep.removeAttribute(a.name); });
+      [...next.attributes].forEach(a => keep.setAttribute(a.name, a.value));
+    }
+    oldTop = keep; newTop = next;
+  });
+  return true;
+}
 function renderTaskList() {
   // Нэвтрэлт дууссны тууз нь БҮХ дэлгэцэд гарна — өмнө зөвхөн Тойм дээр байсан тул
   // өөр дэлгэц дээр ажиллаж байсан хүн «дата алга» гэж ойлгодог байв.
@@ -5285,7 +5315,7 @@ function renderTaskList() {
   } else if (state.view === 'orders') {
     if (tableHead) tableHead.style.display = 'none';
     if (toolbar) toolbar.style.display = 'none';
-    wrap.innerHTML = safeViewHtml(renderOrders, 'M event захиалга');
+    swapHtmlKeepInput(wrap, safeViewHtml(renderOrders, 'M event захиалга'), 'orders-search');
     attachOrdersHandlers();
     return;
   } else if (state.view === 'products') {
@@ -11899,6 +11929,12 @@ function orderRowWhen(o, todayStr) {
   }
   return day && t && !isDeliveryOrder(o) ? `<span class="${cls}">🏬 ${_pad2(t.sh)}:00 ирж авна</span>` : '';   // цаггүй бол «N хоног» хэвээр
 }
+// 📱 Гүйцэтгэгчийн утасны мөр (2026-12-30, ҮАХ захирал): цаг баруун дээд буланд, барааны тоо — нээхгүйгээр. Өргөн дэлгэцэд нуугдана (CSS).
+function orderRowPhoneHtml(o, todayStr) {
+  const its = (o && o.items) || [], n = its.reduce((a, x) => a + (Number(x.qty) || 0), 0);
+  return `<span class="brm-when">${orderRowWhen(o, todayStr)}</span>`
+    + (ORDER_PREOUT_ST.has(String((o && o.status) || '')) && its.length ? `<span class="brm-n">${its.length} төрөл · ${n} ш</span>` : '');
+}
 function orderListRow(e, k, todayStr) {
   const o = e.o;
   const rank = orderUrgRank(o, k, todayStr);
@@ -12008,6 +12044,7 @@ function orderListRow(e, k, todayStr) {
   // Утасны картад нэг л шошго (баруун талд): эрсдэл → цуцлах хүсэлт → илгээгээгүй → барьцаа → сайт.
   // «N мессеж» нь ердийн тохиолдол тул утсанд гаргахгүй. Өргөн дэлгэцэд нуугдана (CSS).
   const _mtag = (_money ? [badChip, cxChip, cxReasonChip] : [badChip, cxChip]).find(Boolean) || '';
+  const _adr = String(o.delivery_address || o.customer_address || '').trim();
   const _custNm = orderCustName(o);   // байгууллагын захиалгад = байгууллага (гэрээний тал)
   return `<details class="olist-row${_money ? '' : ' compact'}${String(o.status) === 'draft' ? ' is-draft' : ''} sf-${_fam} ${urgCls}${orderStatusHueCls(o.status, 'sx-')}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
     <span class="br-sel">${selBox}</span>
@@ -12019,7 +12056,8 @@ function orderListRow(e, k, todayStr) {
     <span class="br-dates"${(() => {
       const ld = orderLeadDays(o);
       return ld == null ? '' : ` title="Захиалга ${escapeHtml(String(o.created_at || '').slice(0, 10))}-нд ирсэн — арга хэмжээнээс ${ld} хоногийн өмнө"`;
-    })()}><span class="br-dr">${_d1 || '—'}<span class="br-arrow">→</span>${_d2 || '—'}</span>${_unc ? `<span class="br-days br-days-wait">${_waitD ? `${_waitD} хоног хүлээсэн` : 'өнөөдөр ирсэн'}</span>` : _span ? `<span class="br-days">${_span} хоног</span>` : ''}${orderRowWhen(o, todayStr)}</span>
+    })()}><span class="br-dr">${_d1 || '—'}<span class="br-arrow">→</span>${_d2 || '—'}</span>${_unc ? `<span class="br-days br-days-wait">${_waitD ? `${_waitD} хоног хүлээсэн` : 'өнөөдөр ирсэн'}</span>` : _span ? `<span class="br-days">${_span} хоног</span>` : ''}${orderRowWhen(o, todayStr)}${!_money && _adr ? `<span class="brm-addr">📍 ${escapeHtml(_adr)}</span>` : ''}</span>
+    ${_money ? '' : orderRowPhoneHtml(o, todayStr)}
     <span class="br-amt"${_money && _rev !== _tot ? ` title="Борлуулалт ${escapeHtml(fmtMoney(_rev))} · нийт авах ${escapeHtml(fmtMoney(_tot))} (барьцаа ${escapeHtml(fmtMoney(_depAmt))} багтсан)"` : ''}>${_money ? fmtMoney(_rev) : ''}</span>
     <span class="br-pay-cell">${actBtn || stepBtn || payPill}${_money && depWarn ? `<span class="br-pay-dep">${depWarn}</span>` : ''}</span>
   </summary><div class="olist-detail">${bqOrderCard(o)}</div></details>`;
@@ -12645,6 +12683,15 @@ function renderOrders() {
   const _prThis = orderPeriodRange('this', todayStr), _prPrev = orderPeriodRange('prev', todayStr), _prYear = orderPeriodRange('year', todayStr);
   const _pmOpts = [['this', _prThis.chip], ['prev', _prPrev.chip], ['year', _prYear.chip], ['all', 'Бүх хугацаа']]
     .concat(yms.filter(m => m !== _prThis.month && m !== _prPrev.month).map(m => [m, m]));
+  // 2026-12-30 (ҮАХ захирал): ажилтан өмнөх, ИРЭХ сарыг хялбар сонгоно — ирэх сар захиалгагүй байсан ч жагсаалтад бий.
+  if (_staffOnly) {
+    const nx = addDays(_prThis.month + '-28', 7).slice(0, 7);
+    const nm = (m) => (m.slice(0, 4) === todayStr.slice(0, 4) ? '' : m.slice(0, 4) + ' оны ') + Number(m.slice(5, 7)) + '-р сар';
+    const rest = _pmOpts.slice(4).map(([v]) => v).filter(v => v !== nx);
+    if (/^\d{4}-\d{2}$/.test(_pr.key) && _pr.key !== nx && !rest.includes(_pr.key)) rest.push(_pr.key);
+    _pmOpts.splice(0, _pmOpts.length, ['this', _prThis.chip + ' (энэ сар)'], [nx, nm(nx) + ' (ирэх)'], ['prev', nm(_prPrev.month) + ' (өмнөх)'],
+      ['year', _prYear.chip + ' бүтэн'], ['all', 'Бүх хугацаа'], ...rest.map(m => [m, nm(m)]));
+  }
   const ymSelect = `<select id="orders-period-m" class="ofilt-sel operiod-m${ORDER_PERIOD_FREE_TABS.has(state.ordersFilter) ? ' operiod-off' : ''}" aria-label="Хугацаа">${_pmOpts.map(([v, l]) => `<option value="${v}"${_pr.key === v ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`;
   const paySelect = _sel('orders-pay', payF, [['', 'Төлбөр: бүгд'], ['unpaid', 'Төлөгдөөгүй'], ['partial', 'Дутуу'], ['paid', 'Бүрэн']]);
   const depSelect = _sel('orders-dep', depF, [['', 'Барьцаа: бүгд'], ['held', 'Барьцаатай'], ['returned', 'Буцаасан'], ['none', 'Барьцаагүй']]);
@@ -12682,7 +12729,9 @@ function renderOrders() {
     const extra = g === 'other' ? archMenuOf(true) : '';
     return (btns || extra) ? `<div class="ordv-grp"><div class="ordv-grp-h">${h}</div>${btns}${extra}</div>` : '';
   };
-  let tabsHtml = `<div class="ordv-tabs" role="tablist" aria-label="Захиалгын бүлэг">${_GRPS.map(_grpHtml).join('')}${_inArch ? _tabBtn(_ARCH.find(a => a.key === state.ordersFilter), true, _nOf(state.ordersFilter), true) : ''}</div>`;
+  // Гүйцэтгэгчийн утсанд «Дууссан» нь таб (өмнө «Архив →» холбоос). Өнгөрсөн сар сонгосон бол ЭХЭНД — тэр сарын ажил бараг бүгд дууссан.
+  const _mDone = _staffOnly && !_inArch ? `<button type="button" role="tab" aria-selected="false" class="ordv-tab ordv-tab-m${_pr.month && _pr.month < _prThis.month ? ' ord-past' : ''}" data-ofilter="done">Дууссан<span class="ordv-tab-n">${_nOf('done')}</span></button>` : '';
+  let tabsHtml = `<div class="ordv-tabs" role="tablist" aria-label="Захиалгын бүлэг">${_GRPS.map(_grpHtml).join('')}${_inArch ? _tabBtn(_ARCH.find(a => a.key === state.ordersFilter), true, _nOf(state.ordersFilter), true) : ''}${_mDone}</div>`;
   if (state.ordersFilter === 'today') {
     const _tdAll = baseOf('today').filter(e => matchFilter(e, 'today'));
     const _chip = (k, label, n) => `<button type="button" class="ordv-chip${_tdSub === k ? ' on' : ''}" data-otoday="${k}" aria-pressed="${_tdSub === k}">${label}<span class="ordv-chip-n">${n}</span></button>`;
@@ -12708,7 +12757,7 @@ function renderOrders() {
   const _fOpen = !!state.ordersFiltOpen;
   // 2026-12-15 (CEO): «Эрэмбэ» тусдаа биш — Шүүлтүүрийн попап дотор (нэг товч)
   const _filtPop = sortSelect + (_staffOnly ? '' : paySelect + depSelect + custSelect) + (state.isCEO ? `<button type="button" class="btn ofilt-tool" id="orders-acct-fix" title="Барьцаатай захиалгуудын хадгалсан PDF-ийг дахин уншиж, дутуу дансыг нөхнө">${rowIcon('refresh')}Баримтаас данс нөхөх</button>` : '');
-  const controls = `<div class="orders-controls">
+  const controls = `<div class="orders-controls${_staffOnly ? ' oc-staff' : ''}">
     <div class="orders-search">🔍<input type="search" id="orders-search" placeholder="Нэр, утас, захиалгын дугаар" value="${escapeHtml(state.ordersSearch || '')}" /></div>
     ${ymSelect}⟦OCNT⟧
     ${_filtPop ? `<div class="ofilt-wrap"><button type="button" class="ofilt-toggle${_fOpen ? ' on' : ''}" id="orders-filt-toggle" aria-expanded="${_fOpen}">Шүүлтүүр<span class="ofilt-n${_activeF ? ' on' : ''}">${_activeF}</span></button><div class="ofilt-body${_fOpen ? ' on' : ''}">${_filtPop}</div></div>` : ''}
@@ -13138,14 +13187,15 @@ function attachOrdersHandlers() {
   // энэ нь read-only ажилтны харагдац бөгөөд менежерийн .olist-row мөрд огт нөлөөлдөггүй байв.)
   // Түлхэц бүрд биш debounce-оор рендэрлэж, фокус/курсорыг сэргээж бичилтийг тасалдуулахгүй.
   const search = document.getElementById('orders-search');
-  if (search) {
+  if (search && !search._oBound) {   // талбар дахин зурахад үлдэж болно (swapHtmlKeepInput) — сонсогч нэг л удаа
+    search._oBound = true;
     search.addEventListener('input', () => {
       state.ordersSearch = search.value;
       clearTimeout(state._ordersSearchT);
       state._ordersSearchT = setTimeout(() => {
         render();
         const el = document.getElementById('orders-search');
-        if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (_) {} }
+        if (el && el !== document.activeElement) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (_) {} }
       }, 180);
     });
   }
@@ -42418,7 +42468,7 @@ function bqOrderCard(o) {
   return `<div class="order-card bq-order" data-oid="${id}">
     <div class="ocard-top"><div class="ocard-id">
     <div class="order-head"><div class="order-head-l"><span class="order-no">#${o.number ?? '—'}</span><span class="order-st">${bqStatusBadge(st, o)}</span>${delivBadge}${_noStage}${credBadge}</div></div>
-    <div class="order-cust"><b>${escapeHtml(orderCustName(o) || 'Нэргүй')}</b>${_custPerson ? ` · <span class="order-rep">${escapeHtml(_custPerson)}</span>` : ''}${o.phone ? `<span class="ocard-tel"> · <a href="tel:${escapeHtml(o.phone)}">${escapeHtml(o.phone)}</a></span>` : ''}</div>
+    <div class="order-cust${_custPerson ? '' : ' oc-dup'}"><b>${escapeHtml(orderCustName(o) || 'Нэргүй')}</b>${_custPerson ? `<span class="oc-sep"> · </span><span class="order-rep">${escapeHtml(_custPerson)}</span>` : ''}${o.phone ? `<span class="ocard-tel"> · <a href="tel:${escapeHtml(o.phone)}">${escapeHtml(o.phone)}</a></span>` : ''}</div>
     ${_addrLine}
     ${_subLine.length ? `<div class="order-meta ocard-sub">${_subLine.map(escapeHtml).join(' · ')}</div>` : ''}
     <div class="order-period">${_ymd(start)}${_sh}${stop ? ' → ' + _ymd(stop) + _eh : ''}${_days ? ` · <b>${_days} хоног</b>` : ''}</div>

@@ -3306,6 +3306,31 @@ function finish() {
   st.isCEO = false; st.me = 'W1'; st.memberPerms = { W1: { orders: true, 'orders.pay': false } };
   h = String(RO());
   ok(/class="operiod"/.test(h) && !/okpi-rev|osum-rev/.test(h), 'хугацаа: мөнгөгүй хэрэглэгчид чип бий, борлуулалт алга');
+  // ── Утас, гүйцэтгэгч (2026-12-30, ҮАХ захирал): сар сонголт үлдэнэ (өмнөх + ИРЭХ сар), «Дууссан» таб, цаг/тоо/хаяг мөрөнд ──
+  {
+    const opts = () => ((String(RO()).match(/<select id="orders-period-m"[^>]*>([\s\S]*?)<\/select>/) || [])[1] || '');
+    const om = opts(), nxt = (om.match(/value="(\d{4}-\d{2})"[^>]*>[^<]*\(ирэх\)/) || [])[1];
+    ok(/\(энэ сар\)/.test(om) && /value="prev"[^>]*>[^<]*\(өмнөх\)/.test(om) && !!nxt, 'утас, ажилтан: энэ / ирэх / өмнөх сар сонгоно');
+    st.ordersPeriod = nxt;
+    ok(new RegExp(`value="${nxt}" selected`).test(opts()), 'утас, ажилтан: ирэх сарын сонголт хадгалагдана');
+    ok(/orders-controls oc-staff/.test(h) && /ordv-tab-m" data-ofilter="done">Дууссан/.test(h), 'утас, ажилтан: «Дууссан» нь таб');
+    st.ordersPeriod = 'prev';
+    ok(/ord-past" data-ofilter="done"/.test(String(RO())), 'утас, ажилтан: өнгөрсөн сард «Дууссан» таб эхэнд');
+    const row = String(vm.runInContext('orderListRow', sandbox)({ o: { id: 'ph1', number: 1, status: 'reserved', _app: true, customer: 'Х', customer_address: 'СХД <1>', starts_at: '2099-01-02T10:00:00', stops_at: '2099-01-03T18:00:00', items: [{ name: 'А', qty: 2 }, { name: 'Б', qty: 40 }] } }, 'x', '2099-01-01'));
+    ok(/class="brm-n">2 төрөл · 42 ш</.test(row) && /class="brm-when"/.test(row) && row.includes('📍 СХД &lt;1&gt;'), 'утас, ажилтан: мөрөнд барааны тоо, цаг, хаяг');
+    st.isCEO = true; st.ordersPeriod = 'this'; const hm = String(RO());
+    ok(!/oc-staff|class="brm-|\(ирэх\)|ordv-tab-m" data-ofilter="done"/.test(hm), 'утас: мөнгө хардаг хүний жагсаалт өөрчлөгдөхгүй');
+  }
+  // ── Хайлтын талбар дахин зурахад устахгүй (утасны гар хаагдахгүй) ──
+  {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+    ok(/swapHtmlKeepInput\(wrap, safeViewHtml\(renderOrders, 'M event захиалга'\), 'orders-search'\)/.test(src), 'хайлт: захиалгын хуудас бичиж буй талбарыг хадгалж зурна');
+    ok(/if \(search && !search\._oBound\)/.test(src), 'хайлт: сонсогч давхардахгүй');
+    const w = { innerHTML: '', contains: () => false };
+    sandbox.__w = w;
+    ok(vm.runInContext("swapHtmlKeepInput(__w, '<p>x</p>', 'orders-search')", sandbox) === false && w.innerHTML === '<p>x</p>', 'хайлт: фокусгүй бол ердийн зурагдалт');
+    delete sandbox.__w;
+  }
   Object.assign(st, { isCEO: saved.ceo, me: saved.me, memberPerms: saved.mp, rolePerms: saved.rp, appOrders: saved.ao, bqOrders: saved.bo, orders: saved.o,
     ordersFilter: saved.f, ordersSearch: saved.q, ordersPage: saved.pg, ordersCal: saved.cal, ordersPeriod: saved.per, ordersSelected: saved.sel, ordersSort: saved.srt });
 }

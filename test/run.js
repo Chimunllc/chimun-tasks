@@ -23058,6 +23058,64 @@ async function swFetchTests() {
     .forEach((r, i) => eq(finExpMonth(r, 'cash'), finAccrualMonth(r), 'ИНВАРИАНТ: finExpMonth = finAccrualMonth #' + i));
 }
 
+// ═══ ХУУЛГЫН БОДИТ ОГНОО: ЗӨВХӨН ШИНЭ импорт (2026-12-30) ═══
+{
+  const { finStmtDate, normalizeFinance, finAccrualMonth, finAccrualGuess, finStampMonth } = F;
+  const at = (d8) => `${d8.slice(0, 4)}-${d8.slice(4, 6)}-${d8.slice(6)}T12:00:00.000Z`;
+  const row = (d8, category, purpose, extra, when) => ({ id: 'x1', amount: 100, category, purpose, requested_at: when || at(d8),
+    justification: `Хуулгаар орсон [#EXP-100-${d8}-MN1] ${extra || ''}`.trim() });
+  const neu = (...a) => finAccrualMonth(finStampMonth(row(...a)));
+  eq(finStmtDate('x [#EXP-608738-20261221-MN10]'), '2026-12-21', 'хуулгын огноо: хээнээс уншина');
+  eq(finStmtDate('x [#EXP-608738-20261321-MN10]'), '', 'хуулгын огноо: утгагүй сар → хоосон');
+  eq(finStmtDate('гараар бичсэн'), '', 'хуулгын огноо: хээгүй → хоосон');
+  // ⛔ ХУУЧИН мөр (импортын өдрөөр бичигдсэн) огт хөдлөхгүй
+  const old = normalizeFinance(row('20261130', '1800', 'ТҮЛШ', '', '2026-12-05T03:10:00.000Z'));
+  eq(old.requested_at, '2026-12-05T03:10:00.000Z', '⛔ хуучин мөрийн огноо хэвээр');
+  eq(finAccrualMonth(old), '2026-12', '⛔ хуучин мөрийн сар хэвээр');
+  const oldSal = row('20261110', '7100', 'ЦАЛИН 10 САР', '', '2026-11-15T03:10:00.000Z');
+  eq(finAccrualMonth(oldSal), '2026-11', '⛔ хуучин цалингийн сар утгаас хамаарч хөдлөхгүй');
+  eq(finStampMonth(oldSal).justification.includes('ACCR'), false, '⛔ хуучин мөрд сар бичихгүй');
+  eq(finAccrualMonth(row('20261111', '7100', 'ЦАЛИН 10 САР')), '2026-11', '⛔ уншлагын дүрэм утга уншихгүй (зөвхөн бүртгэх үед)');
+  // ШИНЭ мөр
+  eq(neu('20261130', '1800', 'ТҮЛШ'), '2026-11', 'шинэ: 11-30-ны түлш = 11 сар');
+  eq(finStampMonth(row('20261130', '1800', 'ТҮЛШ')).justification.includes('ACCR'), false, 'шинэ: таамаг ижил бол сар бичихгүй');
+  eq(neu('20261130', '7100', 'ЦАЛИН 11 САР', '⟦ACCR|2026-10⟧'), '2026-10', 'хүний сонгосон сар ҮРГЭЛЖ ялна');
+  eq(neu('20261110', '7100', 'ЦАЛИН 11 САР УРЬДЧИЛГАА'), '2026-11', 'шинэ: 11-10-нд «11 САР» → 11 сар');
+  eq(neu('20261221', '7100', 'ЦАЛИН 11САР ҮЛДЭГДЭЛ'), '2026-11', 'шинэ: 12-21-нд «11САР» → 11 сар');
+  eq(neu('20261205', '7700', 'ЦАЛИН 11 САР'), '2026-11', 'шинэ: урамшуулал 12-05 «11 САР» → 11 сар');
+  eq(neu('20270105', '7100', 'ЦАЛИН 12 САР'), '2026-12', 'шинэ: он дамжсан цалин');
+  eq(neu('20261221', '7100', 'ЦАЛИН 3 САР'), '2026-12', 'шинэ: хэт хол сард итгэхгүй');
+  eq(neu('20261221', '5300', 'НДШ 11 сар'), '2026-12', 'шинэ: цалин биш зардалд утга уншихгүй');
+  eq(neu('20260804', '7200', 'EB-Зарлага: Өдрийн цалин'), '2026-08', 'шинэ: өдрийн цалин төлсөн сардаа');
+  eq(neu('20261007', '7200', 'ЦАЛИН ҮЛДЭГДЭЛ'), '2026-09', 'шинэ: 7200 үлдэгдэл сарын эхэнд → өмнөх сар');
+  eq(finAccrualGuess(row('20261221', '1800', '11 САР'), '7100'), '2026-11', 'засах цонхонд ангилал солиход таамаг дагана');
+}
+{
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  ok(/state\._finBackfill && \([^{]*canSeeAllFinance\(\)\)/.test(src), 'scan: хуулга оруулах эрхтэй хүн бүрд гүйлгээний огноо хадгална');
+  const nf = src.slice(src.indexOf('function normalizeFinance('), src.indexOf('async function createFinanceRequest('));
+  ok(!/finStmtDate/.test(nf), 'scan: уншихдаа хуучин огноог залруулахгүй');
+  const xs = src.slice(src.indexOf('function expenseSheet('), src.indexOf('ТОЙМЫН БҮТЭЦ'));
+  eq((xs.match(/finExpMonth\(t\) === month/g) || []).length, 2, 'scan: Excel тайлан дэлгэцтэй ижил сараар');
+}
+// Импорт ЖИНХЭНЭ замаараа: CEO биш, санхүү харах эрхтэй хүн
+{
+  const run = (allowed) => JSON.parse(vm.runInContext(`(() => {
+    const sv = { me: state.me, ceo: state.isCEO, fr: state.financeRequests, url: state.config.financeUrl, f: canSeeAllFinance, x: getFinanceExecutorEmail };
+    state.me = 'coo@test'; state.isCEO = false; state.financeRequests = []; state.config.financeUrl = '';
+    canSeeAllFinance = () => ${allowed}; getFinanceExecutorEmail = () => 'other@test';
+    state._finBackfill = { date: '2026-12-05', time: '' };
+    createFinanceRequest({ amount: 1, purpose: 'ЦАЛИН 11 САР', category: '7700', justification: 'x [#EXP-1-20261205-MN1]' });
+    const r = state.financeRequests[0];
+    state.me = sv.me; state.isCEO = sv.ceo; state.financeRequests = sv.fr; state.config.financeUrl = sv.url; state._finBackfill = null;
+    canSeeAllFinance = sv.f; getFinanceExecutorEmail = sv.x;
+    return JSON.stringify({ at: r.requested_at, ex: r.executed_at, st: r.status, m: finAccrualMonth(r) });
+  })()`, sandbox));
+  const ok1 = run(true);
+  eq([ok1.at, ok1.ex, ok1.st, ok1.m].join('|'), '2026-12-05T12:00:00.000Z|2026-12-05T12:00:00.000Z|done|2026-11', 'импорт: CEO биш хүн оруулсан ч банкны өдөр, утгын сар');
+  eq(run(false).st, 'open', 'импорт: санхүүгийн эрхгүй хүний хүсэлт шууд хаагдахгүй');
+}
+
 // ═══ SCAN: зардлын сар буцаж банкны огноо руу орохыг хаана ═══════════════
 {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');

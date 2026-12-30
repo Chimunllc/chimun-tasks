@@ -2413,6 +2413,44 @@ function finAccrualAuto(category, requested_at) {
   }
   return ym;
 }
+/* ── ХУУЛГЫН МӨРИЙН БОДИТ ОГНОО (2026-12-30) ────────────────────────────────
+   Хуулгаас орсон мөр бүрийн хээнд банкны огноо бий: `[#EXP-<дүн>-<ГГГГММДД>-<данс>]`.
+   ⛔ ХУУЧИН МӨРИЙГ ЗАЛРУУЛАХГҮЙ (ҮАХ-ын шийдвэр 2026-12-30: «зөвхөн шинэ хуулга»).
+   2026-12-30-аас өмнө импортлосон ~1,300 мөрийн `requested_at` нь импорт хийсэн
+   өдөр хэвээр үлдэнэ — уншихдаа ч, бөөнөөр ч засахгүй. */
+function finStmtDate(justification) {
+  const m = String(justification || '').match(/\[#EXP-[\d.]+-(20\d{2})(\d{2})(\d{2})-/);
+  if (!m || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31) return '';
+  return `${m[1]}-${m[2]}-${m[3]}`;
+}
+/* ШИНЭЭР бүртгэж/ангилж буй мөрийн сарын таамаг. Хуулгаас орсон ЦАЛИНГИЙН мөрд гүйлгээний утган дахь
+   сар («11 САР ҮЛДЭГДЭЛ») өдрийн дүрмээс ялна. ⛔ Бусад зардалд утгыг УНШИХГҮЙ —
+   «4, 5 сар төлөх», «23-аас 5 сарын 23» гэх мэт олон утгатай.
+   ⚠ Төлсөн сараас 4-өөс олон сарын өмнөх / 1-ээс олон сарын дараах бол итгэхгүй. */
+function finAccrualGuess(t, category) {
+  const cat = category === undefined ? t.category : category;
+  let day = finStmtDate(t.justification);
+  if (day !== String(t.requested_at || '').slice(0, 10)) day = '';   // импортын өдрөөр бичигдсэн хуучин мөр → хуучин дүрэм
+  if (day && (finIsSalaryCat(cat) || /^7700/.test(String(cat || '')))) {
+    const mm = cooSalaryMonthOf(t.purpose, day);
+    if (mm) {
+      const n = (x) => Number(x.slice(0, 4)) * 12 + Number(x.slice(5, 7));
+      const diff = n(mm) - n(day);
+      if (diff >= -4 && diff <= 1) return mm;
+    }
+  }
+  // ӨДРИЙН цалин ажилласан үедээ олгогддог — «сарын эхэнд төлсөн = өмнөх сар» дүрэм хамаарахгүй
+  if (day && /^7200/.test(String(cat || '')) && /өдрийн|\d\s*өдөр/i.test(String(t.purpose || ''))) return day.slice(0, 7);
+  return finAccrualAuto(cat, t.requested_at);
+}
+/* Таамаг хуучин дүрмээс (`finAccrualAuto`) зөрвөл сарыг мөрд нь ⟦ACCR⟧-аар БИЧНЭ —
+   уншлагын дүрэм өөрчлөгдөхгүй тул хуучин мөрийн сар хөдлөхгүй. Сар нь бичигдсэн бол хөндөхгүй. */
+function finStampMonth(r) {
+  if (parseAccrualToken(r.justification)) return r;
+  const g = finAccrualGuess(r);
+  if (g !== finAccrualAuto(r.category, r.requested_at)) r.justification = `${r.justification || ''} ⟦ACCR|${g}⟧`.trim();
+  return r;
+}
 // Зардал аль сард хамаарах вэ: токен байвал түүгээр, эс бол ухаалаг default
 function finAccrualMonth(t) {
   const tok = t.accrual_month || parseAccrualToken(t.justification);
@@ -3124,7 +3162,8 @@ async function createFinanceRequest({ amount, purpose, beneficiary, justificatio
   }
   // Тулгалтын хуулгаас нөхөж бүртгэх горим — банкнаас аль хэдийн гарсан зарлага тул
   // CEO/нягтлан үүсгэмэгц ШУУД Дууссан (батлах/гүйцэтгэх шат давхардуулахгүй).
-  if (state._finBackfill && (state.isCEO || state.me === getFinanceExecutorEmail())) {
+  // ⛔ Хуулга оруулах эрхтэй ХҮН БҮР (зөвхөн CEO/гүйцэтгэгч биш) — эс бөгөөс огноо нь импортын өдөр болно.
+  if (state._finBackfill && (state.isCEO || state.me === getFinanceExecutorEmail() || canSeeAllFinance())) {
     /* Гүйлгээний БОДИТ ЦАГ байвал УБ-гийн офсеттэй (+08:00) бичнэ — мөрийн эхлэл
        нь УБ-гийн огноо хэвээр үлдэх тул `finExpMonth`-ийн `slice(0,7)` зөв сар
        өгнө, дэлгэц ч жинхэнэ цаг харуулна.
@@ -3144,6 +3183,8 @@ async function createFinanceRequest({ amount, purpose, beneficiary, justificatio
     r.executed_at = bfDate; r.executed_by = state.me;
     r.status = 'done'; r.close_type = 'хуулгаар';
     r.close_note = 'Дансны хуулгын тулгалтаас нөхөж бүртгэсэн';
+    // Ангилаагүй (PEND) мөрийн ангилал батлагдаагүй тул сарыг нь эзэн ангилах үед бичнэ
+    if (!/\|PEND⟧/.test(r.justification)) finStampMonth(r);
     state._finBackfill = null;
   }
   state.financeRequests.unshift(r);
@@ -9948,6 +9989,7 @@ async function classifyMyCardExpense(id, subCode, brCode, note, opts = {}) {
   const noteTag = note ? ` · зарцуулалт: ${note}` : '';
   // ЭЗЭН хадгалагдана — CEO бусдын зардлыг батлахад эзэн нь өөрчлөгдөхгүй (эх токены ownerKey).
   r.justification = `${base}${noteTag} ${encodeCardToken(tok ? tok.last4 : '', (tok && tok.ownerKey) || state.me, false)}`.trim();
+  if (tok && tok.pend) finStampMonth(r);
   try { await saveFinanceRequest(r); if (!opts.silent) showToast('Батлагдлаа ✓', 'success', 1600); } catch (e) { showToast('Хадгалах алдаа', 'error', 3000); }
   if (!opts.silent) render();
 }
@@ -10066,7 +10108,7 @@ function openExpenseModal(id) {
     <label class="fld">Салбар</label>
     <select id="ex-branch">${brOpts(curBr)}</select>
     <label class="fld" id="ex-accr-l">Аль сарын зардал <span class="fld-opt">(гүйцэтгэлийн сар)</span></label>
-    <select id="ex-accr">${accrualMonthOptions(parseAccrualToken(r.justification) || finAccrualAuto(r.category, r.requested_at))}</select>
+    <select id="ex-accr">${accrualMonthOptions(finAccrualMonth(r))}</select>
     <div class="modal-actions">
       ${state.isCEO ? '<button id="ex-del" class="btn ex-del">Устгах</button>' : '<span></span>'}
       <button id="ex-save" class="btn btn-primary">💾 Хадгалах</button>
@@ -10096,7 +10138,7 @@ function openExpenseModal(id) {
       const isSal = finIsSalaryLinkCat(subSel.value);
       salBox.hidden = !isSal;
       accLbl.innerHTML = isSal ? 'Аль сарын цалин <span class="fld-opt">(урьдчилж авсан бол авах ёстой сар)</span>' : 'Аль сарын зардал <span class="fld-opt">(гүйцэтгэлийн сар)</span>';
-      if (!accTouched) { const auto = finAccrualAuto(subSel.value, r.requested_at); if ([...accSel.options].some(o => o.value === auto)) accSel.value = auto; }
+      if (!accTouched) { const auto = (t && t.pend) ? finAccrualGuess(r, subSel.value) : finAccrualAuto(subSel.value, r.requested_at); if ([...accSel.options].some(o => o.value === auto)) accSel.value = auto; }
       if (isSal && !curLink && !empTouched && !empSel.value && getSug().key) empSel.value = getSug().key;
       empHint.textContent = isSal ? salaryLinkHintText(getSug(), empSel.value, curLink) : '';
     };
@@ -52921,7 +52963,7 @@ function productMetricsSheet(month, mi) {
 function expenseSheet(month, wantBr, brLabel) {
   let base = (state.financeRequests || []).filter(r => r.status !== 'deleted').map(financeAsTask);
   if (wantBr) base = base.filter(t => finEffBranch(t) === wantBr);
-  const rows = base.filter(t => (t.requested_at || '').slice(0, 7) === month && t.decision === 'approved')
+  const rows = base.filter(t => finExpMonth(t) === month && t.decision === 'approved')
     .sort((a, b) => (finEffBranch(a) || '').localeCompare(finEffBranch(b) || '') || String(a.category).localeCompare(String(b.category)));
   const total = rows.reduce((s, t) => s + (Number(t.amount) || 0), 0);
   return { name: 'Зарлага', columns: [80, 110, 180, 190, 140, 260, 110],
@@ -52943,7 +52985,7 @@ function exportAllReports() {
   const mi = meventIncome(month);
   let base = (state.financeRequests || []).filter(r => r.status !== 'deleted').map(financeAsTask);
   if (wantBr) base = base.filter(t => finEffBranch(t) === wantBr);
-  const expense = base.filter(t => (t.requested_at || '').slice(0, 7) === month && t.decision === 'approved')
+  const expense = base.filter(t => finExpMonth(t) === month && t.decision === 'approved')
     .reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const sheets = [
     pnlSheet(month, mi, expense),

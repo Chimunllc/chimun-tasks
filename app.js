@@ -52031,6 +52031,17 @@ function renderVatView(wrap) {
   wrap.querySelector('#vat-view-export')?.addEventListener('click', () => vatExportExcel(R));
 }
 
+// Гүйлгээний хайлт: нэр / утга / тайлбар (бүх үг таарна), эсвэл дүн (3+ цифр: «3,230,000», «3230»). Цэвэр функц.
+function finTxMatches(t, q) {
+  const s = String(q || '').trim().toLowerCase();
+  if (!s) return true;
+  if (/^[\d\s,.'₮]+$/.test(s)) {
+    const d = s.replace(/\D/g, '');
+    if (d.length >= 3 && String(Math.round(Number(t.amount) || 0)).startsWith(d)) return true;
+  }
+  const hay = [t.beneficiary, t.purpose, t.desc, t.close_note, finSubName(t.category), t.account_number].join(' ').toLowerCase();
+  return s.split(/\s+/).every(w => hay.includes(w));
+}
 function renderFinanceReport(wrap) {
   ensureVatLoaded();   // салбар задаргаанд НӨАТ зардал орно
   ensureProductsLoaded();   // ба элэгдэл
@@ -52136,16 +52147,7 @@ function renderFinanceReport(wrap) {
   head.className = 'fin-mhead';   // дизайны гэрээ: inline style биш класс
   head.innerHTML = `<button class="btn fin-mnav" data-fin-month="-1" aria-label="Өмнөх сар">‹</button>`
     + `<div class="fin-mtxt"><div class="fin-mttl">${month} <span class="fin-mbr">· ${wantBr ? finBranchDisplay(wantBr) : 'Бүх салбар'}</span></div>`
-    + `<div class="fin-msub">${_LD.txn.n} зардал · <b>${fmtMoney(_LD.txn.amt)}</b> (ноогдох сараар)${(() => {
-        // Зардлаас гадуур мөр БҮР нэрээр — «Нийт гарсан мөнгө»-тэй тулгахад (2026-10-05)
-        const bits = [];
-        if (_LD.deposit.n) bits.push(`барьцаа буцаалт ${fmtMoney(_LD.deposit.amt)} (${_LD.deposit.n})`);
-        if (_LD.refund.n) bits.push(`захиалгын буцаалт ${fmtMoney(_LD.refund.amt)} (${_LD.refund.n})`);
-        if (_LD.loan.n) bits.push(`эзний зээл ${fmtMoney(_LD.loan.amt)} (${_LD.loan.n})`);
-        if (_LD.pending.n) bits.push(`хүлээгдэж буй ${fmtMoney(_LD.pending.amt)} (${_LD.pending.n})`);
-        const out = _LD.gross.n - _LD.txn.n;
-        return bits.length ? `<br><span class="fin-mout">${out} мөр зардлаас гадуур: ${bits.join(' · ')}</span>` : '';
-      })()}</div></div>`
+    + `<div class="fin-msub">${_LD.txn.n} зардал · <b>${fmtMoney(_LD.txn.amt)}</b> (ноогдох сараар)</div></div>`
     + `<button class="btn fin-mnav" data-fin-month="1" aria-label="Дараагийн сар"${month >= curMonth ? ' disabled' : ''}>›</button>`;
   wrap.appendChild(head);
   head.querySelectorAll('[data-fin-month]').forEach(b => b.addEventListener('click', () => {
@@ -52155,6 +52157,18 @@ function renderFinanceReport(wrap) {
     if (nm > curMonth) return;
     state.finReportMonth = nm; render();
   }));
+
+  // ── ТЭНЦЭТГЭЛ: нийт гарсан = зардал + зардлаас гадуур мөр БҮР нэрээр (шатаас, дахин бодохгүй) ──
+  const _eq = [['Зардал', _LD.txn], ['Барьцаа буцаалт', _LD.deposit], ['Захиалгын буцаалт', _LD.refund],
+    ['Эзний зээл', _LD.loan], ['Хүлээгдэж буй', _LD.pending]].filter(([, v], i) => i === 0 || v.n);
+  if (_eq.length > 1) {
+    const eq = document.createElement('div');
+    eq.className = 'fin-eq';
+    eq.innerHTML = `<div class="fin-eq-c">Нийт гарсан мөнгө<b>${fmtMoney(_LD.gross.amt)}</b></div>`
+      + _eq.map(([l, v], i) => `<i>${i ? '+' : '='}</i><div class="fin-eq-c${i ? '' : ' on'}">${l}<b>${fmtMoney(v.amt)}</b></div>`).join('')
+      + `<div class="fin-eq-n">${_LD.gross.n - _LD.txn.n} мөр зардлаас гадуур</div>`;
+    wrap.appendChild(eq);
+  }
 
   if (!monthList.length) {
     const e = document.createElement('div');
@@ -52170,6 +52184,13 @@ function renderFinanceReport(wrap) {
     }
     wrap.appendChild(e); return;
   }
+
+  // График, эзэмшигч, баримтын хяналт — жагсаалтын ДООР эвхэгдсэн (жагсаалт эхний дэлгэцэд гарна)
+  const fold = document.createElement('details');
+  fold.className = 'fin-fold';
+  fold.open = !!state.finFoldOpen;
+  fold.innerHTML = '<summary>📊 График · 👤 эзэмшигчээр · 📝 баримтын хяналт</summary>';
+  fold.addEventListener('toggle', () => { state.finFoldOpen = fold.open; });
 
   // ── 📊 Дүр зураг: энэ сарын зардал салбар × ангилалаар (эзний зээл 6900 + PENDST хасна — толгойн дүнтэй ижил) ──
   (() => {
@@ -52193,12 +52214,11 @@ function renderFinanceReport(wrap) {
     const panel = document.createElement('div');
     panel.style.cssText = 'background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:16px;';
     panel.innerHTML = `<div style="font-size:13px;font-weight:800;margin-bottom:10px;">📊 Энэ сарын зардал — ${fmtMoney(total)}</div>
-      <div style="font-size:11px;color:var(--muted);font-weight:700;margin-bottom:6px;">🏢 Салбараар</div>
-      ${brRows.map(([k, v], i) => barRow(k, v, i, total)).join('')}
+      ${wantBr ? '' : `<div class="fin-fold-h">🏢 Салбараар</div>${brRows.map(([k, v], i) => barRow(k, v, i, total)).join('')}`}
       <div style="font-size:11px;color:var(--muted);font-weight:700;margin:12px 0 6px;">🏷 Ангилалаар</div>
       ${catTop.map(([k, v], i) => barRow(k, v, i, total)).join('')}
       ${catRest ? barRow('Бусад', catRest, TOPN, total) : ''}`;
-    wrap.appendChild(panel);
+    fold.appendChild(panel);
   })();
 
   // ── 👤 Карт/шилжүүлгийн зарцуулалт ЭЗЭМШИГЧЭЭР (карт токентой зардал; эзний зээл 6900 хасна) ──
@@ -52222,7 +52242,7 @@ function renderFinanceReport(wrap) {
       <div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;">Нийт: 💳 карт <b style="color:var(--text);">${fmtMoney(totCard)}</b> · 🏦 шилжүүлэг <b style="color:var(--text);">${fmtMoney(totTr)}</b></div>
       <div style="display:grid;grid-template-columns:1fr auto auto auto;gap:4px 10px;font-size:11px;color:var(--muted);font-weight:700;border-bottom:1px solid var(--border);padding-bottom:4px;margin-bottom:4px;"><span>Эзэмшигч</span><span style="text-align:right;">💳 Карт</span><span style="text-align:right;">🏦 Шилж.</span><span style="text-align:right;">Нийт</span></div>
       ${rows.map(([k, c, tr, tot]) => `<div style="display:grid;grid-template-columns:1fr auto auto auto;gap:4px 10px;font-size:12px;padding:3px 0;font-variant-numeric:tabular-nums;"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(nm(k))}</span><span style="text-align:right;">${cell(c)}</span><span style="text-align:right;">${cell(tr)}</span><span style="text-align:right;font-weight:700;">${fmtMoney(tot)}</span></div>`).join('')}`;
-    wrap.appendChild(panel);
+    fold.appendChild(panel);
   })();
 
   // ── Ангилсан / Ангилаагүй (хуулга суурьтай) — хуучин хүсэлт/батлах/шилжүүлэх төлвүүд хасагдсан. ──
@@ -52242,7 +52262,8 @@ function renderFinanceReport(wrap) {
       + `<div class="fin-st-l">${l} · ${items.length}</div>`
       + `<div class="fin-st-v">${fmtMoney(sumOf(items))}</div></button>`;
   }).join('');
-  wrap.appendChild(chips);
+  // «Нийт гарсан» нь дээрх тэнцэтгэлд бий — чип ЗӨВХӨН ангилах мөр үлдсэн үед
+  if (stFilter === 'unclas' || monthList.some(isUnclassified)) wrap.appendChild(chips);
   chips.querySelectorAll('[data-fin-st]').forEach(b => b.addEventListener('click', () => { state.finReportStatus = b.dataset.finSt; render(); }));
 
   // ⛔ «💹 Мөнгөн урсгал» блокийг ЭНД ДАХИН БҮҮ НЭМ. Орлого ба салбарын задаргаа
@@ -52284,8 +52305,14 @@ function renderFinanceReport(wrap) {
     });
     if (!cats.length) html += `<div class="fin-rcpt-ok">✓ Бүх дууссан зардал баримттай</div>`;
     panel.innerHTML = html;
-    wrap.appendChild(panel);
+    fold.appendChild(panel);
   })();
+
+  // Эндээс доошхи бүх зүйл жагсаалтын хайрцагт — эвхмэл хэсэг ҮРГЭЛЖ түүний доор үлдэнэ
+  const listBox = document.createElement('div');
+  wrap.appendChild(listBox);
+  if (fold.childElementCount > 1) wrap.appendChild(fold);
+  wrap = listBox;
 
   // Хадгалагдсан шүүлт устсан түлхүүртэй байвал (хуучин 'approved') → Бүгд рүү унана.
   const stDef = stDefs.find(d => d[0] === stFilter) || stDefs[0];
@@ -52293,21 +52320,25 @@ function renderFinanceReport(wrap) {
   if (!shown.length) { const e = document.createElement('div'); e.style.cssText = 'text-align:center;color:var(--muted);padding:24px 12px;'; e.textContent = 'Энэ төлөвт гүйлгээ алга.'; wrap.appendChild(e); return; }
 
   // ── ШҮҮЛТҮҮР — дүн / эх данс / шинж (ангилалгүй г.м.) / хүлээн авагч / эрэмбэ ──
-  const F = state.finF = state.finF || { min: 0, src: '', flags: [], ben: '', sort: '' };
+  const F = state.finF = state.finF || { min: 0, src: '', flags: [], ben: '', sort: '', q: '' };
   const srcOf = (t) => { const m = /импортолсон \(([^)]+)\)/.exec(String(t.desc || '')); return m ? m[1] : ''; };
   const FLAGS = FIN_FLAGS;
-  const flBase = shown.filter(t => (Number(t.amount) || 0) >= (F.min || 0)   // чипийн шүүлтээс ӨМНӨХ жагсаалт — чипийн тоо эндээс
+  const passBase = (t) => finTxMatches(t, F.q) && (Number(t.amount) || 0) >= (F.min || 0)   // чипийн шүүлтээс ӨМНӨХ жагсаалт — чипийн тоо эндээс
     && (!F.src || (F.src === '__manual' ? !srcOf(t) : srcOf(t) === F.src))
-    && (!F.ben || String(t.beneficiary || '').trim() === F.ben));
+    && (!F.ben || String(t.beneficiary || '').trim() === F.ben);
+  const flBase = shown.filter(passBase);
   const flagN = finFlagCounts(flBase);
   const flt = flBase.filter(t => (F.flags || []).every(k => FLAGS[k] && FLAGS[k][1](t)));
-  const fActive = !!(F.min || F.src || F.ben || (F.flags || []).length || F.sort);
+  // Ашгаас авсан мөнгө ч ижил шүүлт, хайлтаар — нэрээр хайхад «алга» гэж худлаа хэлэхгүй
+  const drawsF = stFilter === 'all' ? _draws.list.filter(t => passBase(t) && (F.flags || []).every(k => FLAGS[k] && FLAGS[k][1](t))) : [];
+  const fActive = !!(F.q || F.min || F.src || F.ben || (F.flags || []).length || F.sort);
   const fbar = document.createElement('div');
   fbar.className = 'ff-bar';   // дизайны гэрээ: inline style биш класс (.ff-bar / .ff-sel / .ff-chip)
   const srcs = [...new Set(shown.map(srcOf).filter(Boolean))].sort();
   const MINS = [[0, 'Бүх дүн'], [100000, '100 мянга+'], [500000, '500 мянга+'], [1000000, '1 сая+'], [5000000, '5 сая+'], [10000000, '10 сая+']];
   fbar.innerHTML =
-    `<select id="ff-sort" class="ff-sel">
+    `<input id="ff-q" class="ff-q" type="search" placeholder="🔍 Нэр, гүйлгээний утга, дүнгээр хайх" aria-label="Гүйлгээ хайх" value="${escapeHtml(F.q || '')}">`
+    + `<select id="ff-sort" class="ff-sel">
       <option value="">📂 Бүлэглэсэн</option>
       <option value="amt_desc"${F.sort === 'amt_desc' ? ' selected' : ''}>💰 Их дүн эхэндээ</option>
       <option value="amt_asc"${F.sort === 'amt_asc' ? ' selected' : ''}>💰 Бага дүн эхэндээ</option>
@@ -52325,6 +52356,17 @@ function renderFinanceReport(wrap) {
     + (F.ben ? `<span class="ff-chip on">👤 ${escapeHtml(F.ben)} <button type="button" class="ff-x" data-ff-clearben aria-label="Хүлээн авагчийн шүүлтийг арилгах">×</button></span>` : '')
     + (fActive ? `<button type="button" class="ff-chip danger" data-ff-clear>✕ Цэвэрлэх</button>` : '');
   wrap.appendChild(fbar);
+  // Бичиж дуустал хүлээж зурна; дахин зурахад талбар шинээр үүсдэг тул фокусыг буцаана
+  fbar.querySelector('#ff-q').addEventListener('input', e => {
+    F.q = e.target.value;
+    clearTimeout(state._finQT);
+    state._finQT = setTimeout(() => {
+      if (!document.getElementById('ff-q')) return;   // өөр дэлгэц рүү шилжсэн
+      render();
+      const q = document.getElementById('ff-q');
+      if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+    }, 350);
+  });
   fbar.querySelector('#ff-sort')?.addEventListener('change', e => { F.sort = e.target.value; render(); });
   fbar.querySelector('#ff-min')?.addEventListener('change', e => { F.min = Number(e.target.value) || 0; render(); });
   fbar.querySelector('#ff-src')?.addEventListener('change', e => { F.src = e.target.value; render(); });
@@ -52339,15 +52381,15 @@ function renderFinanceReport(wrap) {
     state.finGrpOpen = {};   // гараар нээсэн/хаасныг цэвэрлэж, шинэ өгөгдмөлд бүгд захирагдана
     render();
   });
-  fbar.querySelector('[data-ff-clear]')?.addEventListener('click', () => { state.finF = { min: 0, src: '', flags: [], ben: '', sort: '' }; render(); });
+  fbar.querySelector('[data-ff-clear]')?.addEventListener('click', () => { state.finF = { min: 0, src: '', flags: [], ben: '', sort: '', q: '' }; render(); });
   fbar.querySelector('[data-ff-clearben]')?.addEventListener('click', () => { F.ben = ''; render(); });
   if (fActive) {
     const info = document.createElement('div');
     info.style.cssText = 'font-size:12px;color:var(--muted);margin-bottom:8px;';
-    info.innerHTML = `Шүүлтээр: <b style="color:var(--text);">${flt.length} гүйлгээ · ${fmtMoney(sumOf(flt))}</b>`;
+    info.innerHTML = `Шүүлтээр: <b style="color:var(--text);">${flt.length} гүйлгээ · ${fmtMoney(sumOf(flt))}</b>${drawsF.length ? ` · ${finDrawLabel(wantBr)} ${drawsF.length} · ${fmtMoney(sumOf(drawsF))}` : ''}`;
     wrap.appendChild(info);
   }
-  if (!flt.length) { const e = document.createElement('div'); e.style.cssText = 'text-align:center;color:var(--muted);padding:24px 12px;'; e.textContent = 'Шүүлтэд тохирох гүйлгээ алга.'; wrap.appendChild(e); return; }
+  if (!flt.length && !drawsF.length) { const e = document.createElement('div'); e.style.cssText = 'text-align:center;color:var(--muted);padding:24px 12px;'; e.textContent = 'Шүүлтэд тохирох гүйлгээ алга.'; wrap.appendChild(e); return; }
 
   // ── Задаргаа: Салбар → Үндсэн → Дэд → мөр (салбар бүлэг эвхэгддэг) ──
   const stMark = (t) => finStage(t).mark;
@@ -52359,7 +52401,7 @@ function renderFinanceReport(wrap) {
      ашгийг бууруулдаггүй тул жинхэнэ зардалтай ижил харагдах нь төөрөгдүүлнэ.
      Бүлгийн БҮХ мөр саармаг байвал л тэмдэглэнэ — холимог бүлгийг худлаа буудахгүй. */
   const grpIsNeutral = (arr) => !!(arr && arr.length)
-    && arr.every(t => finIsNonExpense(t.category) || finIsDepositReturn(t));
+    && arr.every(t => !finIsRealExpense(t));
   const grpBlock = (label, count, sum, level, key, defOpen, neutral) => {
     const st = state.finGrpOpen || {};
     const open = Object.prototype.hasOwnProperty.call(st, key) ? !!st[key] : defOpen;
@@ -52413,6 +52455,13 @@ function renderFinanceReport(wrap) {
     d.addEventListener('click', (e) => { if (e.target.closest('[data-lightbox]')) return; openExpenseModal(t.id); });
     return d;
   };
+  // Ашгаас авсан мөнгө — зардлын нийлбэрт ОРОХГҮЙ тул хамгийн доор (бүх эрэмбэд)
+  const addDraws = () => {
+    if (!drawsF.length) return;
+    const dg = grpBlock(`${finDrawLabel(wantBr)} — ашгаас`, drawsF.length, sumOf(drawsF), 1, `${wantBr}|draw`, !!F.q, true);
+    drawsF.forEach(t => dg.body.appendChild(line(t)));
+    wrap.appendChild(dg.el);
+  };
   // 👤 Топ хүлээн авагч — нэрээр нэгтгэж, их дүнгээс нь эрэмбэлнэ (дарвал тухайн хүнээр шүүнэ)
   if (F.sort === 'ben') {
     const agg = {};
@@ -52424,6 +52473,7 @@ function renderFinanceReport(wrap) {
       d.addEventListener('click', () => { F.ben = name; F.sort = 'amt_desc'; render(); });
       wrap.appendChild(d);
     });
+    addDraws();
     return;
   }
   // Хавтгай горим — эрэмбэ сонгосон үед бүлэглэлгүй шууд жагсаана
@@ -52433,31 +52483,41 @@ function renderFinanceReport(wrap) {
       : F.sort === 'date_desc' ? String(b.requested_at || '').localeCompare(String(a.requested_at || ''))
       : (Number(b.amount) || 0) - (Number(a.amount) || 0)
     ).forEach(t => wrap.appendChild(line(t)));
+    addDraws();
     return;
   }
   const BR_ORDER = ['ИВЕНТ', 'КЕМП', 'ЗАХ', 'Чимун ХХК'];
   const byBr = groupBy(flt, t => finEffBranch(t));
   const brs = [...BR_ORDER.filter(b => byBr[b]), ...Object.keys(byBr).filter(b => !BR_ORDER.includes(b)).sort()];
   brs.forEach(b => {
-    const collapsed = !!(state.finReportCollapsed && state.finReportCollapsed[b]);
+    const real = byBr[b].filter(finIsRealExpense), other = byBr[b].filter(t => !finIsRealExpense(t));
+    const collapsed = !wantBr && !!(state.finReportCollapsed && state.finReportCollapsed[b]);
     const bh = document.createElement('div');
     // Салбарын толгой — бүлгийн толгойтой (`grpBlock`) ИЖИЛ бүтэц, сум нь `.fin-caret`
     bh.className = 'fin-brh';
     const caret = `<span data-caret class="fin-caret${collapsed ? ' closed' : ''}">▾</span>`;
-    bh.innerHTML = `<span class="fin-grp-l">${caret} ${escapeHtml(finBranchDisplay(b))} <span class="fin-grp-n">(${byBr[b].length})</span></span><span class="fin-grp-s">${fmtMoney(sumOf(byBr[b]))}</span>`;
-    wrap.appendChild(bh);
+    bh.innerHTML = `<span class="fin-grp-l">${caret} ${escapeHtml(finBranchDisplay(b))} <span class="fin-grp-n">(${real.length})</span></span><span class="fin-grp-s">${fmtMoney(sumOf(real))}</span>`;
+    if (!wantBr) wrap.appendChild(bh);   // нэг салбар сонгосон үед толгойтой давхардана
     const body = document.createElement('div');
     body.style.display = collapsed ? 'none' : '';
-    const byMain = groupBy(byBr[b], t => finMainName(t.category));
-    Object.keys(byMain).sort().forEach(main => {
-      const g1 = grpBlock(main, byMain[main].length, sumOf(byMain[main]), 1, `${b}|${main}`, true, grpIsNeutral(byMain[main]));
+    const byMain = groupBy(real, t => finMainName(t.category));
+    const bySum = o => Object.keys(o).sort((x, y) => sumOf(o[y]) - sumOf(o[x]) || x.localeCompare(y));   // их дүн эхэнд
+    bySum(byMain).forEach(main => {
+      const g1 = grpBlock(main, byMain[main].length, sumOf(byMain[main]), 1, `${b}|${main}`, true, false);
       body.appendChild(g1.el);
       const bySub = groupBy(byMain[main], t => finSubName(t.category));
-      Object.keys(bySub).sort().forEach(sub => {
-        const g2 = grpBlock(sub, bySub[sub].length, sumOf(bySub[sub]), 2, `${b}|${main}|${sub}`, !!state.finExpandAll, grpIsNeutral(bySub[sub]));
+      bySum(bySub).forEach(sub => {
+        const g2 = grpBlock(sub, bySub[sub].length, sumOf(bySub[sub]), 2, `${b}|${main}|${sub}`, !!(state.finExpandAll || F.q), false);
         g1.body.appendChild(g2.el);
         bySub[sub].forEach(t => g2.body.appendChild(line(t)));
       });
+    });
+    // Зардалд ОРОХГҮЙ мөрүүд (барьцаа, буцаалт, эзний зээл, хүлээгдэж буй) — жинхэнэ зардлын ДООР, тусдаа
+    const byOther = groupBy(other, t => (t.decision !== 'approved' || finPendingStmt(t)) ? 'Хүлээгдэж буй' : finSubName(t.category));
+    bySum(byOther).forEach(k => {
+      const g = grpBlock(k, byOther[k].length, sumOf(byOther[k]), 1, `${b}|other|${k}`, !!(state.finExpandAll || F.q), grpIsNeutral(byOther[k]));
+      byOther[k].forEach(t => g.body.appendChild(line(t)));
+      body.appendChild(g.el);
     });
     wrap.appendChild(body);
     bh.addEventListener('click', () => {
@@ -52468,12 +52528,7 @@ function renderFinanceReport(wrap) {
       bh.querySelector('[data-caret]')?.classList.toggle('closed', now);
     });
   });
-  // Ашгаас авсан мөнгө — зардлын нийлбэрт ОРОХГҮЙ тул салбарын бүлгээс ГАДНА, хамгийн доор
-  if (_draws.list.length && !fActive && stFilter === 'all') {
-    const dg = grpBlock(`${finDrawLabel(wantBr)} — ашгаас`, _draws.list.length, _draws.total, 1, `${wantBr}|draw`, false, true);
-    _draws.list.forEach(t => dg.body.appendChild(line(t)));
-    wrap.appendChild(dg.el);
-  }
+  addDraws();
 }
 
 /* Санхүүгийн тайланг бодит Excel (SpreadsheetML .xls) болгож татна — гадны сангүй.

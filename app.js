@@ -4985,6 +4985,15 @@ function syncFilterPills() {
     updatePillFade(grp);
   });
 }
+/* ЦЭСНИЙ ТОО = ЗӨВХӨН ХҮЛЭЭЖ БУЙ АЖИЛ (2026-12-30, ҮАЗ). ⛔ Нийт бүртгэлийн тоо (бараа, ажилтан, баримт) БҮҮ тавь,
+   0-ийг БҮҮ харуул. Утгыг нь `title`-д ил бичнэ. */
+function setNavCount(el, n, title) {
+  if (!el) return;
+  const v = Number(n) > 0 ? Number(n) : 0;
+  el.textContent = v ? String(v) : '';
+  el.style.display = v ? '' : 'none';
+  el.title = v ? title : '';
+}
 function renderSidebar() {
   // active nav
   document.querySelectorAll('.nav-item').forEach(el => {
@@ -5011,7 +5020,7 @@ function renderSidebar() {
     const mxShow = mxPend > 0 || state.view === 'myexpenses';
     mxNav.style.display = mxShow ? '' : 'none';
     const mxCnt = document.getElementById('cnt-myexpenses');
-    if (mxCnt) { mxCnt.textContent = String(mxPend); mxCnt.style.display = mxPend ? '' : 'none'; }
+    setNavCount(mxCnt, mxPend, 'Ангилах зардал');
   }
   // Захиалга — зөвхөн CEO-д харагдана. Badge нь "Шинэ" захиалгын тоо.
   const ordersNav = document.getElementById('nav-orders');
@@ -5023,7 +5032,7 @@ function renderSidebar() {
       // ⚠ ТҮҮХИЙ o.status БИШ — orderCanonStatus()-аар. Түүхийгээр уншвал төлбөр хийгдээгүй
       //    reserved захиалга жагсаалтад «Ноорог» гэж харагдаж байхад badge-д «анхаарал шаардсан»
       //    гэж тоологдоно (мөн хугацаа нь өнгөрсөн төлбөргүй нь ч). Badge ↔ жагсаалт зөрнө.
-      oCnt.textContent = String((state.appOrders || []).filter(o => orderCanonStatus(o) === 'reserved').length);
+      setNavCount(oCnt, (state.appOrders || []).filter(o => orderCanonStatus(o) === 'reserved').length, 'Гаргах захиалга');
     }
   }
   // Тайлан = аналитик төв (Тайлан / Багийн ачаалал / Түрээсийн түүх табтай) — аль нэг эрхтэй бол харагдана.
@@ -5033,12 +5042,10 @@ function renderSidebar() {
   // Гүйцэтгэл — зөвхөн үндсэн ажилтанд (өдрийн ажилтанд хамаарахгүй).
   const perfNav = document.getElementById('nav-performance');
   if (perfNav) perfNav.style.display = isDailyWorker() ? 'none' : '';
-  // Бараа — зөвхөн CEO. Badge нь нийт барааны тоо.
+  // Бараа — цэсэнд тоогүй: нийт барааны тоо хийх ажил биш (2026-12-30, ҮАЗ).
   const prodNav = document.getElementById('nav-products');
   if (prodNav) {
     prodNav.style.display = canSeeProducts() ? '' : 'none';
-    const pCnt = document.getElementById('cnt-products');
-    if (pCnt) pCnt.textContent = String((state.products || []).length);
   }
   // Тооллого — нярав/агуулахын ажилтанд өгч болно (бараа засах эрхгүй ч).
   const scNav = document.getElementById('nav-stockcount');
@@ -5053,21 +5060,21 @@ function renderSidebar() {
   if (rpNav) {
     rpNav.style.display = canSeeRepairs() ? '' : 'none';
     const rc = document.getElementById('cnt-repairs');
-    if (rc) rc.textContent = String(repairTabRows('all').length);
+    setNavCount(rc, repairTabRows('all').length, 'Засах, батлах хүлээж буй бараа');
   }
   // Акт — түрээслэх боломжгүй болсон бараа (нөөц засах эрхтэй хүн)
   const woNav = document.getElementById('nav-writeoff');
   if (woNav) {
     woNav.style.display = canSeeWriteoff() ? '' : 'none';
     const wc = document.getElementById('cnt-writeoff');
-    if (wc) wc.textContent = String(woList().filter(x => x && x.status === 'pending').length);
+    setNavCount(wc, woList().filter(x => x && x.status === 'pending').length, 'Шийдвэр хүлээж буй акт');
   }
   // Төлөвлөгөө — тоо нь ТАНЫ шийдвэр хүлээж буй санаачлагын тоо.
   const plNav = document.getElementById('nav-plan');
   if (plNav) {
     plNav.style.display = canSeePlan() ? '' : 'none';
     const pc = document.getElementById('cnt-plan');
-    if (pc) pc.textContent = String(planDecideCount());
+    setNavCount(pc, planDecideCount(), 'Таны шийдвэр хүлээж буй санал');
   }
   // Данс & Карт — зөвхөн CEO.
   const baNav = document.getElementById('nav-accounts');
@@ -5084,7 +5091,7 @@ function renderSidebar() {
     if (seeMc && state.pbxLog === undefined) { state.pbxLog = null; loadPbxLog(true).then(() => render()); }
     if (seeMc && state.pbxCb === undefined) { state.pbxCb = null; loadPbxCallbacks(true).then(() => render()); }
     const mcC = document.getElementById('cnt-missedcalls');
-    if (mcC) { const n = seeMc ? pbxOpenCount() : 0; mcC.textContent = n ? String(n) : ''; }
+    setNavCount(mcC, seeMc ? pbxOpenCount() : 0, 'Буцаж залгах дуудлага');
   }
   // Зар & үр дүн — FB зарцуулалт ↔ борлуулалт.
   const adNav = document.getElementById('nav-ads');
@@ -5098,8 +5105,6 @@ function renderSidebar() {
   // Нэгдсэн "Цалин" цэс — сарын ЭСВЭЛ цагийн цалин харах эрхтэй хэн бүхэнд (CEO ч мөн).
   const salNav = document.getElementById('nav-salary');
   if (salNav) salNav.style.display = (canSeeSalary() || canSeeHourlyPayroll()) ? '' : 'none';
-  const _hrCnt2 = document.getElementById('cnt-hourly');
-  if (_hrCnt2) { const _hw = hourlyWorkers().length; _hrCnt2.textContent = String(_hw); _hrCnt2.style.display = _hw ? '' : 'none'; }
   // Цаг бүртгэл — менежер/CEO.
   const atNav = document.getElementById('nav-attendance');
   if (atNav) atNav.style.display = canSeeAttendance() ? '' : 'none';
@@ -5115,7 +5120,7 @@ function renderSidebar() {
     arNav.style.display = canSeeReceivables() ? '' : 'none';
     const arCnt = document.getElementById('cnt-receivables');
     if (arCnt && canSeeReceivables() && (state.appOrders || (state.nomaadOrders && state.nomaadOrders.length))) {
-      try { const od = receivablesData().items.filter(i => i.overdue).length; arCnt.textContent = String(od); arCnt.style.display = od ? '' : 'none'; } catch (e) {}
+      try { const od = receivablesData().items.filter(i => i.overdue).length; setNavCount(arCnt, od, 'Хугацаа хэтэрсэн авлага (бүх салбар)'); } catch (e) {}
     }
   }
   // Цагийн цалин нь нэгдсэн "Цалин" цэс доторх таб болсон — тусдаа nav байхгүй.
@@ -5124,7 +5129,7 @@ function renderSidebar() {
   if (noNav) {
     noNav.style.display = canSeeNomaadOrders() ? '' : 'none';
     const noCnt = document.getElementById('cnt-nomaad');
-    if (noCnt) noCnt.textContent = String(nomaadUnbilledContractCount(state.nomaadOrders));
+    setNavCount(noCnt, nomaadUnbilledContractCount(state.nomaadOrders), 'Орлого бүртгээгүй гэрээ');
   }
   // Катеринг — CEO / катеринг салбарын гишүүн / catering view эрхтэй. Badge = удахгүй болох ажлын тоо.
   const ktNav = document.getElementById('nav-catering');
@@ -5163,8 +5168,6 @@ function renderSidebar() {
   const docNav = document.getElementById('nav-documents');
   if (docNav) {
     docNav.style.display = canSeeDocuments() ? '' : 'none';
-    const dCnt = document.getElementById('cnt-documents');
-    if (dCnt) { const n = (state.companyDocs || []).length; dCnt.textContent = n ? String(n) : ''; }
   }
   document.querySelectorAll('.mobile-nav-item[data-view="orders"]').forEach(el => { el.style.display = canSeeOrders() ? '' : 'none'; });   // утасны доод цэс
   /* Гүйлгээ — ЗӨВХӨН бүх санхүүг хардаг хүнд (CEO · нягтлан · салбар засагч). 2026-10-05, CEO:
@@ -20785,7 +20788,7 @@ function refreshCateringBadge() {
   if (!ktCnt) return;
   const upcoming = (state.cateringJobs || []).filter(j => j.status !== 'cancelled' && j.status !== 'done').length;
   const n = upcoming + maestroLeadsNewCount() + daywellNewCount();
-  ktCnt.textContent = String(n); ktCnt.style.display = n ? '' : 'none';
+  setNavCount(ktCnt, n, 'Удахгүй болох ажил, шинэ хүсэлт');
 }
 function maestroLeadCardHtml(l) {
   const st = MAESTRO_LEAD_STATUS[l.status] ? l.status : 'new';
@@ -38290,7 +38293,7 @@ const DASH_LIST_SHOW = 3;
 /* ── ТОЙМЫН ТООН ХАВТАН (2026-12-30, ҮАЗ) ── Гацсан/дуудлага/бараа/авлагын урт жагсаалт эхний 2 дэлгэцийг эзэлдэг байв.
    Одоо дээр нь ТОО, дарахад ИЖИЛ блок (бүх товчтойгоо: «Шалтгаан бичих», «Залгасан», «Хүлээн авах») тэр дор нээгдэнэ.
    ⛔ Тоог ДАХИН БОДОХГҮЙ — блокийн өөрийн толгойн `.rv-sum`-аас уншина (хавтан ↔ жагсаалт зөрөхгүй). Дуудлага = өөрийн хуудас руу. */
-const DASH_TILES = { stuck: ['⏳ Гацсан захиалга', 'Жагсаалт'], missed: ['📵 Залгаагүй дуудлага', 'Дуудлагын хуудас'], po: ['📦 Хүлээн аваагүй бараа', 'Жагсаалт'], ar: ['💰 Нэхэх авлага', 'Жагсаалт'] };
+const DASH_TILES = { stuck: ['⏳ Гацсан захиалга', 'Жагсаалт'], missed: ['📵 Залгаагүй дуудлага', 'Дуудлагын хуудас'], po: ['📦 Хүлээн аваагүй бараа', 'Жагсаалт'], ar: ['💰 Нэхэх авлага · M event', 'Жагсаалт'] };
 function dashFold(tiles, key, html) {
   if (!html) return '';
   tiles.push({ key, n: (/class="rv-sum">(\d+)/.exec(html) || [])[1] || '…' });
@@ -54853,7 +54856,7 @@ function renderCounts() {
     ? state.financeRequests
     : state.financeRequests.filter(r => r.requested_by === state.me ||
         (r.decision === 'approved' && r.status !== 'done' && (r.executor || executorId) === state.me));
-  setCount('cnt-finance', myFinance.filter(r => r.status !== 'done' && r.status !== 'deleted').length);
+  setNavCount(document.getElementById('cnt-finance'), myFinance.filter(r => r.status !== 'done' && r.status !== 'deleted').length, 'Дуусаагүй гүйлгээ');
   setCount('cnt-overdue', branchTasks.filter(t => t.status !== 'done' && t.due && t.due < today).length);
   setCount('cnt-today', branchTasks.filter(t => t.due === today).length);
   setCount('cnt-done', branchTasks.filter(t => t.status === 'done').length);

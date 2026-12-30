@@ -23203,6 +23203,19 @@ async function swFetchTests() {
   });
 }
 
+// ═══ ЦЭСНИЙ ТОО = ЗӨВХӨН ХҮЛЭЭЖ БУЙ АЖИЛ (2026-12-30, ҮАЗ) ═══
+{
+  const el = () => ({ style: {}, textContent: 'x', title: 'x' });
+  const a = el(), z = el();
+  F.setNavCount(a, 7, 'Буцаж залгах дуудлага'); F.setNavCount(z, 0, 'Буцаж залгах дуудлага');
+  eq([a.textContent, a.style.display, a.title], ['7', '', 'Буцаж залгах дуудлага'], 'цэсний тоо: хийх ажил байвал тоо, утга нь хамт');
+  eq([z.textContent, z.style.display, z.title], ['', 'none', ''], '⛔ цэсний тоо: 0 хэзээ ч харагдахгүй');
+  F.setNavCount(null, 3, 'x');
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  ok(!/id="cnt-(products|hourly|documents)"/.test(html), '⛔ цэс: нийт бараа, ажилтан, баримтын тоо буцаж ирэхгүй');
+  ok(!/class="count-badge"[^>]*>0</.test(html), '⛔ цэс: ачаалахаас өмнө «0» гарахгүй');
+}
+
 // ═══ ТОЙМЫН ДАРААЛАЛ (2026-10-05, CEO) ═════════════════════════════════
 {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');

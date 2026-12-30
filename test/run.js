@@ -19546,6 +19546,26 @@ async function swFetchTests() {
     eq(LE.vatPaid.amt, 70, 'зардлын шат: НӨАТ төлөлт тусдаа (ноогдуулсан НӨАТ-аар орлуулна)');
     eq(LE.vatAcc, 90, 'зардлын шат: ноогдуулсан НӨАТ салбарын зардалд');
     ok(LE.dep > 0, 'зардлын шат: элэгдэл (идэвхтэй сард) ашгийн зардалд орно');
+    // ── ЗАХИРЛЫН АВСАН (7700) = АШГААС: салбарын зардалд ороод «СОО цалин»-д дахин хасагдаж БОЛОХГҮЙ ──
+    {
+      const evExp = () => Math.round(runIn("expenseLadderFor('2026-10', 'ИВЕНТ')").pnl);
+      const allExp = () => Math.round(runIn("expenseLadderFor('2026-10', null)").pnl);
+      const ev0 = evExp(), all0 = allExp();
+      const more = rows.concat([fr('w1', 900, '7700', 'ИВЕНТ'), fr('w2', 100, '7700 Ашгийн урамшуулал', 'ХХК'),
+        fr('w3', 40, '7700', 'КЕМП'), fr('w4', 7, '7700', 'ИВЕНТ', { decision: 'pending' })]);
+      runIn('state.financeRequests = ' + JSON.stringify(more) + ';');
+      eq(evExp(), ev0, 'ИНВАРИАНТ: 7700-г M-Event-ээр бүртгэсэн ч M-Event-ийн зардал, ашиг ХӨДЛӨХГҮЙ');
+      eq(allExp(), all0 + 1040, 'захирлын авсан: компанийн нийт зардалд ХЭВЭЭР (татвар ногдоно)');
+      const p2 = runIn("finBranchPnl('2026-10', 'cash')");
+      eq(Math.round((p2.rows.find(r => r.k === 'M-Event') || {}).exp), ev0, 'ИНВАРИАНТ: COO-гийн суурь ашиг 7700-аар буурахгүй');
+      const dr = b => runIn(`finBranchDraws(state.financeRequests.map(financeAsTask), '2026-10', ${JSON.stringify(b)})`);
+      eq(dr('ИВЕНТ').total, 1000, 'захирлын авсан: M-Event = өөрийнх + ХХК-аар бүртгэсэн (хүлээгдэж буй орохгүй)');
+      eq(dr('КЕМП').total, 40, 'захирлын авсан: NOMAAD-аар бүртгэсэн нь NOMAAD-д');
+      eq(dr('ИВЕНТ').total + dr('КЕМП').total, allExp() - all0, 'ИНВАРИАНТ: салбаруудын авсан = компанийн зардалд нэмэгдсэн (алга болсон мөнгөгүй)');
+      eq(dr(null).total, 0, 'захирлын авсан: «Бүгд» харагдацад дахин хасахгүй');
+      eq(dr('Чимун ХХК').total, 0, 'захирлын авсан: ХХК харагдацад дахин хасахгүй');
+      runIn('state.financeRequests = ' + JSON.stringify(rows) + ';');
+    }
     // Дэлгэцүүд шатаас уншина — дахин бодохгүй
     ok(/const _L = expenseLadderFor\(month, wantBr\)/.test(src) && !/Санхүүтэй таарна/.test(src),
        'scan: Дүн шинжилгээ зардлыг шатаас авна, «Санхүүтэй таарна» гэсэн худал бичиг алга');

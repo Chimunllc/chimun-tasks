@@ -3324,8 +3324,27 @@ function finMemoBranch(deptBranch) {
 }
 // Үр дүнгийн салбар: хөрөнгийн зардал (6000) ҮРГЭЛЖ "Чимун ХХК"-д (салбарын OPEX-ээс хасна).
 function finEffBranch(t) {
-  if (finCatCodes(t && t.category).main === '6000') return 'Чимун ХХК';
+  if (finCatCodes(t && t.category).main === '6000' || finIsDirectorDraw(t)) return 'Чимун ХХК';
   return finBranchLabel(t && t.dept_branch);
+}
+/* ⭐ ЗАХИРЛЫН АВСАН = АШГААС, салбарын зардал БИШ (2026-12-30, ҮАХ захирал).
+   7700 нь «СОО цалин» дээр ашгийн эрхээс хасагддаг. Салбарын зардалд ч орвол тэр
+   мөнгө ХОЁР удаа хасагдана: эхлээд салбарын ашгийг (улмаар 30%-ийг) бууруулж, дараа нь
+   «Авсан» болж. Тиймээс бүртгэхдээ аль салбар сонгосноос ХАМААРАХГҮЙ үргэлж Чимун ХХК-д.
+   ⚠ Компанийн нийт дүнд ЗАРДАЛ ХЭВЭЭР (ажилтны орлого, татвар ногдоно) — `finIsNonExpense`-д БҮҮ нэм. */
+function finIsDirectorDraw(t) { return /^7700/.test(String((t && t.category) || '')); }
+// Аль салбарын ашгаас авсан: бүртгэсэн салбар нь; ХХК/тодорхойгүй бол ашгийн эрхийн салбар (`cooBranch`).
+function finDrawBranch(t) {
+  const b = finBranchLabel(t && t.dept_branch);
+  return (b === 'ИВЕНТ' || b === 'КЕМП' || b === 'КАТЕРИНГ') ? b : (cooBranch() === 'NOMAAD' ? 'КЕМП' : 'ИВЕНТ');
+}
+function finDrawLabel(br) { return br === 'ИВЕНТ' ? 'ҮАХ-ын авсан' : 'Захирлын авсан'; }
+// Тухайн сард салбарын ашгаас авсан гүйлгээ (rows = financeAsTask гаралт). Салбаргүй (Бүгд) бол хоосон —
+// тэнд энэ мөнгө Чимун ХХК-ийн зардалд аль хэдийн байгаа.
+function finBranchDraws(rows, month, br) {
+  const list = !br || br === 'Чимун ХХК' ? [] : (rows || []).filter(t => finIsDirectorDraw(t) && t.status !== 'deleted'
+    && t.decision === 'approved' && !finPendingStmt(t) && finExpMonth(t) === month && finDrawBranch(t) === br);
+  return { list, total: list.reduce((s, t) => s + (Number(t.amount) || 0), 0) };
 }
 // ── САЛБАРЫН НЭГДСЭН МОДЕЛ — лензийн бүх төлөөллийн ГАНЦ эх сурвалж ──
 // Нэг салбарыг ленз/санхүү код/барааны код/сонгогчийн шошго/цагийн-шошгоор энд НЭГ мөрөнд холбоно.
@@ -50525,6 +50544,13 @@ function renderReports() {
       <div style="text-align:center;"><div style="font-weight:800;font-size:19px;">💰 Ашиг — ${month}</div><div style="font-size:11.5px;color:var(--muted);margin-top:1px;">${escapeHtml(brLabel)} · салбар лензээр</div></div>
       <button class="btn" data-report-month="1" style="padding:6px 14px;font-size:17px;line-height:1;border-radius:10px;"${month >= curMonth ? ' disabled' : ''}>›</button>
     </div>`;
+  // Захирлын ашгаас авсан — зардал биш, цэвэр ашгийн ДООР тусдаа мөр
+  const _dr = finBranchDraws((state.financeRequests || []).filter(r => r.status !== 'deleted').map(financeAsTask), month, wantBr);
+  const drawRows = _dr.total ? `<div class="rep-draw">
+      <div class="rep-draw-r"><span>Цэвэр ашиг</span><b>${fmtMoney(net)}</b></div>
+      <div class="rep-draw-r"><span>− ${finDrawLabel(wantBr)} (ашгаас) · ${_dr.list.length} гүйлгээ</span><b>${fmtMoney(-_dr.total)}</b></div>
+      <div class="rep-draw-r rep-draw-t"><span>= Үлдсэн ашиг</span><b>${fmtMoney(net - _dr.total)}</b></div>
+    </div>` : '';
   // Цэвэр ашиг = ГОЛ БААТАР (нэг харцаар "мөнгө олж байна уу?"), орлого/зардал доор туслах
   const heroBg = net >= 0 ? 'rgba(22,163,74,.09)' : 'rgba(220,38,38,.09)';
   const hero = `<div style="border:1.5px solid ${net >= 0 ? 'rgba(22,163,74,.35)' : 'rgba(220,38,38,.35)'};background:${heroBg};border-radius:18px;padding:20px 22px;margin-bottom:12px;">
@@ -50556,6 +50582,7 @@ function renderReports() {
     ${basisToggle}
     ${hero}
     ${inputs}
+    ${drawRows}
     <div class="rep-center rep-xls-row">
       <button class="btn btn-primary" data-report-all-xls>📥 Бүгдийг татах (Excel — ${month})</button>
     </div>`;
@@ -52019,6 +52046,7 @@ function renderFinanceReport(wrap) {
   if (!canSeeAllFinance() && state.me) base = base.filter(t => t.assignee === state.me || t.createdBy === state.me);
   // Салбар лензээр шүүхэд зөвхөн тухайн салбар. Хөрөнгө (CAPEX) нь '🏗 Хөрөнгө' тусдаа
   // лензтэй тул салбар дотор нэгтгэхгүй — салбарын нийт зардал зөв (хөөрөгдөхгүй) харагдана.
+  const _draws = finBranchDraws(base, month, wantBr);   // салбарын зардалд ороогүй, ашгаас авсан мөнгө
   if (wantBr) base = base.filter(t => finEffBranch(t) === wantBr);
 
   const groupBy = (arr, k) => arr.reduce((o, t) => { const x = k(t); (o[x] = o[x] || []).push(t); return o; }, {});
@@ -52440,6 +52468,12 @@ function renderFinanceReport(wrap) {
       bh.querySelector('[data-caret]')?.classList.toggle('closed', now);
     });
   });
+  // Ашгаас авсан мөнгө — зардлын нийлбэрт ОРОХГҮЙ тул салбарын бүлгээс ГАДНА, хамгийн доор
+  if (_draws.list.length && !fActive && stFilter === 'all') {
+    const dg = grpBlock(`${finDrawLabel(wantBr)} — ашгаас`, _draws.list.length, _draws.total, 1, `${wantBr}|draw`, false, true);
+    _draws.list.forEach(t => dg.body.appendChild(line(t)));
+    wrap.appendChild(dg.el);
+  }
 }
 
 /* Санхүүгийн тайланг бодит Excel (SpreadsheetML .xls) болгож татна — гадны сангүй.

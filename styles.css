@@ -7875,6 +7875,11 @@ details[open] .sc-adv-sum::before { content:'▾ '; }
 /* «Зардал БИШ» бүлэг (эзний зээл, барьцаа буцаалт) — ашгийг бууруулдаггүй тул
    жинхэнэ зардлаас ялгаж харуулна: тасархай хүрээ, бүдэг бичиг. */
 .fin-grp-neutral { color: var(--muted); }
+/* Тайлан: цэвэр ашгийн доорх «− захирлын авсан = үлдсэн ашиг» мөрүүд */
+.rep-draw { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--panel); padding: var(--space-2) var(--space-4); margin-top: var(--space-3); font-size: var(--fs-md); }
+.rep-draw-r { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; }
+.rep-draw-r b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rep-draw-t { font-weight: 800; border-top: 1px solid var(--border); }
 .fin-grp-neutral .fin-grp-s { font-weight: 600; }
 .fin-grp-neutral.fin-grp-1 { border-left-style: dashed; border-left-color: var(--border-strong); }
 .fin-grp-neutral.fin-grp-2 { border-left-style: dashed; border-left-color: var(--border); }

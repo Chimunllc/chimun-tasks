@@ -50737,46 +50737,97 @@ function financeTrend(wantBr) {
   }
   return out;
 }
+const FTC_MONTHS = 8;   // графикт нэг дор харагдах сар — утсанд ч гүйлгэхгүй багтана
+// Графикт гарах сарууд: ирээдүйн сар орохгүй; сонгосон сар үргэлж дотор нь. Цэвэр функц.
+function ftcWindow(series, selMonth, curMonth, n) {
+  const past = (series || []).filter(s => s.month <= curMonth);
+  const size = n || FTC_MONTHS;
+  const at = past.findIndex(s => s.month === selMonth);
+  const end = at >= 0 && at < past.length - size ? Math.max(at + 1, Math.min(size, past.length)) : past.length;
+  return past.slice(Math.max(0, end - size), end);
+}
+// Босоо тэнхлэг: дээд утга ба шатлал (₮) — 3-5 зураас, бүхэл тоо. Цэвэр функц.
+function ftcScale(max) {
+  const raw = Math.max(1, Number(max) || 0) / 3;
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].map(k => k * p).find(k => k >= raw);
+  const cnt = Math.max(1, Math.ceil(Math.max(1, Number(max) || 0) / step));
+  return { top: step * cnt, ticks: Array.from({ length: cnt + 1 }, (_, i) => i * step) };
+}
+// Орлоготой атлаа зардал нь ОГТ бүртгэгдээгүй сар — ашиг нь худлаа өндөр гарна.
+function ftcNoExpense(s) { return !!s && s.income > 0 && !(s.expense > 0); }
 function financeTrendChart(series, selMonth) {
-  if (series.length < 2) return '';
-  const max = Math.max(1, ...series.map(s => Math.max(s.income, s.expense)));
-  const sm = v => { const a = Math.abs(v); if (a < 5e5) return v === 0 ? '0' : (v > 0 ? '<1' : '-<1'); const s = (v / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, ''); return s; };
+  const win = ftcWindow(series, selMonth, todayStr().slice(0, 7));
+  if (win.length < 2) return '';
+  const { top, ticks } = ftcScale(Math.max(...win.map(s => Math.max(s.income, s.expense))));
+  const sm = v => { const a = Math.abs(v); if (a < 5e5) return v === 0 ? '0' : '<1'; return (a / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, ''); };
   // Баганын өндөр = ХУВЬ (эцэг нь `--ftc-h` токеноор тогтсон) — кодод px тоо үлдэхгүй,
   // доод хязгаар нь `--ftc-bar-min` (0 дүн нь 0 хэвээр: зардалгүй сар хуурамч багана гаргахгүй).
-  const barH = v => v > 0 ? `max(var(--ftc-bar-min), ${(v / max * 100).toFixed(1)}%)` : '0';
-  const bars = series.map(s => {
-    const sel = s.month === selMonth;
-    const ml = s.month.slice(2).replace('-', '/');
-    return `<div data-trend-month="${s.month}" class="ftc-col${sel ? ' on' : ''}" title="${s.month} · Орлого ${fmtMoney(s.income)} · Зардал ${fmtMoney(s.expense)} · Ашиг ${fmtMoney(s.net)}">
-      <div class="ftc-net ${s.net >= 0 ? 'ftc-ok' : 'ftc-bad'}">${s.net >= 0 ? '+' : '−'}${sm(Math.abs(s.net))}</div>
+  const barH = v => v > 0 ? `max(var(--ftc-bar-min), ${(v / top * 100).toFixed(1)}%)` : '0';
+  const grid = ticks.map(t => `<div class="ftc-tick" style="--ftc-y:${(t / top * 100).toFixed(1)}%"><span>${t ? String(Math.round(t / 1e5) / 10) : '0'}</span></div>`).join('');
+  const cols = win.map(s => {
+    const [y, m] = s.month.split('-');
+    const noEx = ftcNoExpense(s);
+    const net = noEx ? '<span class="ftc-na">—</span>'
+      : s.net < 0 ? `<span class="ftc-bad">▼−${sm(s.net)}</span>` : `+${sm(s.net)}`;
+    return `<div data-trend-month="${s.month}" class="ftc-col${s.month === selMonth ? ' on' : ''}" title="${s.month} · Орлого ${fmtMoney(s.income)} · Зардал ${noEx ? 'бүртгэгдээгүй' : fmtMoney(s.expense)}${noEx ? '' : ` · Ашиг ${fmtMoney(s.net)}`}">
       <div class="ftc-bars" style="--ftc-in:${barH(s.income)};--ftc-out:${barH(s.expense)};">
         <div class="ftc-bar ftc-bar-in"></div>
         <div class="ftc-bar ftc-bar-out"></div>
       </div>
-      <div class="ftc-m">${ml}</div>
+      <div class="ftc-m">${Number(m)}<i> сар</i>${m === '01' || s === win[0] ? `<small>${y}</small>` : ''}</div>
+      <div class="ftc-net">${net}</div>
     </div>`;
   }).join('');
-  const tot = series.reduce((a, s) => ({ i: a.i + s.income, e: a.e + s.expense }), { i: 0, e: 0 });
+  // Нийлбэр = харагдаж буй сарууд. Зардал бүртгээгүй сар ОРОХГҮЙ (ашиг худлаа өснө).
+  const full = win.filter(s => !ftcNoExpense(s)), skip = win.length - full.length;
+  const tot = full.reduce((a, s) => ({ i: a.i + s.income, e: a.e + s.expense }), { i: 0, e: 0 });
   const tn = tot.i - tot.e;
   return `<div class="ftc">
     <div class="ftc-head">
-      <div class="ftc-t">📈 Сар бүрийн урсгал</div>
+      <div class="ftc-t">Орлого ба зардал, сая₮</div>
       <div class="ftc-leg">
         <span class="ftc-leg-i"><span class="ftc-sw ftc-sw-in"></span>Орлого</span>
         <span class="ftc-leg-i"><span class="ftc-sw ftc-sw-out"></span>Зардал</span>
       </div>
     </div>
-    <div class="ftc-hint">Дээрх тоо = цэвэр ашиг (сая₮). Сар дээр дарж дэлгэрэнгүйг доор нээнэ.</div>
-    <div class="ftc-row">${bars}</div>
+    <div class="ftc-plot">
+      <div class="ftc-grid">${grid}</div>
+      <div class="ftc-row">${cols}</div>
+      <div class="ftc-net-l">Ашиг</div>
+    </div>
     <div class="ftc-foot">
-      <span class="ftc-foot-l">Бүх хугацаа · ${series.length} сар</span>
+      <span class="ftc-foot-l">${full.length} сарын нийлбэр${skip ? ` · зардал бүртгээгүй ${skip} сар ороогүй` : ''}</span>
       <span class="ftc-tot">
-        <span>Орлого <b class="ftc-ok">${fmtSaya(tot.i)}</b></span>
-        <span>Зардал <b class="ftc-bad">${fmtSaya(tot.e)}</b></span>
-        <span>Ашиг <b class="${tn >= 0 ? 'ftc-ok' : 'ftc-bad'}">${fmtSaya(tn)}</b></span>
+        <span>Орлого <b>${fmtSaya(tot.i)}</b></span>
+        <span>Зардал <b>${fmtSaya(tot.e)}</b></span>
+        <span>Ашиг <b class="${tn < 0 ? 'ftc-bad' : ''}">${fmtSaya(tn)}</b></span>
       </span>
     </div>
   </div>`;
+}
+// Хавтангийн жижиг зураас: сүүлийн саруудын чиг. Сүүлийн цэг = сонгосон сар. Цэвэр функц.
+function repSpark(vals) {
+  if (!vals || vals.length < 2) return '';
+  const lo = Math.min(...vals), span = (Math.max(...vals) - lo) || 1;
+  const pt = vals.map((v, i) => [5 + i * 190 / (vals.length - 1), 27 - (v - lo) / span * 22].map(x => x.toFixed(1)));
+  const [cx, cy] = pt[pt.length - 1];
+  return `<svg class="rep-spark" viewBox="0 0 200 32" aria-hidden="true"><polyline points="${pt.map(q => q.join(',')).join(' ')}"/><circle cx="${cx}" cy="${cy}" r="4"/></svg>`;
+}
+// Тооны хавтан: тоо хар, өнгө нь ЗӨВХӨН өөрчлөлт сайн/муу эсэхийг хэлнэ. base=null бол харьцуулалтгүй.
+function repTile(label, val, base, baseMonth, downGood, vals, sub) {
+  let d = '';
+  if (base !== null && base !== undefined) {
+    const diff = val - base, up = diff > 0, mo = Number(String(baseMonth).slice(5)) + '-р сараас';
+    d = Math.abs(diff) < 1000 ? `<span class="rep-cmp rep-cmp-eq">≈ ${mo}</span>`
+      : `<b class="rep-cmp ${up !== !!downGood ? 'rep-cmp-up' : 'rep-cmp-dn'}">${up ? '▲' : '▼'} ${fmtSaya(Math.abs(diff))}</b> ${mo}`;
+  }
+  return `<div class="rep-tile">
+      <div class="rep-tile-l">${label}</div>
+      <div class="rep-tile-v${val < 0 ? ' is-neg' : ''}">${fmtSaya(val)}</div>
+      <div class="rep-tile-d">${d}</div>
+      ${repSpark(vals)}
+      ${sub ? `<div class="rep-tile-s">${sub}</div>` : ''}</div>`;
 }
 function renderReports() {
   const curMonth = todayStr().slice(0, 7);
@@ -50825,7 +50876,6 @@ function renderReports() {
     .concat(_L.dep ? ['+ элэгдэл ' + _sy(_L.dep)] : []).join(' ');
   const brLabel = wantBr ? finBranchDisplay(wantBr) : 'Бүх салбар';
   const net = income - expense, margin = income > 0 ? Math.round(net / income * 100) : null;
-  const netCol = net >= 0 ? 'var(--ok)' : 'var(--danger)';
   const fmtBig = fmtSaya;   // нэг харцаар уншихад — сая₮
   // ── Олон сарын цуврал: гулсдаг сар сонголт (slider) + харьцуулалт ──
   const series = financeTrend(wantBr);
@@ -50835,18 +50885,6 @@ function renderReports() {
   const prevM = selIdx > 0 ? series[selIdx - 1] : null;
   const [_yy, _mm] = month.split('-').map(Number);
   const yoyM = series.find(s => s.month === `${_yy - 1}-${String(_mm).padStart(2, '0')}`) || null;
-  const cmp = (label, base) => {
-    if (!base) return '';
-    const d = net - base.net;
-    if (Math.abs(d) < 1000) return `<span class="rep-cmp rep-cmp-eq">${label}: ≈</span>`;
-    const up = d > 0;
-    return `<span class="rep-cmp ${up ? 'rep-cmp-up' : 'rep-cmp-dn'}">${label} ${up ? '▲' : '▼'}${fmtBig(Math.abs(d))}</span>`;
-  };
-  const netCompare = [cmp('өмнөх сар', prevM), cmp('өнгөрсөн он', yoyM)].filter(Boolean).join(' · ');
-  const kpi = (label, val, col, sub) => `<div style="padding:16px 18px;border:1px solid var(--border);border-radius:16px;background:var(--panel);min-width:0;">
-      <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px;">${label}</div>
-      <div style="font-weight:800;font-size:23px;color:${col};letter-spacing:-.5px;line-height:1.05;overflow:hidden;text-overflow:ellipsis;">${val}</div>
-      ${sub ? `<div style="font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.5;">${sub}</div>` : ''}</div>`;
   const monthNav = `<div style="display:flex;align-items:center;justify-content:center;gap:16px;margin:2px 0 16px;">
       <button class="btn" data-report-month="-1" style="padding:6px 14px;font-size:17px;line-height:1;border-radius:10px;"${selIdx <= 0 ? ' disabled' : ''}>‹</button>
       <div style="text-align:center;"><div style="font-weight:800;font-size:19px;">💰 Ашиг — ${month}</div><div style="font-size:11.5px;color:var(--muted);margin-top:1px;">${escapeHtml(brLabel)} · салбар лензээр</div></div>
@@ -50859,24 +50897,19 @@ function renderReports() {
       <div class="rep-draw-r"><span>− ${finDrawLabel(wantBr)} (ашгаас) · ${_dr.list.length} гүйлгээ</span><b>${fmtMoney(-_dr.total)}</b></div>
       <div class="rep-draw-r rep-draw-t"><span>= Үлдсэн ашиг</span><b>${fmtMoney(net - _dr.total)}</b></div>
     </div>` : '';
-  // Цэвэр ашиг = ГОЛ БААТАР (нэг харцаар "мөнгө олж байна уу?"), орлого/зардал доор туслах
-  const heroBg = net >= 0 ? 'rgba(22,163,74,.09)' : 'rgba(220,38,38,.09)';
-  const hero = `<div style="border:1.5px solid ${net >= 0 ? 'rgba(22,163,74,.35)' : 'rgba(220,38,38,.35)'};background:${heroBg};border-radius:18px;padding:20px 22px;margin-bottom:12px;">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;">
-        <div style="min-width:0;">
-          <div style="font-size:13px;color:var(--muted);">Цэвэр ашиг · ${month}</div>
-          <div style="font-weight:800;font-size:38px;color:${netCol};letter-spacing:-1px;line-height:1.05;margin-top:3px;">${fmtBig(net)}</div>
-          ${netCompare ? `<div style="font-size:12px;margin-top:9px;line-height:1.6;">${netCompare}</div>` : ''}
-        </div>
-        <div style="text-align:center;flex:0 0 auto;">
-          <div style="display:inline-block;padding:7px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--border);color:${netCol};font-weight:800;font-size:20px;">${margin === null ? '—' : margin + '%'}</div>
-          <div style="font-size:11px;color:var(--muted);margin-top:5px;">ашгийн марж</div>
-        </div>
-      </div>
-    </div>`;
-  const inputs = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
-      ${kpi(incomeLabel, fmtBig(income), 'var(--ok)', incomeSub)}
-      ${kpi('Зарлага (ноогдох сараар)', fmtBig(expense), 'var(--danger)', expN + ' гүйлгээ · ' + escapeHtml(brLabel) + '<br>' + escapeHtml(expBridge))}
+  // Гурван тоо зэрэгцээ. Зардал бүртгээгүй сартай ашиг/зардлыг харьцуулахгүй (худлаа өсөлт гарна).
+  const _tw = ftcWindow(series, month, curMonth);
+  const _sp = _tw.slice(0, _tw.findIndex(s => s.month === month) + 1);
+  const _spE = _sp.filter(s => !ftcNoExpense(s));
+  const _noNow = ftcNoExpense({ income, expense });   // энэ сарын зардал хараахан бүртгэгдээгүй
+  const _pOk = prevM && !ftcNoExpense(prevM) && !_noNow;
+  const _yOk = yoyM && !ftcNoExpense(yoyM) && !_noNow, _yd = _yOk ? net - yoyM.net : 0;
+  const netSub = _noNow ? '⚠ Зардал бүртгэгдээгүй тул ашиг өндөр харагдаж байна' : [margin === null ? '' : `Марж <b>${margin}%</b>`,
+    _yOk && Math.abs(_yd) >= 1000 ? `өнгөрсөн оноос <b class="rep-cmp ${_yd > 0 ? 'rep-cmp-up' : 'rep-cmp-dn'}">${_yd > 0 ? '▲' : '▼'} ${fmtBig(Math.abs(_yd))}</b>` : ''].filter(Boolean).join(' · ');
+  const tiles = `<div class="rep-tiles">
+      ${repTile('Цэвэр ашиг', net, _pOk ? prevM.net : null, prevM && prevM.month, false, _noNow ? null : _spE.map(s => s.net), netSub)}
+      ${repTile(incomeLabel, income, prevM ? prevM.income : null, prevM && prevM.month, false, _sp.map(s => s.income), incomeSub)}
+      ${repTile('Зардал (ноогдох сараар)', expense, _pOk ? prevM.expense : null, prevM && prevM.month, true, _noNow ? null : _spE.map(s => s.expense), expN + ' гүйлгээ · ' + escapeHtml(brLabel) + '<br>' + escapeHtml(expBridge))}
     </div>`;
   /* Суурь солих товч нь ЗӨВХӨН ОРЛОГЫГ хөдөлгөнө. Зардал нь ҮРГЭЛЖ ноогдох
      сараар (finExpMonth) — Монгол Улсын НББ-ийн хуулийн дагуу (2026-10-03 CEO). */
@@ -50888,8 +50921,7 @@ function renderReports() {
   const pnl = `
     ${monthNav}
     ${basisToggle}
-    ${hero}
-    ${inputs}
+    ${tiles}
     ${drawRows}
     <div class="rep-center rep-xls-row">
       <button class="btn btn-primary" data-report-all-xls>📥 Бүгдийг татах (Excel — ${month})</button>

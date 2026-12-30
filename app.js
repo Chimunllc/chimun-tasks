@@ -32061,6 +32061,12 @@ async function snoozeCustomer(id, days) {
   if (c) c.followup_until = until;
 }
 
+const CUST_PAGE = 50;   // нэг дор гарах мөр; хайлт бүх харилцагчаас хайна
+// Энэ оны огноо «12-25», өмнөх он «2025-12-25». Цэвэр функц.
+function custLastText(last, today) {
+  const d = String(last || '').slice(0, 10);
+  return d.slice(0, 4) === String(today).slice(0, 4) ? d.slice(5) : d;
+}
 function renderCustomers() {
   if (state.customers === undefined) { state.customers = null; loadCustomers().then(() => render()); }
   if (state.customers === null) return '<div class="cu-load">Ачаалж байна…</div>';
@@ -32078,16 +32084,16 @@ function renderCustomers() {
   const unlinked = (state.appOrders || []).filter(o => o && !o.customer_id).length;
 
   const kpi = (l, v) => `<div class="cu-kpi"><div class="cu-kpi-l">${l}</div><div class="cu-kpi-v">${v}</div></div>`;
-  const row = (c) => `<div class="cu-row" data-cu="${escapeHtml(c.id)}">
-    <div class="cu-main">
-      <div class="cu-nm">${escapeHtml(c.name || '—')}${c.company ? ` <span class="cu-co">${escapeHtml(c.company)}</span>` : ''}</div>
-      <div class="cu-meta">${c.phone ? escapeHtml(c.phone) : '<span class="cu-dim">утасгүй</span>'}${c.last ? ' · сүүлд ' + escapeHtml(c.last) : ''}</div>
-    </div>
-    <div class="cu-nums">
-      <span class="cu-cnt">${Number(c.orders) || 0} захиалга</span>
-      <span class="cu-rev">${fmtMoney(c.revenue || 0)}</span>
-    </div>
-    ${(c.owed > 0) ? `<span class="cu-owed">${fmtMoney(c.owed)}</span>` : '<span class="cu-ok">✓</span>'}
+  // Компьютерт хүснэгт, утсанд 2 мөрт картын хэлбэр — ИЖИЛ мөр, ялгаа нь зөвхөн CSS-д.
+  const limit = Math.max(CUST_PAGE, Number(state._custN) || 0);
+  const shown = rows.slice(0, limit), left = rows.length - shown.length;
+  const row = (c) => `<div class="cu-tr" role="row" data-cu="${escapeHtml(c.id)}" title="${Number(c.orders) || 0} захиалга">
+    <span class="cu-nm" role="cell">${escapeHtml(c.name || '—')}${c.company ? ` <span class="cu-co">${escapeHtml(c.company)}</span>` : ''}</span>
+    <span class="cu-td-ph" role="cell">${c.phone ? escapeHtml(c.phone) : '<span class="cu-dim">утасгүй</span>'}</span>
+    <span class="cu-td-l" role="cell">${c.last ? escapeHtml(custLastText(c.last, todayStr())) : '<span class="cu-dim">—</span>'}</span>
+    <span class="cu-td-n" role="cell">${Number(c.orders) || 0}<i> захиалга</i></span>
+    <span class="cu-td-r" role="cell">${fmtMoney(c.revenue || 0)}</span>
+    <span class="cu-td-o" role="cell">${(c.owed > 0) ? `<b class="cu-owed">${fmtMoney(c.owed)}</b>` : '<span class="cu-ok">✓</span>'}</span>
   </div>`;
 
   // ── Эргэж ирээгүй — ажлын жагсаалт ──
@@ -32118,8 +32124,12 @@ function renderCustomers() {
       <button class="btn btn-primary" id="cu-new">+ Харилцагч</button>
     </div>
     ${q ? '' : dormHtml}
-    <div class="cu-sec">Бүх харилцагч</div>
-    <div class="cu-list">${rows.length ? rows.map(row).join('') : '<div class="cu-empty">Олдсонгүй.</div>'}</div>
+    <div class="cu-sec">${q ? 'Хайлтын үр дүн' : 'Бүх харилцагч'} <span class="cu-sub">(${rows.length})</span></div>
+    ${rows.length ? `<div class="cu-table" role="table">
+      <div class="cu-tr cu-th" role="row"><span role="columnheader">Нэр</span><span role="columnheader">Утас</span><span role="columnheader">Сүүлд</span><span class="cu-td-n" role="columnheader">Захиалга</span><span class="cu-td-r" role="columnheader">Нийт</span><span class="cu-td-o" role="columnheader">Авлага</span></div>
+      ${shown.map(row).join('')}
+      ${left > 0 ? `<button type="button" class="cu-more" id="cu-more">Дараагийн ${Math.min(CUST_PAGE, left)} ▾ <span class="cu-sub">${shown.length} / ${rows.length}</span></button>` : ''}
+    </div>` : '<div class="cu-empty">Олдсонгүй.</div>'}
     ${unlinked ? `<div class="cu-note">${unlinked} захиалга харилцагчгүй — Booqable түүхэнд нэр нь «?» байсан тул холбогдоогүй.</div>` : ''}
   </div>`;
 }
@@ -32137,6 +32147,7 @@ function attachCustomersHandlers() {
   if (q) {
     q.addEventListener('input', () => {
       state._custQ = q.value;
+      state._custN = 0;   // шинэ хайлт эхний 50-аас
       clearTimeout(state._custQT);
       state._custQT = setTimeout(() => {
         render();
@@ -32145,6 +32156,8 @@ function attachCustomersHandlers() {
       }, 180);
     });
   }
+  const more = document.getElementById('cu-more');
+  if (more) more.onclick = () => { state._custN = (Number(state._custN) || CUST_PAGE) + CUST_PAGE; render(); };
   const nb = document.getElementById('cu-new');
   if (nb) nb.onclick = () => openCustomerCard(null);
   document.querySelectorAll('[data-cu]').forEach(el => {

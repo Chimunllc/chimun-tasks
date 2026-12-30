@@ -8979,6 +8979,29 @@ select.no-asar-len {
 .cu-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3);
   background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md); cursor: pointer; }
 .cu-row:hover { background: var(--panel-hover); }
+/* Бүх харилцагч — компьютерт хүснэгт, ≤720px-д 2 мөрт мөр (утсанд 6 багана багтахгүй) */
+.cu-table { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+.cu-tr { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1.2fr) minmax(0, 1.1fr);
+  gap: var(--space-3); align-items: center; padding: 11px var(--space-4); border-top: 1px solid var(--border);
+  font-size: var(--fs-md); color: var(--text); cursor: pointer; }
+.cu-tr:hover { background: var(--panel-hover); }
+.cu-tr.cu-th { border-top: 0; cursor: default; background: none; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+.cu-td-n, .cu-td-r, .cu-td-o { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cu-td-n i { display: none; font-style: normal; }
+.cu-more { display: block; width: 100%; min-height: 44px; border: 0; border-top: 1px solid var(--border); background: none;
+  font: inherit; font-size: var(--fs-md); font-weight: 600; color: var(--primary-hover); cursor: pointer; }
+.cu-more:hover { background: var(--panel-hover); }
+@media (max-width: 720px) {
+  .cu-tr.cu-th { display: none; }
+  .cu-tr { grid-template-columns: auto auto 1fr auto; gap: 2px var(--space-2); padding: 10px var(--space-3); }
+  .cu-tr .cu-nm { grid-column: 1 / 4; font-size: var(--fs-base); }
+  .cu-td-r { grid-column: 4; grid-row: 1; }
+  .cu-td-ph { grid-column: 1; grid-row: 2; color: var(--muted); }
+  .cu-td-l { grid-column: 2; grid-row: 2; color: var(--muted); }
+  .cu-td-n { grid-column: 3; grid-row: 2; color: var(--muted); text-align: left; }
+  .cu-td-n i { display: inline; }
+  .cu-td-o { grid-column: 4; grid-row: 2; }
+}
 .cu-main { flex: 1; min-width: 0; }
 .cu-nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cu-co { color: var(--muted); font-weight: 400; font-size: var(--fs-sm); }

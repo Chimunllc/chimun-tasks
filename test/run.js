@@ -13684,16 +13684,32 @@ need(['orderCustType']);
 // ── БАРЬЦАА БУЦААХ ГҮЙЛГЭЭНИЙ УТГА (2026-09-11) ─────────────────────────────
 // Гараар бичихэд дугаар/нэр андуурч харилцагч төлбөрөө танихгүй болдог.
 {
-  eq(F.depositRefundMemo(1470, 'Ч.Амри'), 'Барьцаа буцаалт / Захиалга №1470 / Ч.Амри', 'утга: стандарт хэлбэр');
-  eq(F.depositRefundMemo(1470, ''), 'Барьцаа буцаалт / Захиалга №1470', 'утга: нэргүй бол дугаараар');
-  eq(F.depositRefundMemo(1470, null), 'Барьцаа буцаалт / Захиалга №1470', 'утга: нэр null (унахгүй)');
-  eq(F.depositRefundMemo(null, 'Ч.Амри'), 'Барьцаа буцаалт / Захиалга №— / Ч.Амри', 'утга: дугааргүй бол —');
-  eq(F.depositRefundMemo(1470, '  Ч.   Амри  '), 'Барьцаа буцаалт / Захиалга №1470 / Ч. Амри', 'утга: илүү зай нэгтгэгдэнэ');
-  const MX = vm.runInContext('REFUND_MEMO_MAX', sandbox);
-  const long = F.depositRefundMemo(1470, 'Х'.repeat(200));
-  ok(long.length <= MX, 'утга: банкны хязгаараас хэтрэхгүй');
-  ok(long.indexOf('№1470') > 0, 'утга: хэтэрсэн ч ЗАХИАЛГЫН ДУГААР бүтэн үлдэнэ');
-  ok(F.depositRefundMemo('1470', 'А').indexOf('№1470') > 0, 'утга: дугаар тексттэй ч ажиллана');
+  eq(F.depositRefundMemo(1470), 'Захиалга 1470 барьцаа буцаалт', 'утга: стандарт хэлбэр (2026-12-30, ҮАХ захирал)');
+  eq(F.depositRefundMemo('1470'), 'Захиалга 1470 барьцаа буцаалт', 'утга: дугаар тексттэй ч ажиллана');
+  eq(F.depositRefundMemo(null), 'Захиалга — барьцаа буцаалт', 'утга: дугааргүй бол —');
+  eq(F.depositRefundMemo(''), 'Захиалга — барьцаа буцаалт', 'утга: хоосон дугаар бол —');
+  ok(F.depositRefundMemo(1470).length <= vm.runInContext('REFUND_MEMO_MAX', sandbox), 'утга: банкны хязгаараас хэтрэхгүй');
+  {
+    // Хуулга энэ утгыг ЗАХИАЛГАД нь холбоно; барьцаагүй буцаалтын утгыг барьцаа гэж андуурахгүй
+    const st = vm.runInContext('state', sandbox), keep = st.appOrders;
+    st.appOrders = [{ id: 'm1', number: 1470, deposit_mnt: 100000 }];
+    const hit = F.depositMatchForStmt(F.depositRefundMemo(1470), 100000);
+    eq(hit && hit.id, 'm1', 'утга: хуулга барьцаа буцаалтыг захиалгад холбоно');
+    eq(F.depositMatchForStmt(F.refundMemoFor({ number: 1470 }, 0, 50000), 50000), null, 'утга: төлбөрийн буцаалтыг барьцаа гэж андуурахгүй');
+    st.appOrders = keep;
+  }
+  // Буцаан олгох цонх (2026-12-28): юу буцааж байгаагаас утга хамаарна
+  {
+    const o = { number: 1894, customer: 'С.Энхбаяр' };
+    eq(F.refundMemoFor(o, 100000, 0), 'Захиалга 1894 барьцаа буцаалт', 'цонхны утга: барьцаа → картынхтай ижил');
+    eq(F.refundMemoFor(o, 100000, 50000), 'Захиалга 1894 барьцаа, төлбөр буцаалт', 'цонхны утга: барьцаа + зөрүү');
+    const rest = F.refundMemoFor(o, 0, 50000);
+    eq(rest, 'Захиалга 1894 төлбөр буцаалт', 'цонхны утга: барьцаагүй буцаалт');
+    eq(F.classifyExpense(rest, ''), '5800', 'цонхны утга: барьцаагүй буцаалт хуулгад 5810 болохгүй');
+    eq(F.classifyExpense(F.refundMemoFor(o, 1, 0), ''), '5810', 'цонхны утга: барьцаа хуулгад 5810');
+    const rm = src.slice(src.indexOf('function openRefundModal'), src.indexOf('async function readIncomeReceipt'));
+    ok(/id="rf-memo"/.test(rm) && /'Гүйлгээний утга хууллаа'/.test(rm), 'scan: буцаан олгох цонхонд гүйлгээний утга хуулах мөртэй');
+  }
 
   // Банк — зөвхөн бүртгэгдсэн бол; дансны дугаараас ТААМАГЛАХГҮЙ
   eq(F.refundBankOf('Ч.Амри · 5009711612 · банк:Хаан · 1470'), 'Хаан', 'банк: утгаас уншина');
@@ -13973,7 +13989,7 @@ need(['orderCustType']);
   ok(/data-copy-text="\$\{escapeHtml\(a\.acct\)\}"/.test(src), 'scan: барьцаатай картад буцаах данс харагдана (дарж хуулна)');
   ok(/data-copy-label="Дансны дугаар хууллаа"/.test(src), 'scan: данс хуулахад тодорхой мессеж');
   // Гүйлгээний утга — гараар бичихгүй, автоматаар + хуулах товч
-  ok(/depositRefundMemo\(o\.number, o\.customer\)/.test(src), 'scan: гүйлгээний утга АВТОМАТААР үүснэ');
+  ok(/depositRefundMemo\(o\.number\)/.test(src), 'scan: гүйлгээний утга АВТОМАТААР үүснэ');
   ok(/data-copy-label="Гүйлгээний утга хууллаа"/.test(src), 'scan: гүйлгээний утгыг дарж хуулна');
   ok(!/data-acct-copy/.test(src), 'scan: хуучин data-acct-copy үлдээгүй (үхсэн handler хасагдсан)');
   ok(/Буцаах данс тодорхойгүй/.test(src), 'scan: данс уншигдаагүй бол ил хэлнэ (чимээгүй хоосон биш)');

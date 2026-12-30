@@ -19106,7 +19106,7 @@ function myPayCardHtml(me) {
   const spRow = stageBonusRowsHtml(sp, b.bonus, row, `📦 Дамжлагын бонус · ${sp.led || 0} удирдсан${sp.helped ? ` · ${sp.helped} хамтрагч` : ''}`);
   const spNote = '';
   const noOutNote = w.noOut
-    ? `<div class="pay-warn">⚠ <b>${w.noOut}</b> өдөр гарах бүртгэлгүй — тэр өдрүүд 0 цаг тоологдсон тул ${b.shortMins ? '<b>цалин дутуу бодогдсон</b>' : 'илүү цаг дутуу'} байж болно. Доорх жагсаалтаас «🙋 Цаг гаргуулах» дарна уу.</div>` : '';
+    ? `<div class="pay-warn">⚠ <b>${w.noOut}</b> өдөр гарах бүртгэлгүй — тэр өдрүүд 0 цаг тоологдсон тул ${b.shortMins ? '<b>цалин дутуу бодогдсон</b>' : 'илүү цаг дутуу'} байж болно. «🙋 Цаг гаргуулах» эсвэл «🙋 Бүртгүүлж амжаагүй өдөр мэдүүлэх» дарж мэдүүлнэ үү.</div>` : '';
   // Олголтын МӨР бүрийг ил жагсаана — «олгосон 600,000₮» гэсэн ганц тоо нь хэзээ,
   // хэдэн удаа, ямар утгаар орсныг хэлдэггүй тул ажилтан данс нь шалгаж чаддаггүй байв.
   const pays = salaryPaymentsFor(state.salaryPayments, key, month);
@@ -19129,13 +19129,16 @@ function myPayCardHtml(me) {
     ? row(payT && !leftT ? '⚠ Илүү олгосон · өнөөдрийг хүртэл' : `⚠ Илүү олгосон → ${escapeHtml(nextMonthStr(month))} сард шилжинэ`, `<b>${fmtMoney(bal.over)}</b>`, 'pay-over')
     : row('Үлдэгдэл', `<b>${fmtMoney(bal.owed)}</b>`, 'pay-left');
   const paidRow = carryRow + (paid > 0
-    ? row(`✓ Олгосон · ${pays.length} удаа`, `${fmtMoney(paid)}`, 'pay-paid') + payList + balRow
+    ? row(`✓ Олгосон · ${pays.length} удаа`, `${fmtMoney(paid)}`, 'pay-paid') + balRow
     : row('✓ Олгосон', 'энэ сард олголт бүртгэгдээгүй', 'pay-zero') + (carry.amount ? balRow : ''))
     + (carry.ready ? '' : `<div class="pay-note">⏳ Өмнөх сарын илүү олголтыг тооцож байна…</div>`);
   return `<div class="pay-card">${head}
     <div class="pay-total">${fmtMoney(b.total)}</div>
     <div class="pay-total-s">${escapeHtml(month)} · гарт очих дүн</div>
     <div class="pay-rows">
+      ${paidRow}
+    </div>
+    ${myFoldHtml('mypay', `<span class="myatt-fold-t">Цалингийн задаргаа</span>${ex && ex.disc && ex.disc.events.length ? `<span class="myatt-fold-w">${escapeHtml(attDisciplineSummary(ex.disc))}</span>` : ''}`, `<div class="pay-rows">
       ${row('Суурь цалин', fmtMoney(b.base))}
       ${shortRow}
       ${payAccrualRowHtml(b, w, month, row)}
@@ -19147,12 +19150,13 @@ function myPayCardHtml(me) {
       ${spRow}
       ${penRow}
       ${row('Нийт гарт очих', `<b>${fmtMoney(b.total)}</b>`, 'pay-sum')}
-      ${paidRow}
+      ${payList}
     </div>
+    ${attDisciplineDetailHtml(ex)}${attLeavePayNoteHtml(ex, b, month, base, payT)}
+    <div class="pay-fine">Илүү цаг = сарын нийт цаг − ${normH}ц норм, цагийн хөлс ${fmtMoney(b.hourly)}${b.otRate !== 1 ? ` × ${b.otRate}` : ''}. ${payProrateFrom()}-аас эхлэн ${normH}ц-д хүрээгүй бол суурь цалин ажилласан цагаар бодогдоно. ${lunchNote()} Нэмэгдэлд суутгал тооцохгүй.${payRulesText() ? ' ' + escapeHtml(payRulesText()) : ''}</div>`)}
     ${myLoanBoxHtml(myLoan, month)}
     ${row('Ажилласан', `<b>${attHM(w.mins)}</b> / ${normH}ц · ${w.days} өдөр`, 'pay-worked')}
-    ${attDisciplineDetailHtml(ex)}${attLeavePayNoteHtml(ex, b, month, base, payT)}${attPayExtrasWarnHtml(ex)}${attCallinsWarnHtml()}${attLeavesWarnHtml()}${noOutNote}${spNote}
-    <div class="pay-fine">Илүү цаг = сарын нийт цаг − ${normH}ц норм, цагийн хөлс ${fmtMoney(b.hourly)}${b.otRate !== 1 ? ` × ${b.otRate}` : ''}. ${payProrateFrom()}-аас эхлэн ${normH}ц-д хүрээгүй бол суурь цалин ажилласан цагаар бодогдоно. ${lunchNote()} Нэмэгдэлд суутгал тооцохгүй.${payRulesText() ? ' ' + escapeHtml(payRulesText()) : ''}</div>
+    ${attPayExtrasWarnHtml(ex)}${attCallinsWarnHtml()}${attLeavesWarnHtml()}${noOutNote}${spNote}
   </div>`;
 }
 // 🏦 «Миний зээл» — ажилтан өөрийн зээлийн нийт, суутгасан, үлдэгдэл, дараагийн суутгалыг харна (2026-12-21, CEO).
@@ -19172,6 +19176,11 @@ function myLoanBoxHtml(myLoan, month) {
       ${tail}
     </div>`;
   }).join('');
+}
+// «Миний ирц»: урт хэсгийг нэг мөр болгох нугалаа. Нээсэн төлөв state.dashMore-д үлдэнэ (attachDashMore).
+function myFoldHtml(key, title, body) {
+  const open = !!(state.dashMore && state.dashMore[key]);
+  return `<details class="dash-more myatt-fold" data-dash-more="${key}"${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
 }
 function renderMyAttend() {
   ensurePayrollCfg();   // «Миний цалин» карт түүх сарыг зөв таних
@@ -19206,7 +19215,7 @@ function renderMyAttend() {
   /* ⛔ МӨР = ЦАГИЙН МУЖ + ГАРСАН ЦАГ (2026-10-09): «Ирсэн 08:57 · 8ц 20м» гэж гарсан цагийг
      харуулдаггүй байсан тул ажилтан «явлаа» гэж бүртгэгдсэнийг шалгаж чаддаггүй, өнөөдрийн мөр
      3 мөр болж тасардаг байв. Удирдлагын «Ирц» дэлгэцтэй ИЖИЛ хэлбэр: «08:41 → одоо» / «08:57 → 17:17». */
-  const dayList = dayKeys.map(d => {
+  const dayRow = (d) => {
     const s = sumFor(d);
     const q = attReqFor(myKey, d);
     // Хүсэлтээр орсон өдрийг ажилтан ӨӨРӨӨ ч ялгаж харна (удирдлагын жагсаалттай ижил).
@@ -19222,13 +19231,18 @@ function renderMyAttend() {
         <span class="myatt-t${spanCls}">${attTimeUB(s.firstIn)} → ${endTxt}${viaReq ? ' <span class="att-manual" title="Хүсэлтээр нэмэгдсэн">🙋</span>' : ''}</span>
         <span class="myatt-h">${attHM(s.mins)}</span>
       </div>${askBtn}${reqLine(d)}</div>`;
-  }).join('');
+  };
   // Огт бүртгэгдээгүй өдрийн хүсэлт — тэр өдөр жагсаалтад БАЙХГҮЙ тул тусад нь харуулна.
+  const reqRow = (q) => `<div class="myatt-row">
+      <div class="myatt-line"><span class="myatt-d">${escapeHtml(String(q.day).slice(5))}</span><span class="myatt-t">${escapeHtml(q.inTime || '')}${q.inTime ? ' → ' : ''}${escapeHtml(q.outTime || '')}</span></div>${reqLine(q.day)}</div>`;
   const otherReqs = Object.keys(attReqAll())
     .map(k => attReqAll()[k]).filter(q => q && q.key === myKey && !byDay[q.day])
-    .sort((a, b) => String(b.day).localeCompare(String(a.day)))
-    .map(q => `<div class="myatt-row">
-      <div class="myatt-line"><span class="myatt-d">${escapeHtml(String(q.day).slice(5))}</span><span class="myatt-t">${escapeHtml(q.inTime || '')}${q.inTime ? ' → ' : ''}${escapeHtml(q.outTime || '')}</span></div>${reqLine(q.day)}</div>`).join('');
+    .sort((a, b) => String(b.day).localeCompare(String(a.day)));
+  /* ХАРИУ ХҮЛЭЭЖ БУЙ мөр ҮРГЭЛЖ ил (аль ч сарынх). Шийдэгдсэн өмнөх сарынх энэ сарын жагсаалтад орохгүй, тусдаа нугалаанд. */
+  const isWait = (d) => { const q = attReqFor(myKey, d); return !!q && q.status === 'pending'; }, ymNow = today.slice(0, 7);
+  const waitRows = dayKeys.filter(isWait).map(dayRow).join('') + otherReqs.filter(q => q.status === 'pending').map(reqRow).join('');
+  const doneReqs = otherReqs.filter(q => q.status !== 'pending'), oldReqs = doneReqs.filter(q => String(q.day).slice(0, 7) < ymNow);
+  const monthRows = dayKeys.filter(d => !isWait(d)).map(dayRow).join('') + doneReqs.filter(q => String(q.day).slice(0, 7) >= ymNow).map(reqRow).join('');
   /* ⭐ ГАРАХАА БҮРТГҮҮЛЭЭГҮЙ ӨДӨР = ХИЙХ АЖИЛ → ДЭЭД ТАЛД, ШУУД ТОВЧТОЙ (2026-10-09).
      Цалин тэр өдрийг 0 цаг гэж тооцдог тул мартсан ажилтан цалингаа дутуу авна. «Цаг гаргуулах»
      товч дэлгэцийн хамгийн доод (сарын жагсаалтын мөр) дотор, цалингийн картын сануулга «доорх
@@ -19257,7 +19271,7 @@ function renderMyAttend() {
       <div class="myatt-qr-s">${escapeHtml(me.name || '')} · ${escapeHtml(me.phone || '')}</div>
     </div>
     ${attMyLeaveCardHtml(myKey)}
-    ${attTeamBoardHtml(true)}
+    ${attTeamBoardHtml(false)}
     <div class="myatt-tiles">
       <div class="myatt-tile">
         <div class="myatt-tile-l">Өнөөдөр</div>
@@ -19277,9 +19291,9 @@ function renderMyAttend() {
       <div class="myatt-drv-t">🚗 Жолооны нэмэгдэл · ${escapeHtml(payM)}</div>
       <div class="myatt-drv-v">${fmtMoney(db.amount)}</div>
       <div class="myatt-drv-s">${db.count} удаа × ${fmtMoney(DRIVER_BONUS_EACH)} · хүргэсэн ${db.deliveries} · авсан ${db.pickups}</div>
-      <div class="myatt-drv-l">${db.trips.map(t => `<div class="myatt-drv-r">
+      ${myFoldHtml('mytrips', 'Хүргэлт бүрээр харах', `<div class="myatt-drv-l">${db.trips.map(t => `<div class="myatt-drv-r">
         <span class="myatt-drv-w">${t.type === 'Хүргэсэн' ? '🚚' : '↩️'} <b>#${escapeHtml(String(t.number ?? ''))}</b> · ${escapeHtml(t.type)}${t.addr ? ` · <span class="myatt-drv-a">${escapeHtml(String(t.addr).slice(0, 34))}</span>` : ''}</span>
-        <span class="myatt-drv-d">${escapeHtml(t.date)}</span></div>`).join('')}</div>
+        <span class="myatt-drv-d">${escapeHtml(t.date)}</span></div>`).join('')}</div>`)}
       <div class="myatt-drv-note">⚠ ${escapeHtml(DRIVER_LIABILITY_NOTE)}</div>
     </div>` : ''; })()}
     ${(() => {
@@ -19291,7 +19305,7 @@ function renderMyAttend() {
         <div class="sp-card-v">${fmtMoney(sp.total)}</div>
         <div class="sp-card-s">Удирдсан <b>${sp.led}</b> шат${sp.helped ? ` · хамтрагчаар <b>${sp.helped}</b>` : ''}${sp.helperFee ? ` — ${fmtMoney(sp.ledFee)} + ${fmtMoney(sp.helperFee)}` : ''}${sp.repFee ? ` · 🔧 засвар <b>${sp.repN}</b> (${fmtMoney(sp.repFee)})` : ''}</div>
         ${sp.penApplied ? `<div class="sp-card-pen">⚠ Хасах оноо: <b>−${fmtMoney(sp.penApplied)}</b> · ${escapeHtml(stagePenWhy(sp))}</div>${stagePenListHtml(sp)}` : ''}
-        <div class="sp-card-n">Бонус нь захиалгын <b>барааны тоогоор</b> бодогдоно. Дамжлагад бүртгээгүй ажил бонус болохгүй. <b>Хоцорсон</b> (арга хэмжээ эхлэхэд бэлэн биш) эсвэл <b>чанаргүй</b> ажлын оноо хасагдана.</div>
+        ${myFoldHtml('mybonus', 'Бонус яаж бодогддог вэ', `<div class="sp-card-n">Бонус нь захиалгын <b>барааны тоогоор</b> бодогдоно. Дамжлагад бүртгээгүй ажил бонус болохгүй. <b>Хоцорсон</b> (арга хэмжээ эхлэхэд бэлэн биш) эсвэл <b>чанаргүй</b> ажлын оноо хасагдана.</div>`)}
         <button class="btn sp-cfg-btn" data-pipeline-map>📊 Урсгал харах</button>
       </div>`;
     })()}
@@ -19299,7 +19313,9 @@ function renderMyAttend() {
       return claimBoxHtml(mine, `✋ ${mine.length} хүн таны ахалсан ажилд оролцсон гэж мэдүүлсэн`,
         'Үнэхээр хамт ажилласан бол «✓ Тийм» — тэр дамжлагын бонус хуваагдана. Ажиллаагүй бол ✕.'); })()}
     <button class="ui-raw myreq-new" id="my-att-req">🙋 Бүртгүүлж амжаагүй өдөр мэдүүлэх</button>
-    ${dayKeys.length || otherReqs ? `<div class="myatt-lh">Энэ сарын ирц</div><div class="myatt-list">${dayList}${otherReqs}</div>` : '<div class="myatt-none">Энэ сард ирц бүртгэгдээгүй байна.</div>'}
+    ${waitRows ? `<div class="myatt-lh">Хариу хүлээж буй</div><div class="myatt-list">${waitRows}</div>` : ''}
+    ${monthRows ? `<div class="myatt-list">${myFoldHtml('mydays', `<span class="myatt-fold-t">Энэ сарын ирц</span><b>${dayKeys.length} өдөр · ${attHM(monthMins)}</b>`, monthRows)}</div>` : waitRows ? '' : '<div class="myatt-none">Энэ сард ирц бүртгэгдээгүй байна.</div>'}
+    ${oldReqs.length ? `<div class="myatt-list">${myFoldHtml('myoldreq', `<span class="myatt-fold-t">Өмнөх саруудын хүсэлт</span><b>${oldReqs.length}</b>`, oldReqs.map(reqRow).join(''))}</div>` : ''}
   </div>`;
 }
 function attachMyAttendHandlers() {

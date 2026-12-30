@@ -22361,7 +22361,7 @@ async function swFetchTests() {
   ok(/const attReady = !histOnly &&/.test(rs), 'scan: түүх сард ирц «бэлэн» болохгүй');
   ok(/const hrs = histOnly \? ''/.test(rs), 'scan: түүх сард цагийн мөр хоосон');
   ok(/const body = histOnly/.test(rs), 'scan: түүх сард биеийн блок тусдаа (суурь/дамжлагын бонусгүй)');
-  const ma = src.slice(src.indexOf('function renderMyAttend'), src.indexOf('function renderMyAttend') + 9000);
+  const ma = src.slice(src.indexOf('function renderMyAttend'), src.indexOf('function renderMyAttend') + 11000);
   eq((ma.match(/payrollHistOnly\(payM\)/g) || []).length, 2, 'scan: ажилтны хуудсанд нэмэгдэл ба дамжлагын бонус хоёулаа хаагдана');
 }
 
@@ -24813,6 +24813,20 @@ async function swFetchTests() {
   ok(/myatt-t open">08:41 → одоо/.test(h3), 'миний ирц: өнөөдрийн мөр «08:41 → одоо»');
   ok(/myatt-t noout">08:50 → ⚠ гараагүй/.test(h3), 'миний ирц: гараагүй өдөр «08:50 → ⚠ гараагүй»');
   ok(/myatt-t">08:57 → 17:17/.test(h3), 'миний ирц: хэвийн өдөр «08:57 → 17:17» (гарсан цаг харагдана)');
+  // Нугалаа (2026-12-30): сарын өдрүүд нэг мөр; өмнөх сарын шийдэгдсэн хүсэлт тусдаа; хүлээгдэж буй нь ил
+  {
+    const rq = (d, status) => ({ ['99112244|' + d]: { key: '99112244', day: d, status, inTime: '09:00', outTime: '18:00' } }), sq = st.attRequests, sdm = st.dashMore;
+    st.dashMore = {}; st.attRequests = Object.assign({}, rq(ad(-45), 'approved'), rq(ad(-70), 'rejected'), rq(ad(-50), 'pending'));
+    const f = F.renderMyAttend();
+    ok(/data-dash-more="mydays"><summary>/.test(f), 'миний ирц: сарын өдрүүд хаалттай нугалаанд');
+    const iw = f.indexOf('Хариу хүлээж буй'), im = f.indexOf('data-dash-more="mydays"'), io = f.indexOf('data-dash-more="myoldreq"');
+    ok(iw > 0 && iw < im && f.slice(iw, im).includes(ad(-50).slice(5)), 'миний ирц: хуучин ч хүлээгдэж буй хүсэлт ил харагдана');
+    ok(io > im && f.slice(io).includes(ad(-45).slice(5)) && f.slice(io).includes(ad(-70).slice(5)), 'миний ирц: өмнөх сарын шийдэгдсэн хүсэлт тусдаа нугалаанд');
+    ok(!f.slice(im, io).includes(ad(-45).slice(5) + '<'), 'миний ирц: өмнөх сарын хүсэлт энэ сарын жагсаалтад орохгүй');
+    st.dashMore = { mydays: true };
+    ok(/data-dash-more="mydays" open>/.test(F.renderMyAttend()), 'миний ирц: нээсэн нугалаа дахин зурахад хаагдахгүй');
+    st.attRequests = sq; st.dashMore = sdm;
+  }
   // Дизайн: inline style-гүй (нийтлэг staffAvatarImg-ийн <img>-ээс бусад)
   ok(!/style="/.test(h3.replace(/<img[^>]*>/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '')), 'дизайн: миний ирц (нийтлэг <img>, svg-ээс бусад) inline style-гүй');
   // Данс бүртгэгдээгүй бол улаан товч (профайл руу), бүртгэлтэй бол нэг мөр
@@ -29720,7 +29734,7 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
     ok(/чадсангүй/.test(run('attTeamBoardHtml(true)')), 'самбар: ачаалж чадаагүй бол чимээгүй хоосон БИШ, ил хэлнэ');
     // scan
     const code = appSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
-    ok(/attTeamBoardHtml\(false\)/.test(code.slice(code.indexOf('function renderDashboard'))) && /attTeamBoardHtml\(true\)/.test(code.slice(code.indexOf('function renderMyAttend'), code.indexOf('function attachMyAttendHandlers'))), 'scan: самбар Тойм БА Миний ирц хоёуланд');
+    ok(/attTeamBoardHtml\(false\)/.test(code.slice(code.indexOf('function renderDashboard'))) && /attTeamBoardHtml\(false\)/.test(code.slice(code.indexOf('function renderMyAttend'), code.indexOf('function attachMyAttendHandlers'))), 'scan: самбар Тойм БА Миний ирц хоёуланд');
     ok(!/rest\/v1\/att_leaves/.test(code.slice(code.indexOf('async function loadAttTeam'), code.indexOf('function ensureAttTeam'))), '⛔ scan: багийн самбар `att_leaves` (шалтгаантай хүснэгт)-ийг УНШИХГҮЙ — зөвхөн харагдац');
     ok(/\.att-team-n\.me/.test(cssSrc) && !/!important/.test(cssSrc.slice(cssSrc.indexOf('«Өнөөдрийн баг» самбар'))), 'scan: самбарын CSS токентой, !important-гүй');
   } finally {

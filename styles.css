@@ -8346,6 +8346,14 @@ select.no-asar-len {
 .myatt-t.open { color: var(--ok); font-weight: 700; }
 .myatt-t.noout { color: var(--warn); }
 .myatt-h { min-width: 4.2em; text-align: right; font-weight: 700; color: var(--primary); font-variant-numeric: tabular-nums; }
+.myatt-list + .myatt-list { margin-top: var(--space-2); }
+.myatt-fold > summary { font-size: var(--fs-md); font-weight: 600; color: var(--text); cursor: pointer; }
+.myatt-fold-t { flex: 1; }
+.myatt-fold-w { color: var(--warn); font-size: var(--fs-sm); }
+.myatt-list > .myatt-fold > summary { border-top: 0; }
+.myatt-drv .myatt-fold { margin-top: var(--space-2); }
+.myatt-drv .myatt-fold .myatt-drv-l { margin-top: 0; }
+.pay-card .myatt-fold { margin-top: var(--space-2); }
 .myatt-none { text-align: center; color: var(--muted); padding: 20px; font-size: var(--fs-md); }
 /* Жолооны нэмэгдэл */
 .myatt-drv { background: var(--panel); border: 1px solid var(--ok); border-radius: 14px; padding: 14px var(--space-4); margin-bottom: var(--space-3); }

@@ -3433,6 +3433,7 @@ function finish() {
     st.ordersTabsMore = false; st.ordersKpiOpen = false; let m = String(RO());
     ok(/id="orders-kpi-toggle" aria-expanded="false"/.test(m) && m.indexOf('class="osum-m"') < m.indexOf('class="okpis"'), 'утас, менежер: борлуулалт нэг мөр, карт дарахад нээгдэнэ');
     ok(/class="ordv-tabs" data-otm="0"/.test(m) && /id="orders-tabs-more" aria-expanded="false">Бусад/.test(m) && /data-ofilter="late"/.test(m), 'утас, менежер: бусад таб «Бусад» дотор, DOM-д үлдэнэ');
+    ok(/\[data-otm="0"\][^{]*:not\(\[data-ofilter="booked"\]\)[^{]*\{ display: none; \}/.test(fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8')), 'утас, менежер: «Захиалсан» таб ил, «Бусад» дотор нуугдахгүй');
     st.ordersTabsMore = true; m = String(RO()); ok(/data-otm="1"/.test(m) && /Хураах/.test(m), 'утас, менежер: «Бусад» дэлгэрнэ'); st.ordersTabsMore = false;
     const R = (x) => String(vm.runInContext('orderListRow', sandbox)({ o: Object.assign({ id: 'pk1', number: 1, status: 'rented', _app: true, customer: 'Х', total_mnt: 100, paid_mnt: 100, starts_at: '2099-01-02', stops_at: '2099-01-03', items: [] }, x) }, 'x', '2099-01-01'));
     ok(/class="br-okm"/.test(R({})) && /pc-ok/.test(R({})) && !/br-okm|pc-ok/.test(R({ paid_mnt: 40 })), 'утас, менежер: бүрэн төлсөнд л дүнгийн хажууд ✓, дутуу бол товч хэвээр');

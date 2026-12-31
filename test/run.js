@@ -1724,7 +1724,48 @@ need(['parseVat', 'encodeVat', 'custInfoOf', 'setCustInfo', 'parsePaidRef', 'par
   ok(aItem && aName && aItem.stock === aName.stock && aItem.avail === aName.avail,
      'availabilityFor: мөрөөр ба каноник нэрээр ижил');
 
+  // Дундын бараа: хоёр багц нэг майхныг хуваана (2026-12-31)
+  runIn(`state.products = [
+    { sku:'T', name:'Майхан', type:'rental', price:1, qty_mevent:21, stock:21, broken:1 },
+    { sku:'Z', name:'Зуух', type:'rental', price:1, qty_mevent:21, stock:21 },
+    { sku:'G', name:'Халаагуур', type:'rental', price:1, qty_mevent:4, stock:4 },
+    { sku:'PZ', name:'Зуухтай багц', type:'package', price:1, bundle_items:[{ sku:'T', qty:1 }, { sku:'Z', qty:1 }] },
+    { sku:'PG', name:'Газтай багц', type:'package', price:1, bundle_items:[{ sku:'T', qty:1 }, { sku:'G', qty:1 }] },
+    { sku:'PX', name:'Дутуу багц', type:'package', price:1, bundle_items:[{ sku:'T', qty:1 }, { sku:'ALGA', qty:1 }] }];
+    state.appOrders = [
+    { number: 1, paid_mnt: 1, status:'rented', starts_at:'2026-12-31', stops_at:'2027-01-03', items:[{ sku:'PZ', name:'Зуухтай багц', qty:3 }] },
+    { number: 2, paid_mnt: 1, status:'reserved', starts_at:'2027-01-01', stops_at:'2027-01-04', items:[{ sku:'PZ', name:'Зуухтай багц', qty:7 }, { sku:'PG', name:'Газтай багц', qty:2 }] },
+    { number: 3, status:'draft', source:'app', starts_at:'2027-01-01', stops_at:'2027-01-04', items:[{ sku:'PZ', name:'Зуухтай багц', qty:5 }] }];`);
+  eq(AV('Зуухтай багц', '2027-01-01', '2027-01-01').avail, 8, 'дундын майхан: 20 − 12 = 8 багц сул');
+  eq(AV('Зуухтай багц', '2027-01-01', '2026-12-31'), null, 'урвуу огноо: хуурамч сул тоо гарахгүй');
+  const mix = [{ sku:'PZ', name:'Зуухтай багц', qty:7 }, { sku:'PG', name:'Газтай багц', qty:2 }];
+  eq(SH(mix, '2027-01-01', '2027-01-01').map(x => [x.name, x.need, x.avail]), [['Майхан', 9, 8]], 'хүрэлцээ: хоёр багцын майхан НИЙЛЖ шалгагдана');
+  eq(SH([{ sku:'PZ', name:'Зуухтай багц', qty:6 }, { sku:'PG', name:'Газтай багц', qty:2 }], '2027-01-01', '2027-01-01'), [], 'хүрэлцээ: яг таарвал анхааруулахгүй');
+  eq(SH(mix, '2027-01-01', '2027-01-01', 2), [], 'хүрэлцээ: засаж буй захиалга өөрийгөө эзэлсэнд тооцохгүй');
+  eq(SH([{ sku:'PX', name:'Дутуу багц', qty:1 }], '2027-02-01', '2027-02-01').map(x => x.name), ['Дутуу багц'], 'хүрэлцээ: бүрэлдэхүүн алга багц мэдэгдэнэ');
+  runIn('state._ordersAt = 0');
+  eq(runIn("bookedMapOn('2027-01-01')"), null, 'өнөөдөр сул: захиалга татагдаагүй бол тоо гаргахгүй');
+  runIn('state._ordersAt = 1');
+  eq(runIn("bookedMapOn('2027-01-01')"), { T: 12, Z: 10, G: 2 }, 'өнөөдөр сул: эзэлсэн тоо бүрэлдэхүүнээр');
+  for (const d of ['2026-12-31', '2027-01-02', '2027-01-04', '2027-01-09']) for (const n of ['T', 'Z', 'G', 'PZ', 'PG'])
+    eq(runIn(`freeOn(productBySku('${n}'), bookedMapOn('${d}')).free`), AV({ sku: n }, d, d).avail, `өнөөдөр сул = захиалгын цонхны тоо (${n} ${d})`);
+  const row = runIn("productRowHtml(productBySku('PZ'), bookedMapOn('2027-01-01'))");
+  ok(row.includes('Өнөөдөр сул <b>8</b> / 20 багц') && row.includes('«Майхан» 20 ширхгийг 3 багц хуваана'), 'багцын карт: өнөөдөр сул / нийт, дундын бараа');
+  ok(runIn("productRowHtml(productBySku('PZ'))").includes('20 багц'), 'багцын карт: захиалгагүй үед нийт тоо');
+  runIn('state._ordersAt = 0');
   runIn('state.products = ' + JSON.stringify(save[0] || []) + '; state.appOrders = ' + JSON.stringify(save[1] || []) + ';');
+}
+
+{ // Эхлэх огноог солиход дуусах нь дагаж шилжинэ
+  const el = v => ({ value: v, h: [], addEventListener(_, f) { this.h.push(f); }, set(x) { this.value = x; this.h.forEach(f => f()); } });
+  const a = el('2026-12-31'), b = el('2026-12-31');
+  vm.runInContext('bindDateSpan', sandbox)(s => s === '#no-start' ? a : b);
+  a.set('0002-01-01'); eq(b.value, '2026-12-31', 'огноо: он бичиж байх завсарт дуусах хөдлөхгүй');
+  a.set('2027-01-01'); eq(b.value, '2027-01-01', 'огноо: эхлэх маргааш → дуусах ч маргааш');
+  b.set('2027-01-04'); a.set('2027-01-10'); eq(b.value, '2027-01-13', 'огноо: сонгосон хоног хадгалагдана');
+  a.set('2027-01-12'); eq(b.value, '2027-01-13', 'огноо: зөв үед дуусахыг хөндөхгүй');
+  const x = src.indexOf('bindDateSpan($);'), y = src.indexOf("'#no-stop-h'].forEach(s => $(s).addEventListener('change', recalc))");
+  ok(x > 0 && y > x, 'scan: огноо шилжүүлэгч дахин тооцохоос өмнө бүртгэгдэнэ');
 }
 
 // 5c) SCAN — reserveReceipt-ийн үр дүнг ЦАГААН жагсаалтаар шалгана (2026-09-03)

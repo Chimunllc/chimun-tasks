@@ -13835,7 +13835,9 @@ function bookedQtyForRange(name, start, end, excludeOrderNo) {
   }
   return total;
 }
+// Огноо урвуу (дуусах < эхлэх) бол null — урвуу мужид давхцал дутуу тоологдож, «маргааш 17 сул» гэх мэт хуурамч тоо гардаг байв (2026-12-31).
 function availabilityFor(name, start, end, excludeOrderNo) {
+  if (orderDateErr(String(start || '').slice(0, 10), String(end || '').slice(0, 10))) return null;
   const p = _prodForAvail(name);
   if (p && isPackage(p)) {   // багц = бүрэлдэхүүн бүрийн (сул ÷ тоо)-ны минимум
     let minAvail = Infinity, minStock = Infinity;
@@ -13856,15 +13858,70 @@ function availabilityFor(name, start, end, excludeOrderNo) {
   const booked = bookedQtyForRange(p ? p.name : name, start, end, excludeOrderNo);
   return { stock, booked, avail: stock - booked };
 }
-// Захиалгын item-уудаас хүрэлцэхгүй (over-booked) барааг олно.
+// Захиалгын item-уудаас хүрэлцэхгүй (over-booked) барааг олно. ⚠ Мөр бүрийг ТУСАД нь БИШ — багцыг бүрэлдэхүүн рүү
+// задалж, нэг барааг НИЙЛҮҮЛЖ шалгана (2026-12-31, COO): зуухтай, газтай хоёр багц нэг 20 майхныг хуваадаг.
 function orderShortages(items, start, end, excludeOrderNo) {
   const out = [];
-  for (const it of (items || [])) {
-    const name = (it.name || '').trim(); if (!name && !it.sku) continue;
-    const a = availabilityFor(it, start, end, excludeOrderNo);   // мөрөөр — sku/id-гээр таарна
-    if (a && (Number(it.qty) || 0) > a.avail) out.push({ name, need: Number(it.qty) || 0, avail: a.avail, stock: a.stock, booked: a.booked });
+  const list = (items || []).filter(it => it && (String(it.name || '').trim() || it.sku)).map(it => ({ ...it, name: String(it.name || '').trim() || String(it.sku) }));
+  const add = (name, need, a) => { if (a && need > a.avail) out.push({ name, need, avail: a.avail, stock: a.stock, booked: a.booked }); };
+  // Бүрэлдэхүүн нь каталогт алга багц бүрдэхгүй (сул 0) — задлахад алдагдах тул багцаар нь мэдэгдэнэ.
+  for (const it of list) {
+    const p = productOf(it);
+    if (p && isPackage(p) && packageComponents(p).some(c => !productBySku(c.sku))) add(it.name, Number(it.qty) || 0, availabilityFor(it, start, end, excludeOrderNo));
   }
+  for (const x of expandOrderLines(list)) add(x.name, x.qty, availabilityFor(x, start, end, excludeOrderNo));
   return out;
+}
+// Захиалгын цонхны «N дутна» мөр (бүх мөрийг нийлүүлсэн). Хадгалахыг ЗОГСООХГҮЙ — анхааруулна.
+function paintShortages(box, items, start, stop, excludeNo) {
+  if (!box) return;
+  let sh = [];
+  if (start && stop) try { sh = orderShortages(items, start, stop, excludeNo); } catch (e) { console.warn('paintShortages', e); }
+  box.innerHTML = sh.map(x => { const a = Math.max(0, x.avail); return `<div>⚠ <b>${escapeHtml(x.name)}</b>: ${x.need} хэрэгтэй, ${a} сул. ${x.need - a} дутна</div>`; }).join('');
+  box.hidden = !sh.length;
+}
+// Эхлэхийг дуусахаас хойш болгоход дуусах нь ижил хоногоор дагаж шилжинэ. ⚠ Цонхны бусад сонсогчоос ӨМНӨ дуудна —
+// эс бол каталог хуучин огноогоор зурагдана. `> '2000'` — оныг бичиж байх завсрын «0002» утгыг алгасна.
+function bindDateSpan($) {
+  const a = $('#no-start'), b = $('#no-stop'); let span = 0;
+  const keep = () => { if (a.value > '2000' && b.value && !orderDateErr(a.value, b.value)) span = _daysBetween(a.value, b.value); };
+  keep();
+  a.addEventListener('change', () => { if (a.value > '2000' && orderDateErr(a.value, b.value)) b.value = addDays(a.value, span); else keep(); });
+  b.addEventListener('change', keep);
+}
+// Тухайн өдөр захиалгад эзлэгдсэн тоо { sku: ш } — жагсаалтад НЭГ удаа бодно (мөр бүрд бүх захиалгыг гүйлгэхгүй).
+// Захиалга шинээр татагдаагүй бол null: «бүгд сул» гэж худал хэлэхгүй.
+function bookedMapOn(day) {
+  if (!state._ordersAt || !(state.appOrders || []).length) return null;
+  const m = {};
+  for (const o of state.appOrders) {
+    const s = String((o && o.starts_at) || '').slice(0, 10), e = String((o && o.stops_at) || '').slice(0, 10);
+    if (!s || !e || s > day || e < day || !_orderOccupies(o)) continue;
+    for (const x of expandOrderLines(o.items)) if (x.sku) m[x.sku] = (m[x.sku] || 0) + x.qty;
+  }
+  return m;
+}
+// Барааны карт: тухайн өдөр хэд нь сул / нийт хэдээс. Багц = бүрэлдэхүүн бүрийн сул тооны минимум. ЦЭВЭР (каталог + map).
+function freeOn(p, map) {
+  if (!p || !map || isService(p)) return null;
+  if (!isPackage(p)) { const st = productStockByName(p); return { stock: st, free: Math.max(0, st - (map[p.sku] || 0)) }; }
+  const cs = packageComponents(p); if (!cs.length) return null;
+  let stock = Infinity, free = Infinity;
+  for (const c of cs) {
+    const f = freeOn(productBySku(c.sku), map), q = Math.max(1, Number(c.qty) || 1); if (!f) return null;
+    stock = Math.min(stock, Math.floor(f.stock / q)); free = Math.min(free, Math.floor(f.free / q));
+  }
+  return { stock, free };
+}
+// Хэд хэдэн багц НЭГ барааг хуваадаг бол хамгийн цөөн иж бүрдэл гаргадаг дундын барааг нэрлэнэ (багцуудын тоог нэмж болохгүй).
+function packageSharedPart(p) {
+  let best = null;
+  for (const c of packageComponents(p)) {
+    const cp = productBySku(c.sku), n = packagesUsing(c.sku).length; if (!cp || n < 2) continue;
+    const have = productStockByName(cp) || 0, sets = Math.floor(have / Math.max(1, Number(c.qty) || 1));
+    if (!best || sets < best.sets) best = { name: cp.name, have, sets, n };
+  }
+  return best;
 }
 
 // Мөнгөн дүн форматлагч (₮). fmt-тэй давхцахгүй, орон тусгаарлана.
@@ -14984,7 +15041,7 @@ function packageSigHtml(pk) {
   if (packageLimiterShown(pk)) out.push(`<span class="sig${pk.stock === 0 ? ' sig-bad' : ''}">Хязгаарлагч: <b>${escapeHtml(pk.limiter.name)}</b> (${pk.limiter.have}ш${pk.limiter.qty > 1 ? ` ÷ ${pk.limiter.qty}` : ''})</span>`);
   return out.join('');
 }
-function productRowHtml(p) {
+function productRowHtml(p, map) {
   const img = p.photo
     ? `<img src="${escapeHtml(p.photo)}" loading="lazy" onerror="this.style.visibility='hidden'">`
     : '<div class="ph">📦</div>';
@@ -15046,6 +15103,9 @@ function productRowHtml(p) {
   if (!pkg && !_actBranch) sig.push(`<span class="sig">${branchStockHtml(p)}</span>`);
 
   const partial = !pkg && !_actBranch && totalStock !== stock;
+  // «Өнөөдөр сул N / нийт»: гарсан, захиалгатай ширхгийг хассан. Багцад үргэлж, бараанд өнөөдөр эзлэгдсэн үед л.
+  const fr = rentable && map && (pkg || ((!_actBranch || _actBranch === 'mevent') && map[p.sku])) ? freeOn(p, map) : null;
+  const shared = pkg ? packageSharedPart(p) : null;
   const typeBadge = pkg ? '<span class="prod-type-b pk">Багц</span>' : '';
   // Тогтмол араг яс: [зураг] [нэр · мета · дохио] [нөөц · үнэ]. Слот бүр ҮРГЭЛЖ нэг байранд.
   // «›» chevron хасагдсан — мөр бүхэлдээ дарагддаг тул давхардсан дохио байв.
@@ -15059,10 +15119,11 @@ function productRowHtml(p) {
       <div class="prod-name-d">${escapeHtml(p.name || '(нэргүй)')}</div>
       <div class="prod-sub">${metaParts.join(' · ')}</div>
       ${pkg ? packageBundleHtml(pk) + packageAddonsHtml(p) : ''}
+      ${shared ? `<div class="prod-shared">🔗 «${escapeHtml(shared.name)}» ${shared.have} ширхгийг ${shared.n} багц хуваана. Нийлээд ${shared.have}-оос хэтрэхгүй</div>` : ''}
       <div class="prod-signals">${sig.join('')}</div>
     </div>
     <div class="prod-badges">
-      <span class="prod-stock-b${partial ? ' part' : ''}">${_actBranch ? branchInfo(_actBranch).icon + ' ' : ''}${stock}${partial ? `/${totalStock}` : ''} ${pkg ? 'багц' : 'ширхэг'}</span>
+      <span class="prod-stock-b${fr ? (fr.free ? ' free' : ' none') : partial ? ' part' : ''}">${_actBranch ? branchInfo(_actBranch).icon + ' ' : ''}${fr ? `Өнөөдөр сул <b>${fr.free}</b> / ${fr.stock}` : `${stock}${partial ? `/${totalStock}` : ''}`} ${pkg ? 'багц' : 'ширхэг'}</span>
       <div class="prod-price"><b>${fmtMoneyShort(Number(p.price) || 0)}</b><span>${productBundleDays(p) ? productBundleDays(p) + ' хоногийн үнэ' : 'түрээс/өдөр'}</span></div>
       ${typeBadge}
       ${(!pkg && canProductPart('stock')) ? `<button class="btn prod-transfer" data-transfer="${escapeHtml(p.id || p.sku)}" title="Салбар хооронд шилжүүлэх" aria-label="Салбар хооронд шилжүүлэх">⇄</button>` : ''}
@@ -15074,7 +15135,8 @@ function productRowHtml(p) {
 // сайтад нэг картад нэгтгэснээр каталог хэт цөөн бараатай харагдаж байв.
 // Багц бараатай ХОЛИГДОХГҮЙ (2026-10-22): `renderProducts` табаар салгана (Бараа | Багц), энд ганц төрөл ирнэ.
 function productListHtml(list) {
-  return list.map(productRowHtml).join('');
+  const map = bookedMapOn(todayStr());
+  return list.map(p => productRowHtml(p, map)).join('');
 }
 // Багц салбарт «байна» гэдэг нь БҮХ бүрэлдэхүүн тэр салбарт нөөцтэй гэсэн үг. Багцын өөрийн
 // qty_* ҮРГЭЛЖ 0 тул `branchQty(p, k) > 0` шүүлт багцыг M-Event ленз дээр бүрмөсөн нуудаг байв.
@@ -40065,6 +40127,7 @@ async function _loadAppOrdersImpl() {
       const active = (await r.json()).map(applyNoteBundleDays);
       const archive = (state.appOrders || []).filter(isArch);   // санах ойд буй архивыг хадгална
       state.appOrders = active.concat(archive);
+      state._ordersAt = Date.now();
       try { localStorage.setItem('appOrdersActive', JSON.stringify(active)); } catch (e) {}   // дараагийн нээлтэд шууд зурна
       pruneNotifications(); generateOrderNotifications();   // 🔔 шинэ захиалга (сайтынх ч) энд л мэдэгдэнэ
       if (typeof render === 'function') render();
@@ -41782,6 +41845,7 @@ function openNewOrder(editOrder, opt) {
     <div id="no-rep-note" class="no-rep-note" hidden></div>
     ${_locked ? '' : `<button type="button" class="btn btn-primary no-addbtn" id="no-pickopen">＋ Бараа сонгох</button>`}
     <div style="font-size:var(--fs-xs);color:var(--muted);margin-bottom:4px;">Сонгосон бараа (<span id="no-itemn">0</span>)</div>
+    <div id="no-short" class="no-short" role="alert" hidden></div>
     <div id="no-items" style="margin-bottom:8px;"></div>
     <div id="no-addons"></div>
     </div>
@@ -42005,6 +42069,7 @@ function openNewOrder(editOrder, opt) {
     return { zone, km, fee: calcDeliveryFee(zone, km) };
   }
   function recalc() {
+    paintShortages($('#no-short'), items, $('#no-start').value, $('#no-stop').value, isEdit ? editOrder.number : null);
     const days = currentDays();
     // Багцын мөр «N хоногийн үнэ» (тогтмол) — өдрийн дүнд ОРОХГҮЙ, хоногоор үржихгүй, авто хямдралд хамаарахгүй.
     const _bundleSub = itemsBundleSubtotal(items, days);
@@ -42155,6 +42220,7 @@ function openNewOrder(editOrder, opt) {
   checkLoyalty(true);
   if (isEdit && parseVat(editOrder.note) != null) $('#no-vat').checked = true;
   $('#no-vat').addEventListener('change', recalc);
+  bindDateSpan($);   // бусад сонсогчоос ӨМНӨ
   ['#no-start', '#no-stop', '#no-start-h', '#no-stop-h'].forEach(s => $(s).addEventListener('change', recalc));
   // Огноо солигдвол сул үлдэгдэл өөрчлөгдөнө — каталог/сонгосон мөрийг дахин зурна
   ['#no-start', '#no-stop'].forEach(s => $(s).addEventListener('change', () => { renderCatalog(); renderItems(); }));
@@ -57383,7 +57449,7 @@ async function bootApp() {
     if (ae && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return;
     if (state.view === 'nomaad' && canSeeNomaadOrders()) loadNomaadOrders();
     else if (state.view === 'orders' && canSeeOrders()) loadOrdersData();   // дотроо loadAppOrders дуудна (давхар татахгүй)
-    else if (state.view === 'products' && canSeeProducts()) loadProductsCatalog();
+    else if (state.view === 'products' && canSeeProducts()) { loadProductsCatalog(); if (Date.now() - (state._ordersAt || 0) > 300000) loadAppOrders(); }   // «Өнөөдөр сул» хоцрохгүй
     else if (state.view === 'receivables' && state.isCEO) { state.bqOrders = null; loadOrdersData(); loadNomaadOrders(); }
   }, 45_000);
   // Таб/апп нуугдсан үед polling зогсоож батерей хэмнэнэ. Эргэж нээхэд нэн даруй шинэчилнэ —
@@ -57495,7 +57561,7 @@ function refreshViewData() {
   const v = state.view;
   // Захиалгын дата ЗААВАЛ — productUtilization (ROI, «N удаа · орлого») үүнээс уншина.
   // Ачаалахгүй бол state.appOrders undefined хэвээр үлдэж БҮХ барааны ROI 0% харагдана.
-  if (v === 'products' && canSeeProducts()) { loadProductsCatalog(); if (state.appOrders === undefined) { state.appOrders = []; setTimeout(loadAppOrders, 0); } }
+  if (v === 'products' && canSeeProducts()) { loadProductsCatalog(); if (state.appOrders === undefined || Date.now() - (state._ordersAt || 0) > 60000) { state.appOrders = state.appOrders || []; setTimeout(loadAppOrders, 0); } }
   if (String(v || '').indexOf('ps_') === 0 && (!state.products || !state.products.length)) loadProductsCatalog();
   // Харилцагчийн тоо (захиалга, орлого, авлага) нь app_orders-оос бодогддог тул
   // захиалга ачаалагдаагүй бол бүх мөр 0 харагдана — заавал татна.

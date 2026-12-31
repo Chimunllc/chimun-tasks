@@ -6737,6 +6737,11 @@ details.recon-fold[open] > summary::before { content: '▾'; }
 .prod-pkg { color: var(--info); font-weight: 500; }
 .prod-cond { color: var(--warn); font-weight: 500; }
 .prod-stock-b.part { background: var(--warn-soft); color: var(--warn); }
+.prod-stock-b.free { background: var(--ok-soft); color: var(--ok-ink); }
+.prod-stock-b.none { background: var(--danger-soft); color: var(--danger); }
+.prod-shared { font-size: var(--fs-sm); color: var(--muted); margin-top: 4px; }
+.no-short { background: var(--danger-soft); color: var(--danger); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; font-size: var(--fs-sm); }
+.no-short[hidden] { display: none; }
 .pm-working { font-size: 12px; color: var(--text-soft); background: var(--panel-hover); border-radius: 7px; padding: 7px 10px; margin: 8px 0 0; }
 .pm-working:empty { display: none; }
 .pm-qr { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px; background: #fff; border-radius: 8px; width: fit-content; margin-top: 4px; }

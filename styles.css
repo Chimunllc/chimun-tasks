@@ -11751,6 +11751,43 @@ button.ro-r .ro-p { color: var(--fin-in-ink); font-weight: 600; }
 .acct-purp-pay { color: var(--accent-purple); background: var(--primary-soft); }
 .acct-purp-tax { color: var(--accent-rose);   background: var(--danger-soft); }
 
+/* 📦 Дүн шинжилгээ → «Барааны үзүүлэлт» (2026-12-31). Компьютерт хүснэгт, утсанд мөр бүр карт. */
+.pmx-card { margin-top: var(--space-4); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--space-3); background: var(--panel); }
+.pmx-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.pmx-chip.on { background: var(--text); color: var(--panel); border-color: var(--text); }
+.pmx-dates { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--r-md); }
+.pmx-dates.on { border-color: var(--text); }
+.pmx-dates input { border: 0; background: transparent; color: var(--text); font-family: inherit; font-size: var(--fs-sm); }
+.pmx-wrap { overflow-x: auto; }
+.pmx-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.pmx-table th, .pmx-table td { padding: var(--space-2); text-align: right; white-space: nowrap; }
+.pmx-table th:first-child, .pmx-table td:first-child { text-align: left; }
+.pmx-table .pmx-g th { text-align: center; }
+.pmx-table td { border-top: 1px solid var(--border); }
+.pmx-table .pmx-n { white-space: normal; min-width: 150px; }
+.pmx-table small { display: block; font-size: var(--fs-xs); color: var(--muted); }
+.pmx-table tbody tr { cursor: pointer; }
+.pmx-table tbody tr:hover .pmx-n { text-decoration: underline; }
+.pmx-a { background: var(--primary-soft); }
+.pmx-b { background: var(--ok-soft); }
+.pmx-th { border: 0; padding: 0; background: transparent; color: var(--muted); font-family: inherit; font-size: var(--fs-xs); font-weight: 700; cursor: pointer; }
+.pmx-table .pmx-ok b { color: var(--ok); }
+.pmx-table .pmx-bad b { color: var(--danger); }
+.pmx-bar { display: block; width: 100%; height: 6px; margin-top: var(--space-1); accent-color: var(--ok); }
+.pmx-bad .pmx-bar { accent-color: var(--danger); }
+.pr-table th.pmx-l { text-align: left; }
+.pmx-more { margin-top: var(--space-2); }
+@media (max-width: 700px) {
+  .pmx-table, .pmx-table tbody, .pmx-table tr { display: block; }
+  .pmx-table thead { display: none; }
+  .pmx-table tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); padding: var(--space-3) 0; border-top: 1px solid var(--border); }
+  .pmx-table td { display: block; padding: 0; border: 0; background: transparent; text-align: left; white-space: normal; }
+  .pmx-table td.pmx-n { grid-column: 1 / -1; }
+  #pm-ord-modal .pmx-lst { display: none; }
+  #pm-ord-modal .hp-cust { max-width: 84px; }
+  #pm-ord-modal :is(th, td) { padding-inline: var(--space-1); }
+  .pmx-table td[data-l]::before { content: attr(data-l); display: block; font-size: var(--fs-xs); color: var(--muted); }
+}
 /* 🔒 Дүн шинжилгээ → «Барьцаа, суутгал» (2026-11-05): суутгасан орлого, авах ёстой, тодорхойгүй барьцаа. */
 .dd-card { margin-top: var(--space-4); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--space-3); background: var(--panel); }
 .dd-h { font-weight: 800; font-size: var(--fs-md); margin-bottom: var(--space-2); }

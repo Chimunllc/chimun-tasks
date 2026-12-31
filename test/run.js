@@ -101,7 +101,7 @@ const asCeo = (fn) => {
 function need(names) { const miss = names.filter(n => typeof F[n] !== 'function'); if (miss.length) { console.error('❌ функц олдсонгүй:', miss.join(', ')); process.exit(1); } }
 need(['parseVat', 'encodeVat', 'custInfoOf', 'setCustInfo', 'parsePaidRef', 'parseDelivery', 'encodeDelivery', 'cleanAppNote', 'receiptFingerprint', 'parseBankReceipt', 'mapsHref', 'parseOrderTimes', 'encodeOrderTimes',
   'rentalDiscount', 'rentalDays', 'orderRentalDays', 'salaryNet', 'salaryNextYm', 'vatNum', 'vatNorm', 'vatDateIso', 'vatRegNorm', 'vatNameMatch', 'vatAutoScore', 'vatIsReturned', 'vatActive', 'vatDetectReturned', 'parseVatReportMatrix', 'vatReportRecon', 'vatReportReconHtml', 'claimCanResolve', 'stageMetaHtml', 'vatIsAggregate', 'vatIssuedDay', '_rangesOverlap', 'fmtMoney', 'fmtMoneyShort', 'meventContractHtml', 'ctTierText', 'tariffWorkStart', 'tariffWorkEnd', 'attMemberSummary', 'attAggregateMonth', 'attWorkedLine', 'buildReconAiPayload', 'applyReconAiSuggestions', '_isInternalCredit', 'reconcileOrders', 'parsePaidRef', 'receiptTooOld', 'statementMeta', 'reconcileByReceipts', 'receiptFingerprint', 'reconReceiptOwnerLabel', 'driverBonus', 'monthPayBreakdown', 'monthWorkdays', 'workNormDays', 'workNormMins', 'payMonthDefault', 'payMonthMins', 'payrollHistOnly', 'payrollStartMonth', 'lunchCfg', 'overtimeRate', 'salaryPaymentsFor', 'salaryFinPayments', 'payBalance', 'incomeRelinkPlan', 'pbxPeerTimeline', 'pbxTimelineHtml', 'pbxTime', 'cateringRevenue', 'cateringIncomeMonth', 'cateringOwed', 'cateringMonthIncome', 'cateringHasMoney', 'jrnCateringList', 'jrnCreditFor', 'incomeStatusOfOwner', 'incomeLinkOfOwner', 'renderCatering', 'finMonthIncome', 'finAddOrderIncome', 'journalEntries', 'empAcctOwners', 'empAcctsForPerson', 'acctSame', 'empNameFullKey', 'salaryIsLoan', 'salaryPayLabel', 'salaryPaidFor', 'salaryPayMonth', 'salaryPayFp', 'salaryFinSource', 'payrollRoster', 'payrollOrphans', 'payrollAttMins', 'finIsRealExpense', 'stageFeeForQty', 'orderItemQty', 'stagePayByPerson', 'orderStagesOnDay', 'defectStats', 'pipelineSteps', 'pendingStageClaims', 'stageClaims', 'stageHasPerson', 'stageLabel', 'stageLabelKey', 'stageHistLabel', 'offHoursSpan', 'orderOffHoursCount', 'lateOffHoursFee', 'orderLateFee', 'orderOffHoursFee', 'handoffQualityScore', 'stageDefs', 'stageEvidence', 'stagePtsForQty', 'stageWeight', 'stagePointRate', 'pipelineNext', 'orderPipelineCtx', 'dayLoadForecast', 'missingItemsCost', 'fmtDateTimeUB', 'isDateOnlyStamp', 'countShrinkCost', 'offHoursFeeFor', 'orderOffHoursFeeOf', 'tariffOffhoursFirstFee',
-  'finIsDepositReturn', 'encodeSetup', 'setupFlagOf', 'setupFeeOf', 'setupFeeForItems', 'setupRateForName', 'setupUnitFee', 'cooShareAmount', 'quoteDiscountFromTotal', '_histCompute', 'isOrderAutoTask', '_nomaadMonthSum', 'orderDiscountAmount', 'orderMoneyBreakdown', 'calcDeliveryFee', 'tariffOffhoursFee', 'tariffDeliveryCity', 'tariffDeliveryCityOne', 'isDeliveryZone', 'tariffPerKm', 'parseRefund', 'encodeRefundNote', 'productUtilization', 'errStatusLabel', 'productStockByName', 'availabilityFor', 'orderShortages', 'stripFormTokens', 'canProductPart', 'canEditProducts', 'canEditAnyProductPart', 'openingRows', 'openingStats', 'stockOpened', 'stockCounted', 'stockApproved', 'openingSignState', 'openingSignBlock', 'canApproveOpening', 'productPartFields', 'restrictProductEdit', 'warehouseCapital', 'orderMailKind', 'orderReview', 'histDayList', 'histFilterOrders', '_histCompute', 'packageSplit', '_histCatResolver', 'countRowPerson', 'scQuarterOf', 'scSessionLabel', 'scNewSessionId', 'scNormalizeConfig', 'scAllSessionIds', 'openingSealGroups', 'openingBeforeAfter', 'scBranchOfSession', 'scPrimaryBranch', 'scInBranch', 'applyStockCount', 'countRowState', 'countMergeProducts', 'countFilterList',
+  'finIsDepositReturn', 'encodeSetup', 'setupFlagOf', 'setupFeeOf', 'setupFeeForItems', 'setupRateForName', 'setupUnitFee', 'productMetrics', 'pmPeriod', 'pmSorted', 'pmOrderRows', 'cooShareAmount', 'quoteDiscountFromTotal', '_histCompute', 'isOrderAutoTask', '_nomaadMonthSum', 'orderDiscountAmount', 'orderMoneyBreakdown', 'calcDeliveryFee', 'tariffOffhoursFee', 'tariffDeliveryCity', 'tariffDeliveryCityOne', 'isDeliveryZone', 'tariffPerKm', 'parseRefund', 'encodeRefundNote', 'productUtilization', 'errStatusLabel', 'productStockByName', 'availabilityFor', 'orderShortages', 'stripFormTokens', 'canProductPart', 'canEditProducts', 'canEditAnyProductPart', 'openingRows', 'openingStats', 'stockOpened', 'stockCounted', 'stockApproved', 'openingSignState', 'openingSignBlock', 'canApproveOpening', 'productPartFields', 'restrictProductEdit', 'warehouseCapital', 'orderMailKind', 'orderReview', 'histDayList', 'histFilterOrders', '_histCompute', 'packageSplit', '_histCatResolver', 'countRowPerson', 'scQuarterOf', 'scSessionLabel', 'scNewSessionId', 'scNormalizeConfig', 'scAllSessionIds', 'openingSealGroups', 'openingBeforeAfter', 'scBranchOfSession', 'scPrimaryBranch', 'scInBranch', 'applyStockCount', 'countRowState', 'countMergeProducts', 'countFilterList',
   'parseStatement', 'expenseFp', 'salaryBranchOf', 'fpAlreadyImported', 'isInternalTransfer',
   'attManualOutTs', 'attManualOutCheck', 'attReqValidate', 'attReqKey', 'attReqPrune', 'attReqApprovalCheck',
   'unknownPersonRefs', 'personNameFix', 'catListFromGroups', 'catOrphans', 'catRenamePlan', 'writeOffBranchPatch', 'countDamage', 'countDamageNote', 'nextMonthStr', '_histItemResolver',
@@ -142,6 +142,62 @@ need(['parseVat', 'encodeVat', 'custInfoOf', 'setCustInfo', 'parsePaidRef', 'par
   for (let i = 0; i < 300; i++) runIn('productUtilization')('Тест ширээ');
   ok(runIn('state._utilIdx') === idx1, 'ашиглалт: 300 дуудалтад индекс ДАХИН баригдахгүй (гацалтын хамгаалалт)');
 
+  runIn('state.products = ' + JSON.stringify(save[0] || []) + '; state.appOrders = ' + JSON.stringify(save[1] || []) + ';');
+}
+
+// ═══ БАРААНЫ ҮЗҮҮЛЭЛТ (2026-12-31, ҮАХ захирал): хөнгөлөлт хасагдсан, бүх цагийн зөв дүн ═══
+{
+  const runIn = (code) => vm.runInContext(code, sandbox);
+  const save = runIn('[state.products, state.appOrders]');
+  runIn(`state.products = [
+    { id:'T-1', sku:'T-1', name:'Тест сандал', category:'Ширээ, сандал', type:'rental', price:1000, cost:5000, stock:10, purchase_date:'2026-01-05' },
+    { id:'T-2', sku:'T-2', name:'Тест ширээ', category:'Ширээ, сандал', type:'rental', price:3000, cost:0, stock:4 },
+    { id:'T-3', sku:'T-3', name:'Тест багц', type:'package', price:4000, stock:0, bundle_items:[{sku:'T-1',qty:1},{sku:'T-2',qty:1}] },
+    { id:'T-4', sku:'T-4', name:'Тест техникч', category:'Үйлчилгээ', type:'rental', price:50000, cost:1, stock:2 } ];`);
+  const T = F.encodeOrderTimes(9, 9);
+  const ords = [
+    { id:'a', number:1, source:'app', status:'returned', starts_at:'2026-12-10', stops_at:'2026-12-12', total_mnt:10000, deposit_mnt:0, note:T, items:[{sku:'T-1',name:'Тест сандал',qty:10,price:1000}] },          // 20,000-ийн 50%
+    { id:'b', number:2, source:'booqable', status:'archived', starts_at:'2025-06-01', stops_at:'2025-06-11', total_mnt:30000, deposit_mnt:9000, note:T, items:[{sku:'T-1',name:'Тест сандал',qty:3,price:10000}] }, // нийт дүн — 10 дахин үржихгүй
+    { id:'c', number:3, source:'app', status:'returned', starts_at:'2026-12-30', stops_at:'2027-01-02', total_mnt:14000, deposit_mnt:2000, note:T, items:[{sku:'T-3',name:'Тест багц',qty:1,price:4000}] },          // багц, сар дамнасан
+    { id:'d', number:4, source:'app', status:'canceled', starts_at:'2026-12-11', stops_at:'2026-12-12', total_mnt:9000, note:T, items:[{sku:'T-1',name:'Тест сандал',qty:9,price:1000}] },
+    { id:'e', number:5, source:'app', status:'reserved', starts_at:'2027-01-20', stops_at:'2027-01-21', total_mnt:10000, note:T, items:[{sku:'T-1',name:'Тест сандал',qty:10,price:1000}] },                       // ирээдүй
+    { id:'f', number:6, source:'app', status:'returned', starts_at:'2026-12-05', stops_at:'2026-12-06', total_mnt:50000, note:T, items:[{sku:'T-4',name:'Тест техникч',qty:1,price:50000}] },
+  ];
+  const M = F.productMetrics(ords, '2026-12-01', '2026-12-31', '2026-12-31');
+  const c1 = M.rows.find(r => r.sku === 'T-1'), c2 = M.rows.find(r => r.sku === 'T-2');
+  eq([c1.times, c1.qty, c1.rev], [2, 11, 13000], 'бараа/үзүүлэлт: сарын олсон = хөнгөлөлт, барьцаа хассан (10,000 + багцын 3,000)');
+  eq([c2.times, c2.rev], [1, 9000], 'бараа/үзүүлэлт: багц бүрэлдэхүүнд үнээр нь хуваагдана');
+  eq([c1.lifeTimes, c1.lifeRev], [3, 43000], 'бараа/үзүүлэлт: бүх цагийн дүн — Booqable хоногоор үржихгүй, цуцалсан ба ирээдүйнх ороогүй');
+  eq([c1.cap, c1.profit, Math.round(c1.back)], [50000, -7000, 86], 'бараа/үзүүлэлт: авсан үнэ, ашиг, нөхөлт');
+  eq([c2.profit, c2.back], [null, null], 'бараа/үзүүлэлт: өртөггүй бараанд хуурамч хувь гаргахгүй');
+  eq(c1.days, 2.2, 'бараа/үзүүлэлт: ажилласан хоног = (10ш×2 + 1ш×2) ÷ 10ш, сараас хэтэрсэн хоног ороогүй');
+  eq(F.productMetrics(ords, '2027-01-01', '2027-01-31', '2026-12-31').rows.find(r => r.sku === 'T-2').days, 0.25, 'бараа/үзүүлэлт: сар дамнасан түрээсийн үлдсэн 1 хоног дараа сард');
+  eq([M.services.map(x => x.name), M.rows.some(r => r.sku === 'T-4')], [['Тест техникч'], false], 'бараа/үзүүлэлт: үйлчилгээ барааны хүснэгтэд орохгүй');
+  eq(M.periodRev, 22000, 'бараа/үзүүлэлт: барааны нийлбэр = захиалгын цэвэр дүн');
+  eq(F.buildProductUtilIndex(ords.slice(0, 3), []).get('тест сандал').revenue, 43000, 'бараа/үзүүлэлт: «Бараа» хуудасны ROI ижил дүнтэй');
+  // Кэш: захиалгын дүн газар дээрээ өөрчлөгдөхөд хуучин тоо үлдэхгүй
+  ords[0].total_mnt = 20000;
+  eq(F.productMetrics(ords, '2026-12-01', '2026-12-31', '2026-12-31').rows.find(r => r.sku === 'T-1').rev, 23000, 'бараа/үзүүлэлт: дүн засагдахад шинэчлэгдэнэ');
+  // Хугацаа
+  const P = (s, m, t) => F.pmPeriod(s, m, t || '2026-12-31', '2024-11-05');
+  eq([P(null, '2026-12', '2026-12-20').to, P(null, '2026-11').to], ['2026-12-20', '2026-11-30'], 'бараа/хугацаа: явж буй сар өнөөдрөөр таслагдана');
+  eq([P({ k: 'pm' }, '2026-01').from, P({ k: 'pm' }, '2026-01').to], ['2025-12-01', '2025-12-31'], 'бараа/хугацаа: өмнөх сар жил дамжина');
+  eq([P({ k: 'all' }, '2026-12').from, P({ k: 'all' }, '2026-12').prev], ['2024-11-05', null], 'бараа/хугацаа: бүх цаг');
+  const cu = P({ k: 'c', from: '2026-12-10', to: '2026-12-01' }, '2026-12');
+  eq([cu.from, cu.to, cu.prev.from, cu.prev.to], ['2026-12-01', '2026-12-10', '2026-11-21', '2026-11-30'], 'бараа/хугацаа: урвуу огноо засагдаж, өмнөх 10 хоногтой харьцуулна');
+  eq(F.pmSorted([{ name: 'а', rev: 1, profit: null }, { name: 'б', rev: 2, profit: 5 }, { name: 'в', rev: 3, profit: -5 }], 'profit', true).map(r => r.name), ['в', 'б', 'а'], 'бараа/эрэмбэ: мэдээлэлгүй нь үргэлж доор');
+  // Дэлгэц ба Excel
+  sandbox.__pm = ords;
+  runIn("state.appOrders = __pm; state.pmSel = { k: 'c', from: '2026-12-01', to: '2026-12-31' };");
+  const h = runIn("productMetricsCard('2026-12')");
+  ok(h.includes('Тест сандал') && h.includes('data-pm-open="T-1"') && h.includes('бүртгээгүй') && !/NaN|undefined|Infinity/.test(h), 'бараа/дэлгэц: мөр, өртөггүй бараа, NaN байхгүй');
+  eq(F.pmOrderRows(ords, 'T-1', '2026-12-01', '2026-12-31').reduce((a, r) => a + r.rev, 0), 23000, 'бараа/задаргаа: захиалгуудын нийлбэр = мөрийн дүн');
+  eq(F.pmOrderRows([{ ...ords[0], total_mnt: 10000 }], 'T-1', '2026-12-01', '2026-12-31').map(r => [r.list, r.rev]), [[20000, 10000]], 'бараа/задаргаа: үндсэн үнэ ба хөнгөлөлтийн дараах дүн тусдаа');
+  const mi12 = runIn("meventIncome('2026-12')");
+  eq([Math.round(mi12.byProd['тест сандал'].revenue), Math.round(mi12.byCat['Ширээ, сандал'])], [23000, 32000], 'бараа/ангилал: дугуй график барааны хүснэгттэй ижил дүнтэй');
+  const sh = runIn("productMetricsSheet('2026-12')");
+  ok(sh.rows.length === 2 && sh.rows.every(r => r.length === sh.head.length) && sh.columns.length === sh.head.length, 'бараа/Excel: багана тоо таарна');
+  runIn('delete state.pmSel; delete globalThis.__pm;');
   runIn('state.products = ' + JSON.stringify(save[0] || []) + '; state.appOrders = ' + JSON.stringify(save[1] || []) + ';');
 }
 
@@ -8853,8 +8909,9 @@ need(['orderCustType']);
   const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
   const hc = src.slice(src.indexOf('function _histCompute('));
   ok(/packageSplit\(/.test(hc.slice(0, 6000)), 'scan: _histCompute багцыг задална');
-  const ui = src.slice(src.indexOf('function buildProductUtilIndex('));
-  ok(/packageSplit\(/.test(ui.slice(0, 2500)), 'scan: buildProductUtilIndex багцыг задална');
+  const ui = src.slice(src.indexOf('function orderEarnLines('));
+  ok(/packageSplit\(/.test(ui.slice(0, 2500)), 'scan: orderEarnLines багцыг задална');
+  ok(/earnLinesCached\(o\)/.test(src.slice(src.indexOf('function buildProductUtilIndex('), src.indexOf('function productIsGood('))), 'scan: buildProductUtilIndex ганц тооцоогоор (orderEarnLines) явна');
   // Багцын нөөц DB-д ХАДГАЛАГДАХГҮЙ — бүрэлдэхүүнээс тухайн агшинд бодогдоно.
   // Хадгалсан хуулбар бүрэлдэхүүн өөрчлөгдөхөд хоцорч, байхгүй багц зарагдана.
   ok(/stock: isPkg \? 0 :/.test(src), 'scan: багцын нөөц хадгалагдахгүй (0)');
@@ -8863,7 +8920,7 @@ need(['orderCustType']);
   ok(/packageSplit\(/.test(ps.slice(0, 3000)), 'scan: pricingStats багцыг задална');
   ok(/'service', 'asset', 'package'/.test(ps.slice(0, 4000)), 'scan: pricingStats багцыг мөрөөс хасна');
   const mi = src.slice(src.indexOf('function meventIncome('));
-  ok(/packageSplit\(/.test(mi.slice(0, 2500)), 'scan: meventIncome багцыг задална');
+  ok(/earnLinesCached\(o\)/.test(mi.slice(0, 2500)), 'scan: meventIncome барааны дүнг ганц тооцооноос авна (багц задарна)');
   // Багц задлахад бүрэлдэхүүний ҮНЭ хэрэгтэй — loadHistory татаж байх ёстой
   const lh = src.slice(src.indexOf('async function loadHistory('));
   ok(/select=sku,name,category,price,type,bundle_items/.test(lh.slice(0, 4000)),
@@ -27904,7 +27961,7 @@ async function swFetchTests() {
   ok(!/\? ' open' : ''\}"/.test(seg), '⛔ scan: `open` атрибутын дараа илүү хашилт байхгүй');
   ok(/function orderLineDays/.test(src) && (src.match(/=== 'booqable'\) return 1;/g) || []).length === 1,
     '⛔ scan: Booqable хоногийн дүрэм ГАНЦ газарт (orderLineDays) — хоёр газар бичвэл зөрнө');
-  const util = src.slice(src.indexOf('function buildProductUtilIndex'), src.indexOf('function buildProductUtilIndex') + 1800);
+  const util = src.slice(src.indexOf('function orderEarnLines('), src.indexOf('function orderEarnLines(') + 1800);
   ok(/orderLineDays\(o\)/.test(util) && !/isHist \? 1/.test(util), '⛔ scan: ROI/ашиглалт ч ижил функцээр — хоногийн дүрэм давхардахгүй');
 }
 

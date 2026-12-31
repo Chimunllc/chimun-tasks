@@ -14592,6 +14592,7 @@ async function saveProduct(product) {
     if (Number(product.cost) > 0) state.productCosts[product.sku] = Number(product.cost);
     else delete state.productCosts[product.sku];
   }
+  _earnCache = new WeakMap();
   state._utilIdx = null;   // бараа өөрчлөгдсөн → ашиглалтын индекс хуучирлаа
   if (!_bulk) render();
   if (!DB_ANON_KEY) { if (_bulk) throw new Error('Өгөгдлийн сан тохируулаагүй'); showToast('Өгөгдлийн сан тохируулаагүй', 'error'); return; }
@@ -14692,44 +14693,97 @@ function isRentable(p) {
 // хоосон байсан тул гогцоо шууд дуусдаг байв; #170-аар дата ирмэгц жинхэнээсээ
 // гүйж эхлээд «Бараа & хөрөнгө» дэлгэц нээгдэхээ больсон.
 // Засвар: захиалгыг НЭГ УДАА гүйж бүх барааны дүнг индекслэнэ.
+/* ── БАРАА БҮР ХЭДЭН ТӨГРӨГ ОЛСОН — ГАНЦ ТООЦОО (2026-12-31, ҮАХ захирал) ──────
+   «Дүн шинжилгээ → Барааны үзүүлэлт», «Бараа» хуудасны ROI, Excel ГУРВУУЛАА эндээс.
+   Өмнө тус тусдаа, мөрийн ЖАГСААЛТЫН үнээр бодож байсан тул хөнгөлөлт хасагддаггүй
+   (№1876: 62% хөнгөлөлттэй ч бүтэн үнээр), Booqable-ийн нийт дүн хоногоор давхар
+   үрждэг, багц/хуучин нэрээр явсан түрээс бүх цагийн дүнд ордоггүй байв.
+   · Орлого = захиалгын цэвэр орлого (`orderRevenue`: барьцаагүй) − хөлс (хүргэлт, суурилуулалт),
+     мөрийн дүнгээр хувь тэнцүүлэн хуваасан (`histLineRevenue` — Түрээсийн түүхтэй ИЖИЛ).
+   · Хоногийн дүрэм `orderLineDays`. Багц бүрэлдэхүүндээ задарна.
+   · Дүн бүртгэгдээгүй (total_mnt хоосон) захиалгад мөрийн дүн хэвээр. */
+function orderEarnLines(o) {
+  const out = [];
+  const its = (Array.isArray(o && o.items) ? o.items : []).filter(it => it && !HIST_TAX_RE.test(String(it.name || '')));
+  const d = orderLineDays(o);
+  const w = its.map(it => itemRentLine(it, d));
+  const all = w.reduce((a, x) => a + x, 0);
+  const priced = o.total_mnt != null && o.total_mnt !== '';
+  const net = priced ? orderRevenue(o, 'accrual') : 0, fees = priced ? orderTokenFees(o) : 0;
+  its.forEach((it, i) => {
+    const rev = priced ? histLineRevenue(w[i], all, net, fees) : w[i];
+    const p = productOf(it), q = Number(it.qty) || 0;
+    if (p && isPackage(p)) {
+      const bySku = {};
+      for (const c of (p.bundle_items || [])) { const cp = productBySku(c && c.sku); if (cp) bySku[String(cp.sku)] = cp; }
+      const parts = packageSplit(p, bySku, q, rev);
+      if (parts) { parts.forEach(pt => out.push({ p: bySku[pt.sku] || null, name: pt.name, qty: pt.qty, revenue: pt.revenue, list: rev > 0 ? w[i] * pt.revenue / rev : 0 })); return; }
+    }
+    out.push({ p: p || null, name: p ? p.name : String(it.name || ''), qty: q, revenue: rev, list: w[i] });
+  });
+  return out;
+}
 function buildProductUtilIndex(orders, products) {
   const idx = new Map();
   for (const o of (orders || [])) {
-    const st = typeof orderCanonStatus === 'function' ? orderCanonStatus(o) : String(o.status || '');
-    if (st === 'cancelled' || st === 'deleted' || st === 'draft') continue;   // цуцалсан/устгасан/ноорог — орлого биш
-    // ⚠ ХОЁР ӨӨР ДҮРЭМ (амьд датаар батлагдсан 2026-09-04):
-    //   source='app' / 'm-event-website' → мөрийн price нь каталогийн ӨДРИЙН үнэ
-    //     (жишээ #1486: 27,500 = каталог 27,500) → хоногоор үржүүлнэ.
-    //   source='booqable' → мөрийн price нь ХУГАЦААНЫ НИЙТ дүн (жишээ #1309:
-    //     40 хоног, 6,000,000 = нийт) → үржүүлбэл 40 дахин хөөрөгдөнө.
-    const d = orderLineDays(o);   // хоногийн дүрэм ГАНЦ газарт (booqable = нийт дүн тул 1)
-    for (const it of (o.items || [])) {
-      const pr = typeof productOf === 'function' ? productOf(it) : null;
-      const q = Number(it.qty) || 0;
-      const lineRev = itemRentLine(it, d);   // багц = N хоногийн тогтмол дүн (түүхэн Booqable: d=1)
-      const put = (nm2, qty2, rev2) => {
-        const k = _normProdName(nm2);
-        if (!k) return;
-        let e = idx.get(k);
-        if (!e) { e = { orders: 0, qty: 0, revenue: 0, _o: null }; idx.set(k, e); }
-        if (e._o !== o) { e.orders++; e._o = o; }   // нэг захиалга нэг л удаа тоологдоно
-        e.qty += qty2; e.revenue += rev2;
-      };
-      // Багц бол бүрэлдэхүүн рүү задална — бодит хөрөнгийн ROI зөв болно
-      if (pr && typeof isPackage === 'function' && isPackage(pr) && typeof packageSplit === 'function') {
-        const bySku = {};
-        for (const c of (pr.bundle_items || [])) {
-          const cp = typeof productBySku === 'function' ? productBySku(c && c.sku) : null;
-          if (cp) bySku[String(cp.sku)] = cp;
-        }
-        const parts = packageSplit(pr, bySku, q, lineRev);
-        if (parts) { parts.forEach(pt => put(pt.name, pt.qty, pt.revenue)); continue; }
-      }
-      put(pr ? pr.name : it.name, q, lineRev);
+    if (!_orderActive(o)) continue;   // цуцалсан/устгасан/ноорог — орлого биш (Дүн шинжилгээтэй ижил)
+    for (const l of earnLinesCached(o)) {
+      const k = _normProdName(l.name);
+      if (!k) continue;
+      let e = idx.get(k);
+      if (!e) { e = { orders: 0, qty: 0, revenue: 0, _o: null }; idx.set(k, e); }
+      if (e._o !== o) { e.orders++; e._o = o; }   // нэг захиалга нэг л удаа тоологдоно
+      e.qty += l.qty; e.revenue += l.revenue;
     }
   }
-  idx.forEach(e => { delete e._o; });
+  idx.forEach(e => { delete e._o; e.revenue = Math.round(e.revenue); });
   return idx;
+}
+/* Барааны үзүүлэлт. from/to = сонгосон хугацаа, today = «авснаас хойш» дүнгийн зааг
+   (ирээдүйн захиалга ОЛСОН мөнгө биш). Захиалга эхэлсэн өдрөөрөө тоологдоно; харин
+   «ажилласан хоног» нь хугацаатай ДАВХЦСАН өдрүүд — сар дамнасан түрээс хуваагдана.
+   ⚠ Нөөц = эзэмшсэн нийт тоо (өртөгтэй ижил суурь). */
+function productIsGood(p) { return !!p && !isService(p) && !isPackage(p) && !/^\s*үйлчилгээ/i.test(String(p.category || '')); }
+function productMetrics(orders, from, to, today) {
+  const D = 86400000, F = Date.parse(from), T = Date.parse(to) + D;
+  const pf = Math.round((T - F) / D);
+  const rows = new Map(), svc = new Map();
+  let periodRev = 0, lifeRev = 0, unknown = 0;
+  for (const o of (orders || [])) {
+    const s = String((o && o.starts_at) || '').slice(0, 10);
+    if (!s || !_orderActive(o)) continue;
+    const inP = s >= from && s <= to, inL = s <= today;
+    const days = Math.max(1, orderRentalDays(o)), S = Date.parse(s);
+    const over = Math.max(0, Math.min(S + days * D, T) - Math.max(S, F)) / D;
+    if (!inP && !inL && !over) continue;
+    for (const l of earnLinesCached(o)) {
+      if (!l.p) { if (inP && !bqIsService(l.name)) unknown += l.revenue; continue; }
+      const good = productIsGood(l.p), m = good ? rows : svc;
+      let e = m.get(l.p.sku);
+      if (!e) { e = { p: l.p, times: 0, qty: 0, rev: 0, unitDays: 0, lifeTimes: 0, lifeRev: 0, _p: null, _l: null }; m.set(l.p.sku, e); }
+      if (inP) { if (e._p !== o) { e.times++; e._p = o; } e.qty += l.qty; e.rev += l.revenue; if (good) periodRev += l.revenue; }
+      if (inL) { if (e._l !== o) { e.lifeTimes++; e._l = o; } e.lifeRev += l.revenue; if (good) lifeRev += l.revenue; }
+      e.unitDays += l.qty * over;
+    }
+  }
+  const fin = m => [...m.values()].map(e => {
+    const stock = Number(e.p.stock) || 0, unit = Number(e.p.cost) || 0, cap = unit * stock;
+    return { sku: e.p.sku, name: e.p.name, cat: String(e.p.category || 'Бусад'), bought: String(e.p.purchase_date || '').slice(0, 10), stock, unit, cap,
+      times: e.times, qty: e.qty, rev: Math.round(e.rev), days: stock ? e.unitDays / stock : null, util: stock ? e.unitDays / (stock * pf) * 100 : null,
+      lifeTimes: e.lifeTimes, lifeRev: Math.round(e.lifeRev), profit: cap > 0 ? Math.round(e.lifeRev - cap) : null, back: cap > 0 ? e.lifeRev / cap * 100 : null };
+  });
+  return { rows: fin(rows), services: fin(svc).filter(x => x.times), periodDays: pf, periodRev: Math.round(periodRev), lifeRev: Math.round(lifeRev), unknown: Math.round(unknown) };
+}
+// Захиалгын задаргааг ОБЪЕКТООР нь санана: захиалга шинээр татагдвал шинэ объект, дүн/бараа өөрчлөгдвөл түлхүүр зөрнө.
+let _earnCache = new WeakMap(), _earnProds = null, _earnAlias = null;
+function earnLinesCached(o) {
+  if (_earnProds !== state.products || _earnAlias !== state.itemAliases) { _earnCache = new WeakMap(); _earnProds = state.products; _earnAlias = state.itemAliases; }
+  const k = [o.total_mnt, o.deposit_mnt, o.starts_at, o.stops_at, o.note].join('|');
+  const hit = _earnCache.get(o);
+  if (hit && hit.k === k && hit.i === o.items) return hit.v;
+  const v = orderEarnLines(o);
+  _earnCache.set(o, { k, i: o.items, v });
+  return v;
 }
 // Индексийг кэшлэнэ. state.appOrders / state.products СОЛИГДОХОД (шинээр
 // оноогдоход) шинэчлэгдэнэ; saveProduct нь массивыг ГАЗАР ДЭЭР нь өөрчилдөг тул
@@ -50150,28 +50204,14 @@ function meventIncome(month) {
     // Барьцаа хассан орлого (буцаадаг өр = орлого биш)
     const paid = orderRevenue(o, 'cash'), total = orderRevenue(o, 'accrual'), days = _orderDays(o);
     let rental = 0;
-    // name/sku → ангилал+орлого. Багц бол бүрэлдэхүүн бүрд тусад нь дуудагдана.
-    const addProd = (nm, sku, rev, qty) => {
-      const cat = catOf({ name: nm, sku });
-      byCat[cat] = (byCat[cat] || 0) + rev;
-      const key = _normProdName(nm || '') || String(sku || '');
-      const pr = byProd[key] || (byProd[key] = { name: nm || key, cat, revenue: 0, unitDays: 0, orders: 0 });
-      pr.revenue += rev; pr.unitDays += qty * days; pr.orders++;
-    };
-    (o.items || []).forEach(it => {
-      const line = itemRentLine(it, days);   // багц = N хоногийн тогтмол дүн
-      if (line <= 0) return;
-      rental += line;
-      // Багц = бүтээгдэхүүний нийлбэр. Ангилал/ROI-г бүрэлдэхүүнээр гаргана —
-      // эс бөгөөс багцын бүтэн дүн өртөггүй нэг мөрөнд суух ба ангилал гажина.
-      const prod = productOf(it);
-      if (prod && isPackage(prod)) {
-        const bySku = {};
-        for (const c of (prod.bundle_items || [])) { const cp = productBySku(c && c.sku); if (cp) bySku[String(cp.sku)] = cp; }
-        const parts = packageSplit(prod, bySku, Number(it.qty) || 0, line);
-        if (parts) { parts.forEach(pt => addProd(pt.name, pt.sku, pt.revenue, pt.qty)); return; }
-      }
-      addProd(it.name, it.sku, line, Number(it.qty) || 0);
+    // Ангилал, барааны дүн = «Барааны үзүүлэлт»-тэй ИЖИЛ (хөнгөлөлт хассан, багц задалсан) — нэг хуудсанд 2 өөр тоо гарахгүй
+    earnLinesCached(o).forEach(l => {
+      if (l.revenue <= 0) return;
+      const cat = catOf({ name: l.name, sku: l.p ? l.p.sku : '' });
+      byCat[cat] = (byCat[cat] || 0) + l.revenue; rental += l.revenue;
+      const key = _normProdName(l.name);
+      const pr = byProd[key] || (byProd[key] = { name: l.name || key, cat, revenue: 0, unitDays: 0, orders: 0 });
+      pr.revenue += l.revenue; pr.unitDays += l.qty * days; pr.orders++;
     });
     paidSum += paid; rentalSum += rental;
     byOrder.push({ no: o.number, customer: o.customer || '—', date: String(o.starts_at || '').slice(0, 10), days, paid, total, rental, status: o.status });
@@ -50179,36 +50219,17 @@ function meventIncome(month) {
   byOrder.sort((a, b) => b.paid - a.paid || b.total - a.total);
   return { orders, byOrder, byCat, byProd, paidSum, rentalSum, count: orders.length };
 }
-// Бараа бүрийн БҮХ ЦАГИЙН түрээсийн орлого (ROI-д) — нэрээр, кэштэй
-function _productLifetimeRev() {
-  const n = (state.appOrders || []).length;
-  if (state._prodLifeRev && state._prodLifeRevN === n) return state._prodLifeRev;
-  const map = {};
-  (state.appOrders || []).forEach(o => {
-    if (!_orderActive(o)) return;
-    const days = _orderDays(o);
-    (o.items || []).forEach(it => {
-      const key = _normProdName(it.name || '');
-      if (!key) return;
-      map[key] = (map[key] || 0) + itemRentLine(it, days);
-    });
-  });
-  state._prodLifeRev = map; state._prodLifeRevN = n;
-  return map;
-}
 // Орлогын 3 задаргаа (ангилал / захиалга / бараа) — HTML
 const REP_ORD_N = 10;
 // Орлогын ангилал: мөр дарахад тэр ангиллын бараанууд нээгдэнэ
 function incomeDonut(mi) {
   const prods = Object.values(mi.byProd).filter(p => p.revenue > 0).sort((a, b) => b.revenue - a.revenue);
-  return donutCard('Орлого ангиллаар', 'Түрээсийн үнээр бодсон тул дээрх орлогоос зөрж болно',
+  return donutCard('Орлого ангиллаар', 'Хөнгөлөлт хассан; хүргэлт, суурилуулалт ороогүй тул дээрх орлогоос зөрж болно',
     Object.entries(mi.byCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([name, v]) => ({ name, val: v, n: 0,
       body: prods.filter(p => p.cat === name).map(p => `<div class="fin-tx"><span class="fin-tx-l">${escapeHtml(p.name)}</span><b class="fin-tx-a">${fmtMoney(p.revenue)}</b></div>`).join('') })),
     'Энэ сард түрээсийн орлого алга.');
 }
 function renderIncomeSections(month, mi) {
-  const [yy, mm] = month.split('-').map(Number);
-  const daysInMonth = new Date(yy, mm, 0).getDate();
   // ── Захиалгаар ── үлдэгдэлтэй нь дээр (их нь эхэнд), дараа нь төлсөн дүнгээр
   const bal = x => Math.max(0, x.total - x.paid);
   const owed = mi.byOrder.filter(x => bal(x) > 0).sort((a, b) => bal(b) - bal(a));
@@ -50223,32 +50244,121 @@ function renderIncomeSections(month, mi) {
     <div class="ro-r ro-th"><span>№</span><span>Харилцагч</span><span class="ro-d">Огноо</span><span class="ro-m ro-t">Нийт</span><span class="ro-m ro-p">Төлсөн</span><span class="ro-m">Үлдэгдэл</span></div>${shown.map(ordRow).join('')}
     ${list.length > REP_ORD_N ? `<button type="button" class="cu-more" id="rep-ord-more">${state._repOrdAll ? 'Хураах ▴' : `Бусад ${list.length - REP_ORD_N} захиалга ▾`}</button>` : ''}` : `<div class="exp-cat-empty">${only ? 'Үлдэгдэлтэй захиалга алга.' : 'Энэ сард захиалга алга.'}</div>`}
   </div>`;
-  // ── Бараа бүрийн үзүүлэлт ──
-  const life = _productLifetimeRev();
-  const prods = Object.values(mi.byProd).sort((a, b) => b.revenue - a.revenue);
-  const prodRows = prods.slice(0, 20).map(p => {
-    const stock = productStockByName(p.name);
-    const util = stock ? Math.min(999, Math.round(p.unitDays / (daysInMonth * stock) * 100)) : null;
-    const pd = productByName(p.name);
-    const cost = pd && Number(pd.cost) > 0 ? Number(pd.cost) : 0;
-    const lifeRev = life[_normProdName(p.name)] || 0;
-    const roi = cost > 0 && stock ? (lifeRev / (cost * stock)) : null;
-    const utilCol = util == null ? 'var(--muted)' : util >= 60 ? 'var(--ok)' : util >= 25 ? 'var(--warn)' : 'var(--danger)';
-    const roiCol = roi == null ? 'var(--muted)' : roi >= 3 ? 'var(--ok)' : roi >= 1 ? 'var(--warn)' : 'var(--danger)';
-    return `<tr style="border-bottom:1px solid var(--border);font-size:12px;">
-      <td style="padding:6px 8px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.name)}<div style="font-size:10px;color:var(--muted);">${escapeHtml(p.cat)}</div></td>
-      <td style="padding:6px 8px;text-align:right;font-weight:700;">${fmtMoney(p.revenue)}</td>
-      <td style="padding:6px 8px;text-align:right;color:var(--muted);">${stock ?? '—'}</td>
-      <td style="padding:6px 8px;text-align:right;color:${utilCol};font-weight:700;">${util == null ? '—' : util + '%'}</td>
-      <td style="padding:6px 8px;text-align:right;color:${roiCol};font-weight:700;">${roi == null ? '—' : roi.toFixed(1) + '×'}</td>
+  return ordCard + productMetricsCard(month);
+}
+/* ── 📦 БАРААНЫ ҮЗҮҮЛЭЛТ (2026-12-31, ҮАХ захирал) ───────────────────────────
+   Зүүн тал = сонгосон хугацаа, баруун тал = авснаас хойш ӨНӨӨДРИЙГ хүртэл (огноо сонгоход хөдлөхгүй). */
+function pmMonthEnd(m) { const [y, mo] = m.split('-').map(Number); return `${m}-${String(new Date(y, mo, 0).getDate()).padStart(2, '0')}`; }
+function pmPrevMonth(m) { const [y, mo] = m.split('-').map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`; }
+function pmAddDays(d, n) { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return dateStr(x); }
+// Хугацаа → {from,to,prev:{from,to,label}|null}. Явж буй хугацаа ӨНӨӨДРӨӨР таслагдана.
+function pmPeriod(sel, month, today, first) {
+  const s = sel || { k: 'm' };
+  const cap = (f, t) => (f <= today && t > today) ? today : t;
+  const mon = (m) => ({ from: m + '-01', to: cap(m + '-01', pmMonthEnd(m)) });
+  const prevMon = (m) => { const q = pmPrevMonth(m); return { from: q + '-01', to: pmMonthEnd(q), label: `${Number(q.slice(5))}-р сард` }; };
+  if (s.k === 'pm') { const q = pmPrevMonth(month); return { ...mon(q), prev: prevMon(q) }; }
+  if (s.k === 'y') { const y = Number(month.slice(0, 4)); return { from: `${y}-01-01`, to: cap(`${y}-01-01`, `${y}-12-31`), prev: { from: `${y - 1}-01-01`, to: `${y - 1}-12-31`, label: `${y - 1} онд` } }; }
+  if (s.k === 'all') return { from: first && first < today ? first : today, to: today, prev: null };
+  if (s.k === 'c' && /^\d{4}-\d{2}-\d{2}$/.test(s.from || '') && /^\d{4}-\d{2}-\d{2}$/.test(s.to || '')) {
+    const a = s.from <= s.to ? s.from : s.to, b = s.from <= s.to ? s.to : s.from;
+    const n = Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
+    return { from: a, to: b, prev: { from: pmAddDays(a, -n), to: pmAddDays(a, -1), label: `өмнөх ${n} хоногт` } };
+  }
+  return { ...mon(month), prev: prevMon(month) };
+}
+function pmFirstDay(orders) { return (orders || []).reduce((a, o) => { const s = String((o && o.starts_at) || '').slice(0, 10); return s && _orderActive(o) && (!a || s < a) ? s : a; }, ''); }
+const PM_SORTS = { name: r => r.name, times: r => r.times, rev: r => r.rev, days: r => r.days, lifeTimes: r => r.lifeTimes, lifeRev: r => r.lifeRev, cap: r => r.cap || null, profit: r => r.profit, back: r => r.back };
+function pmSorted(rows, key, asc) {
+  const f = PM_SORTS[key] || PM_SORTS.rev, sg = asc ? 1 : -1;
+  return rows.slice().sort((a, b) => {
+    const x = f(a), y = f(b);
+    if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;   // мэдээлэлгүй нь үргэлж доор
+    return (typeof x === 'string' ? x.localeCompare(y, 'mn') : x - y) * sg || b.rev - a.rev;
+  });
+}
+const PM_SHOW = 10;
+function productMetricsCard(month) {
+  const today = todayStr(), orders = state.appOrders || [];
+  const first = pmFirstDay(orders), sel = state.pmSel || { k: 'm' };
+  const per = pmPeriod(sel, month, today, first);
+  const M = productMetrics(orders, per.from, per.to, today);
+  const prev = per.prev ? new Map(productMetrics(orders, per.prev.from, per.prev.to, today).rows.map(r => [r.sku, r.rev])) : null;
+  const sort = state.pmSort || { k: 'rev', asc: false };
+  const rows = pmSorted(M.rows.filter(r => r.times || r.days > 0), sort.k, sort.asc);
+  const cur = month === today.slice(0, 7), firstM = first.slice(0, 7);
+  const chip = (k, l) => `<button type="button" class="btn pmx-chip${sel.k === k ? ' on' : ''}" data-pm-per="${k}" aria-pressed="${sel.k === k}">${l}</button>`;
+  const th = (k, l, g) => `<th class="${g || ''}"><button type="button" class="pmx-th ui-raw" data-pm-sort="${k}">${l}${sort.k === k ? (sort.asc ? ' ↑' : ' ↓') : ''}</button></th>`;
+  const sgn = n => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtMoneyShort(Math.abs(n));
+  const row = r => {
+    const c = r.back == null ? '' : r.back >= 100 ? 'pmx-ok' : 'pmx-bad';
+    const early = firstM && r.bought && r.bought.slice(0, 7) < firstM;
+    return `<tr data-pm-open="${escapeHtml(r.sku)}" tabindex="0">
+      <td class="pmx-n"><b>${escapeHtml(r.name)} ›</b><small>${r.stock} ш${r.bought ? ` · ${r.bought.slice(0, 7)}-д авсан${early ? ' *' : ''}` : ' · авсан огноогүй'}</small></td>
+      <td class="pmx-a" data-l="Түрээслэгдсэн">${r.times} удаа</td>
+      <td class="pmx-a" data-l="Олсон"><b>${fmtMoney(r.rev)}</b>${prev ? `<small>${per.prev.label} ${fmtMoneyShort(prev.get(r.sku) || 0)}</small>` : ''}</td>
+      <td class="pmx-a" data-l="Нэг ширхэг нь ажилласан">${r.days == null ? '—' : `${r.days.toFixed(1)} хоног<small>${M.periodDays} хоногоос · ${Math.round(r.util)}%</small>`}</td>
+      <td class="pmx-b" data-l="Авснаас хойш">${r.lifeTimes} удаа</td>
+      <td class="pmx-b" data-l="Нийт олсон"><b>${fmtMoneyShort(r.lifeRev)}</b></td>
+      <td class="pmx-b" data-l="Авсан үнэ">${r.cap ? fmtMoneyShort(r.cap) : 'бүртгээгүй'}</td>
+      <td class="pmx-b ${c}" data-l="Олсон − авсан үнэ"><b>${r.profit == null ? '—' : sgn(r.profit)}</b></td>
+      <td class="pmx-b ${c}" data-l="Өртгөө нөхсөн"><b>${r.back == null ? '—' : `${(r.back / 100).toFixed(1)} дахин`}</b>${r.back == null ? '' : `<small>${Math.round(r.back)}%</small>`}${r.back == null ? '' : `<progress class="pmx-bar" max="100" value="${Math.max(0, Math.min(100, Math.round(r.back)))}"></progress>`}</td>
     </tr>`;
-  }).join('');
-  const prodCard = `<div style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:14px;background:var(--panel);overflow-x:auto;">
-    <div style="font-weight:800;font-size:13px;margin-bottom:4px;">📦 Барааны үзүүлэлт — ${month}</div>
-    <div style="font-size:10.5px;color:var(--muted);margin-bottom:10px;">Ашиглалт % = түрээслэгдсэн нэгж-хоног ÷ (сарын хоног × нөөц). ROI× = бүх цагийн орлого ÷ (өртөг × нөөц).</div>
-    ${prods.length ? `<table style="width:100%;border-collapse:collapse;min-width:440px;"><thead><tr style="font-size:10.5px;color:var(--muted);text-align:right;"><th style="padding:4px 8px;text-align:left;">Бараа</th><th style="padding:4px 8px;">Түрээс (сар)</th><th style="padding:4px 8px;">Нөөц</th><th style="padding:4px 8px;">Ашиглалт</th><th style="padding:4px 8px;">ROI</th></tr></thead><tbody>${prodRows}</tbody></table>${prods.length > 20 ? `<div style="color:var(--muted);font-size:11px;margin-top:8px;">…бусад ${prods.length - 20} бараа (Excel-д бүгд орно)</div>` : ''}` : '<div style="color:var(--muted);font-size:12px;padding:8px 0;">Энэ сард бараа түрээслэгдээгүй.</div>'}
+  };
+  const shown = state.pmAll ? rows : rows.slice(0, PM_SHOW);
+  const svc = M.services.map(x => `${escapeHtml(x.name)} ${x.times} удаа, ${fmtMoneyShort(x.rev)}`).join(' · ');
+  return `<div class="pmx-card">
+    <div class="dd-h">📦 Барааны үзүүлэлт</div>
+    <div class="pmx-chips">${chip('m', cur ? 'Энэ сар' : month)}${chip('pm', cur ? 'Өнгөрсөн сар' : pmPrevMonth(month))}${chip('y', cur ? 'Энэ жил' : month.slice(0, 4) + ' он')}${chip('all', 'Бүх цаг')}
+      <span class="pmx-dates${sel.k === 'c' ? ' on' : ''}"><input type="date" class="ui-raw" data-pm-from value="${per.from}" aria-label="Эхлэх өдөр"> → <input type="date" class="ui-raw" data-pm-to value="${per.to}" aria-label="Дуусах өдөр"></span></div>
+    <div class="dd-kpis"><div class="dd-k"><b>${fmtMoneyShort(M.periodRev)}</b><span>Сонгосон хугацаанд бараанаас олсон</span></div><div class="dd-k"><b>${fmtMoneyShort(M.lifeRev)}</b><span>Бүртгэл эхэлснээс (${firstM || '—'}) хойш олсон</span></div><div class="dd-k"><b>${rows.length}</b><span>Түрээслэгдсэн барааны нэр төрөл</span></div></div>
+    ${rows.length ? `<div class="pmx-wrap"><table class="pmx-table"><thead><tr class="pmx-g"><th></th><th class="pmx-a" colspan="3">Сонгосон хугацаа: ${per.from} → ${per.to}</th><th class="pmx-b" colspan="5">Авснаас хойш, өнөөдрийг хүртэл</th></tr>
+      <tr>${th('name', 'Бараа')}${th('times', 'Түрээслэгдсэн', 'pmx-a')}${th('rev', 'Олсон', 'pmx-a')}${th('days', 'Нэг ширхэг нь ажилласан', 'pmx-a')}${th('lifeTimes', 'Түрээслэгдсэн', 'pmx-b')}${th('lifeRev', 'Нийт олсон', 'pmx-b')}${th('cap', 'Авсан үнэ', 'pmx-b')}${th('profit', 'Олсон − авсан үнэ', 'pmx-b')}${th('back', 'Өртгөө нөхсөн (ROI)', 'pmx-b')}</tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>
+      ${rows.length > PM_SHOW ? `<button type="button" class="btn pmx-more" data-pm-all>${state.pmAll ? 'Хураах' : `Бүх ${rows.length} барааг харах`}</button>` : ''}` : '<div class="dd-empty">Энэ хугацаанд бараа түрээслэгдээгүй.</div>'}
+    ${svc ? `<div class="dd-hint">🛠 Үйлчилгээ (бараа биш тул тусад нь): ${svc}</div>` : ''}
+    ${M.unknown > 0 ? `<div class="dd-hint">⚠ Каталогийн бараатай таараагүй мөр: ${fmtMoneyShort(M.unknown)} (дээрх дүнд ороогүй)</div>` : ''}
+    <div class="dd-hint">Мөр дээр дарвал тухайн барааны захиалгууд гарна. Багана дарж эрэмбэлнэ. Олсон дүнд хөнгөлөлт хасагдсан; хүргэлт, суурилуулалт, барьцаа ороогүй. «Олсон − авсан үнэ»-д цалин, засвар, тээврийн зардал хасагдаагүй.<br>* ${firstM || 'Бүртгэл эхлэх'}-ээс өмнө авсан: түүнээс өмнөх түрээс бүртгэлгүй тул жинхэнэ олсон нь үүнээс их байж болно.</div>
   </div>`;
-  return ordCard + prodCard;
+}
+// Мөр дээр дарахад: тоо яг ямар захиалгуудаас гарсныг харуулна (ижил `earnLinesCached`).
+function pmOrderRows(orders, sku, from, to) {
+  const out = [];
+  (orders || []).forEach(o => {
+    const s = String((o && o.starts_at) || '').slice(0, 10);
+    if (!s || s < from || s > to || !_orderActive(o)) return;
+    const ls = earnLinesCached(o).filter(l => l.p && l.p.sku === sku);
+    if (ls.length) out.push({ no: o.number, date: s, customer: o.customer || '—', days: Math.max(1, orderRentalDays(o)), qty: ls.reduce((a, l) => a + l.qty, 0), list: ls.reduce((a, l) => a + l.list, 0), rev: ls.reduce((a, l) => a + l.revenue, 0) });
+  });
+  return out.sort((a, b) => b.date.localeCompare(a.date));
+}
+function openPmOrders(sku) {
+  const p = productBySku(sku); if (!p) return;
+  const today = todayStr(), month = state.reportMonth || today.slice(0, 7), orders = state.appOrders || [];
+  const per = pmPeriod(state.pmSel, month, today, pmFirstDay(orders));
+  const rows = pmOrderRows(orders, sku, per.from, per.to), sum = rows.reduce((a, r) => a + r.rev, 0), list = rows.reduce((a, r) => a + r.list, 0);
+  document.getElementById('pm-ord-modal')?.remove();
+  const modal = document.createElement('div'); modal.className = 'modal-bg open'; modal.id = 'pm-ord-modal';
+  modal.innerHTML = `<div class="modal hp-modal"><div class="hp-head"><h2>📦 ${escapeHtml(p.name)}</h2><button class="btn hp-x" id="pm-ord-x" aria-label="Хаах">✕</button></div>
+    <div class="hp-sum"><span>📅 ${per.from} → ${per.to}</span><span>Захиалга <b>${rows.length}</b></span><span>Үндсэн үнээр <b>${fmtMoney(Math.round(list))}</b></span><span>Бодит олсон <b class="hp-tot">${fmtMoney(Math.round(sum))}</b></span></div>
+    <div class="hp-hint">Үндсэн үнээр = тоо × өдрийн үнэ × хоног. Бодит олсон = захиалгад өгсөн хөнгөлөлтийг хассан дүн.</div>
+    <div class="pr-wrap"><table class="pr-table hp-table"><thead><tr><th>№</th><th class="pmx-l">Огноо</th><th class="pmx-l">Харилцагч</th><th>Тоо</th><th>Хоног</th><th class="pmx-lst">Үндсэн үнээр</th><th>Бодит олсон</th></tr></thead><tbody>${rows.map(r => `<tr><td class="hp-no">#${escapeHtml(String(r.no ?? '—'))}</td><td>${r.date}</td><td class="hp-cust">${escapeHtml(r.customer)}</td><td class="hp-n">${r.qty}</td><td class="hp-n">${r.days}</td><td class="hp-n pmx-lst">${fmtMoney(Math.round(r.list))}</td><td class="hp-n"><b>${fmtMoney(Math.round(r.rev))}</b></td></tr>`).join('') || '<tr><td colspan="7" class="hp-empty">Энэ хугацаанд эхэлсэн захиалга алга</td></tr>'}</tbody></table></div></div>`;
+  document.body.appendChild(modal);
+  modal.querySelector('#pm-ord-x').onclick = () => modal.remove();
+  modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+}
+function bindProductMetrics() {
+  document.querySelectorAll('[data-pm-per]').forEach(b => b.onclick = () => { state.pmSel = { k: b.dataset.pmPer }; state.pmAll = false; render(); });
+  const f = document.querySelector('[data-pm-from]'), t = document.querySelector('[data-pm-to]');
+  if (f && t) f.onchange = t.onchange = () => { if (f.value && t.value) { state.pmSel = { k: 'c', from: f.value, to: t.value }; render(); } };
+  document.querySelectorAll('[data-pm-sort]').forEach(b => b.onclick = () => {
+    const k = b.dataset.pmSort, c = state.pmSort || { k: 'rev', asc: false };
+    state.pmSort = { k, asc: c.k === k ? !c.asc : k === 'name' }; render();
+  });
+  const all = document.querySelector('[data-pm-all]'); if (all) all.onclick = () => { state.pmAll = !state.pmAll; render(); };
+  document.querySelectorAll('[data-pm-open]').forEach(r => {
+    r.onclick = () => openPmOrders(r.dataset.pmOpen);
+    r.onkeydown = e => { if (e.key === 'Enter') openPmOrders(r.dataset.pmOpen); };
+  });
 }
 /* 🔒 БАРЬЦАА, СУУТГАЛ (2026-11-05, CEO: «хаягдаад байна»). ⚠ 2026-12-30-аас Дүн шинжилгээнд ГАРАХГҮЙ (ҮАЗ).
    Суутгасан мөнгө ашгийн орлогод орсон (`finMonthIncome.dedInc`) — энд нэрээр нь:
@@ -51333,6 +51443,7 @@ function attachReportsHandlers() {
   document.querySelectorAll('[data-rep-fin]').forEach(b => b.onclick = () => openExpenseModal(b.dataset.repFin));
   document.querySelectorAll('[data-rep-ord]').forEach(b => b.onclick = () => { state._repOrd = b.dataset.repOrd; state._repOrdAll = false; render(); });
   const ordMore = document.getElementById('rep-ord-more'); if (ordMore) ordMore.onclick = () => { state._repOrdAll = !state._repOrdAll; render(); };
+  bindProductMetrics();
   // 🔁 Сар хооронд шилжсэн зардал — эвх/задал + мөр дээр дарж дэлгэрэнгүй
   /* ⚠ Эвх/задал нь `style.display`-ээр БИШ `.open` класаар — хаалттай төрх нь
      `.fsh-detail`-ийн CSS-д байдаг тул inline style уншиж «нээлттэй эсэх»-ийг
@@ -53121,27 +53232,15 @@ function incomeOrdersSheet(month, mi) {
       { v: Math.max(0, x.total - x.paid), t: 'Number', s: 'money' },
     ]).concat([[{ v: '', t: 'String' }, { v: 'НИЙТ', t: 'String', s: 'grp' }, { v: '', t: 'String' }, { v: '', t: 'String' }, { v: mi.rentalSum, t: 'Number', s: 'grpMoney' }, { v: mi.paidSum, t: 'Number', s: 'grpMoney' }, { v: '', t: 'String' }, { v: '', t: 'String' }]]) };
 }
-function productMetricsSheet(month, mi) {
-  const [yy, mm] = month.split('-').map(Number);
-  const daysInMonth = new Date(yy, mm, 0).getDate();
-  const life = _productLifetimeRev();
-  const prods = Object.values(mi.byProd).sort((a, b) => b.revenue - a.revenue);
-  return { name: 'Барааны үзүүлэлт', columns: [180, 150, 130, 70, 80, 120, 70],
-    head: ['Бараа', 'Ангилал', 'Түрээс (сар)', 'Нөөц', 'Ашиглалт%', 'Нэгж өртөг', 'ROI×'],
-    rows: prods.map(p => {
-      const stock = productStockByName(p.name);
-      const util = stock ? Math.min(999, Math.round(p.unitDays / (daysInMonth * stock) * 100)) : '';
-      const pd = productByName(p.name);
-      const cost = pd && Number(pd.cost) > 0 ? Number(pd.cost) : 0;
-      const lifeRev = life[_normProdName(p.name)] || 0;
-      const roi = cost > 0 && stock ? (lifeRev / (cost * stock)) : '';
-      return [
-        { v: p.name, t: 'String' }, { v: p.cat, t: 'String' }, { v: p.revenue, t: 'Number', s: 'money' },
-        { v: stock ?? '', t: stock == null ? 'String' : 'Number' }, { v: util === '' ? '' : util, t: util === '' ? 'String' : 'Number' },
-        { v: cost || '', t: cost ? 'Number' : 'String', s: cost ? 'money' : undefined },
-        { v: roi === '' ? '' : Number(roi.toFixed(1)), t: roi === '' ? 'String' : 'Number' },
-      ];
-    }) };
+function productMetricsSheet(month) {
+  const today = todayStr(), per = pmPeriod({ k: 'm' }, month, today, '');
+  const rows = pmSorted(productMetrics(state.appOrders || [], per.from, per.to, today).rows.filter(r => r.times || r.days > 0), 'rev', false);
+  const n = (v, st) => v == null || v === '' ? { v: '', t: 'String' } : { v, t: 'Number', s: st };
+  return { name: 'Барааны үзүүлэлт', columns: [180, 150, 60, 90, 120, 110, 90, 90, 120, 120, 130, 90],
+    head: ['Бараа', 'Ангилал', 'Тоо', 'Сард түрээс (удаа)', 'Сард олсон', '1 ш ажилласан хоног', 'Ашиглалт%', 'Нийт түрээс (удаа)', 'Нийт олсон', 'Авсан үнэ', 'Олсон − авсан үнэ', 'Нөхсөн%'],
+    rows: rows.map(r => [{ v: r.name, t: 'String' }, { v: r.cat, t: 'String' }, n(r.stock), n(r.times), n(r.rev, 'money'),
+      n(r.days == null ? null : Number(r.days.toFixed(1))), n(r.util == null ? null : Math.round(r.util)), n(r.lifeTimes), n(r.lifeRev, 'money'),
+      n(r.cap || null, 'money'), n(r.profit, 'money'), n(r.back == null ? null : Math.round(r.back))]) };
 }
 function expenseSheet(month, wantBr, brLabel) {
   let base = (state.financeRequests || []).filter(r => r.status !== 'deleted').map(financeAsTask);
@@ -53175,7 +53274,7 @@ function exportAllReports() {
     incomeCatSheet(month, mi),
     incomeOrdersSheet(month, mi),
     expenseSheet(month, wantBr, brLabel),
-    productMetricsSheet(month, mi),
+    productMetricsSheet(month),
   ];
   exportXlsSheets(sheets, `Чимун-тайлан-${month}.xls`);
   showToast(`${month} сарын бүх тайлан Excel-д татагдлаа`, 'success');

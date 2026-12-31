@@ -7840,6 +7840,9 @@ details[open] .sc-adv-sum::before { content:'▾ '; }
 /* Давхар импортын модал — бүлэг = нэг банкны мөр, дотор нь үлдэх/устах */
 .di-g { border-bottom: 1px solid var(--border); padding: var(--space-2) var(--space-3); }
 .di-g:last-child { border-bottom: 0; }
+.di-sec { padding: var(--space-2) var(--space-3); background: var(--panel-hover); font-size: var(--fs-sm); color: var(--text-soft); }
+.no-date-err { color: var(--danger); font-size: var(--fs-sm); }
+.no-bad { border-color: var(--danger); }
 .di-g-h { font-size: var(--fs-xs); color: var(--ok); margin-bottom: 4px; line-height: 1.35; }
 .di-row { display: flex; align-items: center; gap: var(--space-2);
   font-size: var(--fs-sm); padding: 3px 0; cursor: pointer; }
@@ -12331,3 +12334,14 @@ select.no-asar-len {
 .outg-q { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .outg-r { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; min-height: 40px; padding: var(--space-2) var(--space-3); border: none; border-top: 1px solid var(--border); background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
 .outg-r > span:last-child { white-space: nowrap; color: var(--muted); }
+
+/* ═══ НӨАТ тайлан — утсанд багтана (2026-12-30) ═══ */
+.vat-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.vat-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.vat-num { font-size: var(--fs-xl); font-weight: 800; margin-top: 3px; }
+@media (max-width: 720px) {
+  .vat-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .vat-two { grid-template-columns: minmax(0, 1fr); }
+  .vat-two > div { overflow-x: auto; }
+  .vat-num { font-size: var(--fs-lg); }
+}

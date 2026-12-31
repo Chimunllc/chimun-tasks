@@ -3613,6 +3613,12 @@ body {
 .notif-item:not(.unread) .notif-body { opacity: .65; }
 .notif-sub { font-size: var(--fs-sm); color: var(--text); line-height: 1.4; }
 .notif-icon.order, .notif-icon.order_web { background: var(--ok-soft); color: var(--ok); }
+.notif-icon.upd { background: var(--primary-soft); color: var(--primary); font-size: var(--fs-lg); }
+.upd-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.upd-list li { padding: var(--space-2) 0; border-top: 1px dashed var(--border); font-size: var(--fs-sm); line-height: 1.4; color: var(--text); }
+.upd-list li b { display: block; color: var(--primary); }
+.upd-more { display: block; margin-top: var(--space-1); color: var(--muted); }
+.upd-link { margin-top: var(--space-1); font-size: var(--fs-sm); font-weight: 600; color: var(--primary); }
 
 /* ═══ CEO Dashboard ═══ */
 .dashboard {

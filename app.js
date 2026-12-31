@@ -685,6 +685,7 @@ async function checkBuild(force) {
   if (!_build) _build = srv;                                          // эхний удаа = миний хувилбар
   _buildNew = buildIsNewer(_build, srv) ? srv : null;
   renderVerChip();
+  loadUpdNotes(srv);     // await биш — «юу өөрчлөгдсөн» жагсаалт хувилбарын шалгалтыг саатуулахгүй
   return _buildNew;
 }
 // Цэсийн мөрд бүтэн шошго: «өнөөдөр 14:22» / «9/11 18:40». Мэдэгдэхгүй бол ''.
@@ -1065,7 +1066,7 @@ function notifStale(n, ctx) {
     const o = ctx.orders.get(id.startsWith('ord-new-') ? id.slice(8) : id.slice(19, -11));
     if (!o) return false;
     const st = String(o.status || '');
-    if (id.startsWith('ord-new-')) return ['deleted', 'canceled', 'cancelled'].includes(st);
+    if (id.startsWith('ord-new-')) return newOrderNotifDone(o, ctx.today);
     const stop = String(o.stops_at || '').slice(0, 10);
     return !ORDER_RET_PENDING.includes(st) || !stop || stop >= ctx.today;
   }
@@ -1080,11 +1081,17 @@ function notifStale(n, ctx) {
   if (/^(assigned|overdue|today|unlock)-/.test(id)) return t.status === 'done' || t.status === 'declined';
   return false;
 }
+// Шинэ захиалгын мэдэгдэл хэрэггүй болсон уу (ЦЭВЭР): цуцлагдсан, бараа нь гарсан/дууссан, эсвэл эхлэх өдөр нь өнгөрсөн
+function newOrderNotifDone(o, today) {
+  const start = String(o.starts_at || '').slice(0, 10);
+  return !['draft', 'booked', 'cleaned'].includes(orderStatusFamily(o.status)) || !!(start && start < today);
+}
 function pruneNotifications() {
   const ctx = { today: todayStr(), now: Date.now(),
     tasks: new Map((state.tasks || []).map(t => [t.id, t])),
     orders: new Map((state.appOrders || []).map(o => [String(o.id), o])) };
-  const keep = state.notifications.filter(n => !notifStale(n, ctx));
+  // Захиалга бүрээр гардаг байсан «буцаах хугацаа хэтэрсэн» мөрүүд → нэг нэгтгэсэн мөр (`ord-late-<өдөр>`)
+  const keep = state.notifications.filter(n => !notifStale(n, ctx) && !String(n.id).startsWith('ord-overdue-return-'));
   if (keep.length === state.notifications.length) return;
   state.notifications = keep;
   saveNotifications();
@@ -1138,7 +1145,7 @@ function generateOrderNotifications() {
     .filter(x => x.ts >= now - NOTIF_KEEP_MS && !['deleted', 'canceled', 'cancelled'].includes(String(x.o.status || '')));
   if (!recent.length) return;
   const fresh = recent.filter(({ o, ts }) => !had.has(String(o.id)) && !have.has('ord-new-' + o.id)
-    && !(o.created_by && samePerson(o.created_by, state.me)) && !(first && ts < now - 24 * 60 * 60 * 1000));
+    && !newOrderNotifDone(o, todayStr()) && !(o.created_by && samePerson(o.created_by, state.me)) && !(first && ts < now - 24 * 60 * 60 * 1000));
   cacheSet(key, JSON.stringify([...new Set([...recent.map(x => String(x.o.id)), ...had])].slice(0, 500)));
   if (!fresh.length) return;
   state.notifications = fresh.map(({ o, ts }) => {
@@ -1272,6 +1279,8 @@ function generateNotifications() {
         const lastTs = lastSeen[`act-${t.id}`] || 0;
         if (a.timestamp <= lastTs) continue;
         if (a.action === 'status_changed') {
+          if (a.details?.to === 'in_progress') continue;                                // «эхлэсэн» — хийх зүйлгүй мэдээ
+          if (a.details?.to === 'done' && isCreator && needsRating(t)) continue;        // доорх үнэлгээний мөр үүнийг хэлнэ
           const statusNames = { open:'дахин нээгдсэн', in_progress:'эхлэсэн', done:'дуусгасан', declined:'татгалзсан' };
           const verb = statusNames[a.details?.to] || a.details?.to || 'өөрчилсөн';
           const reason = a.details?.reason ? ` (${a.details.reason})` : '';
@@ -1322,7 +1331,7 @@ function generateNotifications() {
     if (doneTs < Date.now() - NOTIF_KEEP_MS) return;
     const nid = `rate-pending-${t.id}`;
     if (!seen.has(nid)) {
-      newOnes.push({ id: nid, type: 'assigned', taskId: t.id, msg: `★ Үнэлгээ өгнө үү: ${t.title} (${memberName(t.assignee)})`, ts: Math.min(doneTs, Date.now()), read: false });
+      newOnes.push({ id: nid, type: 'assigned', taskId: t.id, msg: `★ ${memberName(t.assignee)} дуусгасан, үнэлгээ өгнө үү: ${t.title}`, ts: Math.min(doneTs, Date.now()), read: false });
     }
   });
 
@@ -1349,18 +1358,14 @@ function generateNotifications() {
     }
   });
 
-  // 7. ЗАХИАЛГА БУЦААХ ХУГАЦАА ХЭТЭРСЭН — түрээслэгдсэн атлаа буцаах огноо өнгөрсөн (бараа буцаж ирээгүй = нөөц алдагдал).
-  //    Зөвхөн захиалга удирдагчид (CEO / эвент-захиалгын менежер) идэвхтэй сануулна — самбар нээхийг хүлээхгүй.
-  if (typeof canManageOrders === 'function' && canManageOrders()) {
-    (state.appOrders || []).forEach(o => {
-      if (!ORDER_RET_PENDING.includes(String(o.status || ''))) return;
-      const stop = String(o.stops_at || '').slice(0, 10);
-      if (!stop || stop >= today) return;
-      const nid = `ord-overdue-return-${o.id}-${today}`;
-      if (!seen.has(nid)) {
-        newOnes.push({ id: nid, type: 'overdue', orderNo: String(o.number ?? ''), msg: `⏰ Буцаах хугацаа хэтэрсэн: захиалга #${o.number ?? ''}${o.customer ? ' — ' + o.customer : ''} (${stop})`, ts: Date.now(), read: false });
-      }
-    });
+  // 7. ХУГАЦАА ХЭТЭРСЭН ЗАХИАЛГА — өдөрт НЭГ нэгтгэсэн мөр (захиалга бүрээр биш). Тоо = захиалгын «Хугацаа хэтэрсэн» таб.
+  if (canSeeLateOrdersNotif() && (state.appOrders || []).length) {
+    const x = lateOrdersNotif(state.appOrders.map(appOrderView), today), old = state.notifications.find(n => String(n.id).startsWith('ord-late-'));
+    if (!x) { if (old) { state.notifications = state.notifications.filter(n => n !== old); saveNotifications(); renderNotifications(); } }
+    else if (!old || old.id !== `ord-late-${today}` || x.n > old.n) {
+      state.notifications = state.notifications.filter(n => n !== old);
+      newOnes.push({ id: `ord-late-${today}`, type: 'overdue', n: x.n, msg: x.msg, sub: x.sub, ts: Date.now(), read: false });
+    } else if (x.n !== old.n || x.sub !== old.sub) { Object.assign(old, x); saveNotifications(); renderNotifications(); }
   }
 
   // 8. ⭐ СУУРИЛУУЛАЛТ ДҮГНЭЭГҮЙ (2026-12-25, COO) — менежерт захиалга бүрд НЭГ удаа. Дүгнээгүй бол оноо бүтэн хэвээр.
@@ -1379,18 +1384,106 @@ function generateNotifications() {
     if (window._chimunNotify) {
       newOnes.slice(0, 3).forEach(n => { // максимум 3 нэг дор
         if (n.type === 'assigned' || n.type === 'overdue') {
-          const title = n.type === 'assigned' ? 'Шинэ ажил оноогдсон' : 'Ажил хоцорсон';
+          const title = notifPopupTitle(n.id);
           window._chimunNotify(title, n.msg, { taskId: n.taskId, tag: n.id });
         }
       });
     }
   }
 }
+// Компьютерын мэдэгдлийн гарчиг (ЦЭВЭР) — өмнө нь үнэлгээ, зардал, тодруулга бүгд «Шинэ ажил оноогдсон» гэж гардаг байв
+function notifPopupTitle(id) {
+  const x = String(id || '');
+  return x.startsWith('assigned-') ? 'Шинэ ажил оноогдсон' : x.startsWith('overdue-') ? 'Ажил хоцорсон'
+    : x.startsWith('ord-late-') ? 'Хугацаа хэтэрсэн захиалга' : x.startsWith('rate-') ? 'Үнэлгээ хүлээж байна'
+    : x.startsWith('myexp-') ? 'Ангилах зардал' : 'Ажлын мэдээ';
+}
+function canSeeLateOrdersNotif() { return canSeeOrders() && (canManageOrders() || canSeeDashMgrBlocks()); }
+// Нэгтгэсэн мөр (ЦЭВЭР). ⚠ Бүлэг нь захиалгын 'late' табынхтай ИЖИЛ байх ёстой (дарахад тэр таб нээгдэнэ).
+function lateOrdersNotif(orders, today) {
+  let over = 0, np = 0;
+  (orders || []).forEach(o => { const g = orderTimeGroup(o, today); if (g === 'over') over++; else if (g === 'notpick') np++; });
+  if (!over && !np) return null;
+  return { n: over + np, msg: `Хугацаа хэтэрсэн захиалга: ${over + np}`,
+    sub: [over ? `буцаж ирээгүй ${over}` : '', np ? `ирж аваагүй ${np}` : ''].filter(Boolean).join(' · ') };
+}
+// Хонхны бүлэг (ЦЭВЭР): хийх зүйл · шинэ захиалга · ажлын мэдээ
+function notifGroupOf(n) {
+  const id = String((n && n.id) || '');
+  if (id.startsWith('ord-new-')) return 'order';
+  return /-act-/.test(id) && !/^(assigned|overdue|today|unlock|rate)-/.test(id) && !/^❓/.test(String(n.msg || '')) ? 'news' : 'todo';
+}
+
+/* ⟳ ERP-ИЙН ШИНЭЧЛЭЛ — «юу өөрчлөгдсөн бэ» (2026-12-31, COO: «ямар апдейт ороод байгааг мэдэж чадахгүй байна»).
+   Эх сурвалж = main-ийн commit-ийн гарчиг (нийтийн репо, токенгүй) — хүн гараар жагсаалт хөтлөхгүй, мартагдахгүй.
+   ⚠ Токенгүй хүсэлт оффисын нэг IP-д цагт 60: ЗӨВХӨН аппын хувилбар солигдоход татаж, локалд хадгална.
+   ⚠ Commit нь Pages-д тарахаас өмнө харагддаг → серверийн хувилбарын цагаас хойшхыг ГАРГАХГҮЙ.
+   Харах хүн = менежерээс дээш (`canSeeDashMgrBlocks`). Утас дуугаргахгүй. Унавал чимээгүй — хонх хэвийн ажиллана. */
+const UPD_API = 'https://api.github.com/repos/Chimunllc/chimun-tasks/commits';
+const UPD_KEY = 'updNotes', UPD_RETRY_MS = 15 * 60000;
+let _updTryAt = 0;
+const _updOpen = new Set();
+// Commit-ууд → [{ts, area, text, more[]}] шинэ нь эхэнд (ЦЭВЭР). Кирилл гарчиггүй (техникийн) commit орохгүй.
+function parseUpdNotes(rows, maxTs) {
+  const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+  return (Array.isArray(rows) ? rows : []).map(c => {
+    const ci = (c && c.commit) || {}, lines = String(ci.message || '').split('\n').map(x => x.trim());
+    const head = lines[0].replace(/\s*\(#\d+\)$/, ''), ts = Date.parse((ci.committer || {}).date || '');
+    if (!ts || (maxTs && ts > maxTs) || !/[а-яөүё]/i.test(head)) return null;
+    const m = /^([^:]{2,40}):\s+(.+)$/.exec(head);
+    const more = lines.slice(1).filter(x => /^[-•*]\s+/.test(x) && /[а-яөүё]/i.test(x)).map(x => cap(x.replace(/^[-•*]\s+/, '').replace(/[`*]/g, ''))).slice(0, 8);
+    return { ts, area: m ? m[1] : '', text: cap(m ? m[2] : head).slice(0, 300), more };
+  }).filter(Boolean).sort((a, b) => b.ts - a.ts);
+}
+function updNotesLoad() { try { const d = JSON.parse(localStorage.getItem(UPD_KEY) || 'null'); return d && Array.isArray(d.items) ? d : null; } catch (e) { return null; } }
+function updReadMap() { try { return JSON.parse(localStorage.getItem('updRead-' + state.me) || '{}') || {}; } catch (e) { return {}; } }
+// Өдрөөр бүлэглэнэ (ЦЭВЭР): [{day, ts, items, unread}] сүүлийн 7 хоног. Анх удаа (read хоосон) зөвхөн хамгийн сүүлийн өдөр «шинэ».
+function updDays(items, read, now) {
+  const by = new Map(), first = !Object.keys(read || {}).length;
+  (items || []).filter(x => x.ts >= now - NOTIF_KEEP_MS).forEach(x => { const d = ubDay(x.ts); if (!by.has(d)) by.set(d, []); by.get(d).push(x); });
+  const days = [...by.keys()].sort().reverse();
+  const newest = Math.max(0, ...Object.values(read || {}).map(Number));
+  return days.map((day, i) => { const list = by.get(day), ts = list[0].ts; return { day, ts, items: list, unread: first ? i === 0 : ts > newest }; });
+}
+function updDaysNow() {
+  if (!state.me || !canSeeDashMgrBlocks()) return [];
+  const d = updNotesLoad();
+  return d ? updDays(d.items, updReadMap(), Date.now()) : [];
+}
+// Уншсан = хамгийн сүүлд үзсэн шинэчлэлийн цаг (өдөр бүрээр биш: шинийг нь үзсэн бол хуучин нь ч уншсан)
+function updMarkRead(ts) { if (ts) cacheSet('updRead-' + state.me, JSON.stringify({ ts: Math.max(ts, Number(updReadMap().ts) || 0) })); }
+async function loadUpdNotes(build) {
+  if (!state.me || !canSeeDashMgrBlocks() || !build || !build.at) return;
+  const tag = String(build.tag || build.at), had = updNotesLoad(), now = Date.now();
+  if ((had && had.tag === tag) || now - _updTryAt < UPD_RETRY_MS) return;
+  _updTryAt = now;
+  try {
+    const r = await fetchWithTimeout(`${UPD_API}?per_page=100&since=${new Date(now - NOTIF_KEEP_MS).toISOString()}`, {}, 10000);
+    if (!r.ok) return;
+    cacheSet(UPD_KEY, JSON.stringify({ tag, items: parseUpdNotes(await r.json(), build.at) }));
+    renderNotifications();
+  } catch (e) { dataLoadFailed('loadUpdNotes', e); }   // сүлжээ тасарсан бол чимээгүй, хязгаар (403) дээр буцна
+}
+function updDayLabel(day, today) { return day === today ? 'Өнөөдөр' : day === addDays(today, -1) ? 'Өчигдөр' : day.slice(5).replace('-', '/'); }
+function updItemsHtml(days, today, open, hasNew) {
+  const li = x => `<li>${x.area ? `<b>${escapeHtml(x.area)}</b>` : ''}${escapeHtml(x.text)}${x.more.length ? `<span class="upd-more">${x.more.map(m => '· ' + escapeHtml(m)).join('<br>')}</span>` : ''}</li>`;
+  return (hasNew ? `<div class="notif-item unread upd-new" data-upd-apply="1"><div class="notif-icon upd">⟳</div><div class="notif-body"><div class="notif-msg">Шинэ хувилбар бэлэн</div><div class="upd-link">Дарж шинэчлэх</div></div></div>` : '')
+    + days.map((d, i) => {
+      const on = open.has(d.day), show = on ? d.items : i === 0 ? d.items.slice(0, 2).map(x => ({ ...x, more: [] })) : [];
+      const less = !on && (d.items.length > show.length || d.items.some(x => x.more.length));
+      return `<div class="notif-item ${d.unread ? 'unread' : ''}" data-upd-day="${d.day}"><div class="notif-icon upd">⟳</div><div class="notif-body">
+        <div class="notif-msg">${updDayLabel(d.day, today)}: ${d.items.length} өөрчлөлт</div>
+        ${show.length ? `<ul class="upd-list">${show.map(li).join('')}</ul>` : ''}
+        ${on || less ? `<div class="upd-link">${on ? 'Хураах ▴' : 'Бүгдийг харах ▾'}</div>` : ''}
+        <div class="notif-time">сүүлд ${ubHM(d.ts)}</div></div></div>`;
+    }).join('');
+}
 function unreadCount() {
-  return state.notifications.filter(n => !n.read).length;
+  return state.notifications.filter(n => !n.read).length + updDaysNow().filter(d => d.unread).length;
 }
 function markAllNotificationsRead() {
   state.notifications.forEach(n => n.read = true);
+  updMarkRead((updDaysNow()[0] || {}).ts);
   saveNotifications();
   renderNotifications();
 }
@@ -1406,7 +1499,8 @@ function renderNotifications() {
 
   const list = document.getElementById('notif-list');
   if (!list) return;
-  if (!state.notifications.length) {
+  const upd = updDaysNow(), updHtml = updItemsHtml(upd, todayStr(), _updOpen, !!_buildNew && !!upd.length);
+  if (!state.notifications.length && !updHtml) {
     list.innerHTML = `
       <div class="notif-empty">
         <div class="icon">🔕</div>
@@ -1424,11 +1518,11 @@ function renderNotifications() {
     order:        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L22 7H6"/></svg>',
     order_web:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20Z"/></svg>',
   };
-  // Хугацаагаар 2 бүлэг: өнөөдөр / өмнөх 7 хоног (хуучин нь `loadNotifications` дээр цэвэрлэгддэг). Шинэ нь дээрээ.
-  const _day0 = new Date(); _day0.setHours(0, 0, 0, 0);
-  const groups = { today: [], week: [] };
-  [...state.notifications].sort((a, b) => (b.ts || 0) - (a.ts || 0)).forEach(n => groups[(n.ts || 0) >= _day0.getTime() ? 'today' : 'week'].push(n));
-  const groupNames = { today: 'Өнөөдөр', week: 'Өмнөх 7 хоног' };
+  // Утгаар нь бүлэглэнэ: хийх зүйл → шинэ захиалга → ажлын мэдээ → ERP-ийн шинэчлэл. Бүлэг дотор шинэ нь дээрээ.
+  const groups = { todo: [], order: [], news: [] };
+  [...state.notifications].sort((a, b) => (b.ts || 0) - (a.ts || 0)).forEach(n => groups[notifGroupOf(n)].push(n));
+  const drafts = new Set((state.appOrders || []).filter(o => String(o.status) === 'draft').map(o => 'ord-new-' + o.id));   // баталгаажаагүйг нь ил хэлнэ
+  const groupNames = { todo: 'Хийх зүйл', order: 'Шинэ захиалга', news: 'Ажлын мэдээ' };
   const renderItem = (n) => {
     const ago = notifTimeAgo(n.ts);
     const icon = ICON_SVG[n.type] || ICON_SVG.assigned;
@@ -1436,21 +1530,29 @@ function renderNotifications() {
       <div class="notif-item ${n.read ? '' : 'unread'}" data-task-id="${escapeHtml(n.taskId)}" data-notif-id="${escapeHtml(n.id)}">
         <div class="notif-icon ${escapeHtml(n.type)}">${icon}</div>
         <div class="notif-body">
-          <div class="notif-msg">${escapeHtml(n.msg)}</div>
-          ${n.sub ? `<div class="notif-sub">${escapeHtml(n.sub)}</div>` : ''}
+          <div class="notif-msg">${escapeHtml(String(n.msg || '').replace(/^Шинэ захиалга (?=#)/, ''))}</div>
+          ${n.sub ? `<div class="notif-sub">${drafts.has(String(n.id)) ? 'Ноорог · ' : ''}${escapeHtml(n.sub)}</div>` : ''}
           <div class="notif-time">${ago}${n.from ? ' · ' + escapeHtml(n.from) : ''}</div>
         </div>
       </div>
     `;
   };
-  list.innerHTML = ['today', 'week'].filter(k => groups[k].length).map(k => `
+  list.innerHTML = ['todo', 'order', 'news'].filter(k => groups[k].length).map(k => `
     <div class="notif-group notif-group-${k}">
       <div class="notif-group-header">${groupNames[k]} <span class="notif-group-count">${groups[k].length}</span></div>
       ${groups[k].map(renderItem).join('')}
     </div>
-  `).join('');
+  `).join('') + (updHtml ? `<div class="notif-group notif-group-upd"><div class="notif-group-header">ERP-ийн шинэчлэл</div>${updHtml}</div>` : '');
   list.querySelectorAll('.notif-item').forEach(el => {
     el.onclick = () => {
+      if (el.dataset.updApply) { applyAppUpdate(); return; }
+      if (el.dataset.updDay) {   // нээх/хураах — самбар нээлттэй үлдэнэ
+        const d = el.dataset.updDay;
+        if (_updOpen.has(d)) _updOpen.delete(d); else _updOpen.add(d);
+        updMarkRead((upd.find(x => x.day === d) || {}).ts);
+        renderNotifications();
+        return;
+      }
       const taskId = el.dataset.taskId;
       const notifId = el.dataset.notifId;
       const n = state.notifications.find(x => x.id === notifId);
@@ -1459,6 +1561,9 @@ function renderNotifications() {
       if (taskId === 'staff-management') {
         // Шинэ бүртгэлийн хүсэлт → Staff Management modal
         openStaffManagement();
+      } else if (n && String(n.id).startsWith('ord-late-')) {
+        state.view = 'orders'; state.ordersRecon = false; state.ordersCal = false; state.ordersFilter = 'late'; state.ordersSearch = '';
+        render();
       } else if (n && n.orderNo) {
         openOrderByNumber(n.orderNo);
       } else if (taskId && taskId !== 'undefined') {
@@ -57628,6 +57733,7 @@ async function refreshFromServer() {
     if (state.isCEO && teamAge > 2 * 60 * 60 * 1000) taskPromises.push(loadTeamFromAPI());
     await Promise.all(taskPromises);
     generateNotifications();
+    if (Date.now() - _buildCheckAt > 10 * 60000) checkBuild(false);   // удаан нээлттэй байсан апп ч шинэчлэлийг мэднэ
     // Модал нээлттэй (хэрэглэгч засаж байгаа) бол жагсаалтыг бүрэн дахин зурахгүй —
     // зөвхөн badge/тоог шинэчилнэ. Эс бөгөөс бүрэн render хийж шинэ даалгаврыг харуулна.
     const modalOpen = !!document.querySelector('.modal-bg.open');

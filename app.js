@@ -12931,7 +12931,7 @@ function renderOrders() {
   };
   // Гүйцэтгэгчийн утсанд «Дууссан» нь таб (өмнө «Архив →» холбоос). Өнгөрсөн сар сонгосон бол ЭХЭНД — тэр сарын ажил бараг бүгд дууссан.
   const _mDone = _staffOnly && !_inArch ? `<button type="button" role="tab" aria-selected="false" class="ordv-tab ordv-tab-m${_pr.month && _pr.month < _prThis.month ? ' ord-past' : ''}" data-ofilter="done">Дууссан<span class="ordv-tab-n">${_nOf('done')}</span></button>` : '';
-  // 📱 Мөнгө хардаг хүний утас (2026-12-30, ҮАХ захирал): 13 таб → Бүгд · 7 хоног · Гарсан + «Бусад N» (дарахад бүгд доош дэлгэрнэ).
+  // 📱 Мөнгө хардаг хүний утас (2026-12-30, ҮАХ захирал): 13 таб → Бүгд · Захиалсан (2026-12-31 буцааж гаргав) · 7 хоног · Гарсан + «Бусад N» (дарахад бүгд доош дэлгэрнэ).
   //   N = шийдэх ажилтай захиалга (хэтэрсэн, анхаарах, цуцлах хүсэлт, буцаалт, e-barimt) — нэг захиалга НЭГ л удаа. Компьютерт өөрчлөлтгүй (CSS).
   const _moreKeys = _staffOnly ? [] : _TABS.filter(t => ['late', 'att'].includes(t.key) || t.hot).map(t => t.key);
   const _moreN = _moreKeys.length ? combined.filter(e => _moreKeys.some(k => matchFilter(e, k))).length : 0;

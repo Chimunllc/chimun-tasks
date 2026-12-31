@@ -5597,7 +5597,7 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
   .osum-m[aria-expanded="false"] + .okpis { display: none; }
   .ordv-tab.otm-btn { display: inline-flex; }
   .otm-n { color: var(--danger); font-weight: 700; }
-  .ordv-tabs[data-otm="0"] .ordv-tab[data-ofilter]:not(.on):not([data-ofilter="all"]):not([data-ofilter="week"]):not([data-ofilter="out"]) { display: none; }
+  .ordv-tabs[data-otm="0"] .ordv-tab[data-ofilter]:not(.on):not([data-ofilter="all"]):not([data-ofilter="booked"]):not([data-ofilter="week"]):not([data-ofilter="out"]) { display: none; }
   .ordv-tabs[data-otm] .ordv-tab { padding: 8px 11px; }
   .ordv-tabs[data-otm] { flex-wrap: wrap; overflow: visible; gap: 6px; -webkit-mask-image: none; mask-image: none; }
   .ordv-tabs[data-otm="1"] > .ordv-grp > .oarch-side { display: block; flex: 1 1 100%; margin: 0; }

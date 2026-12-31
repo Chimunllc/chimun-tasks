@@ -50216,11 +50216,11 @@ function renderIncomeSections(month, mi) {
   const list = only ? owed : owed.concat(mi.byOrder.filter(x => !(bal(x) > 0)));
   const shown = state._repOrdAll ? list : list.slice(0, REP_ORD_N);
   const sum = f => list.reduce((t, x) => t + f(x), 0);
-  const ordRow = x => `<button type="button" class="ui-raw ro-r" data-rv-open="${escapeHtml(String(x.no ?? ''))}"><b>#${escapeHtml(String(x.no ?? '—'))}</b><span class="ro-c">${escapeHtml(x.customer)}</span><span class="ro-d">${escapeHtml(x.date.slice(5))} · ${x.days} хоног</span><span class="ro-m ro-t">${fmtMoney(x.total)}</span><span class="ro-m ro-p">${fmtMoney(x.paid)}</span><span class="ro-m">${bal(x) > 0 ? `<b class="ro-owe">${fmtMoney(bal(x))}</b>` : '<span class="cu-ok">✓</span>'}</span></button>`;
+  const ordRow = x => `<button type="button" class="ui-raw ro-r" data-rv-open="${escapeHtml(String(x.no ?? ''))}"><b>#${escapeHtml(String(x.no ?? '—'))}</b><span class="ro-c">${escapeHtml(x.customer)}</span><span class="ro-d">${escapeHtml(x.date.slice(5))} · ${x.days} хоног</span><span class="ro-m ro-t">${fmtMoney(x.total)}</span><span class="ro-m ro-p">${fmtMoney(x.paid)}</span><span class="ro-m ro-b">${bal(x) > 0 ? `<b class="ro-owe">${fmtMoney(bal(x))}</b>` : '<span class="ro-ok">✓ Бүрэн</span>'}</span></button>`;
   const seg = (k, l, n) => `<button type="button" data-rep-ord="${k}"${(k === 'owed') === only ? ' class="on"' : ''}>${l} ${n}</button>`;
   const ordCard = `<div class="ro"><div class="ro-h"><div class="dn-t">🧾 Орлого захиалгаар</div><div class="rep-basis-seg">${seg('all', 'Бүгд', mi.byOrder.length)}${seg('owed', 'Үлдэгдэлтэй', owed.length)}</div><button class="btn" data-income-xls>📥 Excel</button></div>
-    ${list.length ? `<div class="ro-r ro-th"><span>№</span><span>Харилцагч</span><span class="ro-d">Огноо</span><span class="ro-m ro-t">Нийт</span><span class="ro-m ro-p">Төлсөн</span><span class="ro-m">Үлдэгдэл</span></div>${shown.map(ordRow).join('')}
-    <div class="ro-r ro-sum"><span></span><span>Нийт</span><span class="ro-d"></span><span class="ro-m ro-t">${fmtMoney(sum(x => x.total))}</span><span class="ro-m ro-p">${fmtMoney(sum(x => x.paid))}</span><span class="ro-m ${sum(bal) > 0 ? 'ro-owe' : ''}">${fmtMoney(sum(bal))}</span></div>
+    ${list.length ? `<div class="ro-s"><div class="ro-s1"><span>Нийт дүн</span><b>${fmtMoney(sum(x => x.total))}</b></div><div class="ro-s2"><span>Төлсөн · ${Math.floor(sum(x => Math.min(x.paid, x.total)) / (sum(x => x.total) || 1) * 100)}%</span><b>${fmtMoney(sum(x => x.paid))}</b></div><div class="ro-s3"><span>Үлдэгдэл · ${owed.length}ш</span><b>${fmtMoney(sum(bal))}</b></div></div>
+    <div class="ro-r ro-th"><span>№</span><span>Харилцагч</span><span class="ro-d">Огноо</span><span class="ro-m ro-t">Нийт</span><span class="ro-m ro-p">Төлсөн</span><span class="ro-m">Үлдэгдэл</span></div>${shown.map(ordRow).join('')}
     ${list.length > REP_ORD_N ? `<button type="button" class="cu-more" id="rep-ord-more">${state._repOrdAll ? 'Хураах ▴' : `Бусад ${list.length - REP_ORD_N} захиалга ▾`}</button>` : ''}` : `<div class="exp-cat-empty">${only ? 'Үлдэгдэлтэй захиалга алга.' : 'Энэ сард захиалга алга.'}</div>`}
   </div>`;
   // ── Бараа бүрийн үзүүлэлт ──
@@ -50897,12 +50897,12 @@ function financeTrendChart(series, selMonth) {
       : s.net < 0 ? `<span class="ftc-bad">▼−${sm(s.net)}</span>` : `+${sm(s.net)}`;
     return `<div data-trend-month="${s.month}" class="ftc-col${s.month === selMonth ? ' on' : ''}" title="${s.month} · Орлого ${fmtMoney(s.income)} · Зардал ${noEx ? 'бүртгэгдээгүй' : fmtMoney(s.expense)}${noEx ? '' : ` · Ашиг ${fmtMoney(s.net)}`}">
       <div class="ftc-bars" style="--ftc-in:${barH(s.income)};--ftc-out:${barH(s.expense)};--ftc-net:${noEx ? '0' : barH(Math.abs(s.net))};">
-        <div class="ftc-bar ftc-bar-in"></div>
-        <div class="ftc-bar ftc-bar-out"></div>
-        <div class="ftc-bar ftc-bar-net${s.net < 0 ? ' is-neg' : ''}"></div>
+        <div class="ftc-bar ftc-bar-in"><b>${sm(s.income)}</b></div>
+        <div class="ftc-bar ftc-bar-out">${noEx ? '' : `<b>${sm(s.expense)}</b>`}</div>
+        <div class="ftc-bar ftc-bar-net${s.net < 0 ? ' is-neg' : ''}">${noEx ? '' : `<b>${s.net < 0 ? '−' : ''}${sm(s.net)}</b>`}</div>
       </div>
       <div class="ftc-m">${Number(m)}<i> сар</i>${m === '01' || s === win[0] ? `<small>${y}</small>` : ''}</div>
-      <div class="ftc-net">${net}</div>
+      <div class="ftc-nums"><span class="ftc-n-in">${sm(s.income)}</span><span class="ftc-n-out">${noEx ? '—' : sm(s.expense)}</span><span class="ftc-net">${net}</span></div>
     </div>`;
   }).join('');
   // Нийлбэр = харагдаж буй сарууд. Зардал бүртгээгүй сар ОРОХГҮЙ (ашиг худлаа өснө).
@@ -50921,14 +50921,13 @@ function financeTrendChart(series, selMonth) {
     <div class="ftc-plot">
       <div class="ftc-grid">${grid}</div>
       <div class="ftc-row">${cols}</div>
-      <div class="ftc-net-l">Ашиг</div>
     </div>
     <div class="ftc-foot">
       <span class="ftc-foot-l">${full.length} сарын нийлбэр${skip ? ` · зардал бүртгээгүй ${skip} сар ороогүй` : ''}</span>
       <span class="ftc-tot">
-        <span>Орлого <b>${fmtSaya(tot.i)}</b></span>
-        <span>Зардал <b>${fmtSaya(tot.e)}</b></span>
-        <span>Ашиг <b class="${tn < 0 ? 'ftc-bad' : ''}">${fmtSaya(tn)}</b></span>
+        <span>Орлого <b class="ftc-n-in">${fmtSaya(tot.i)}</b></span>
+        <span>Зардал <b class="ftc-n-out">${fmtSaya(tot.e)}</b></span>
+        <span>Ашиг <b class="${tn < 0 ? 'ftc-bad' : 'ftc-n-net'}">${fmtSaya(tn)}</b></span>
       </span>
     </div>
   </div>`;
@@ -51059,7 +51058,7 @@ function renderReports() {
   const incomeSections = mi ? renderIncomeSections(month, mi) : '';
   // ── 📊 Зардлын задаргаа (график) — ангилалаар (түлш, шууд зардал, цалин г.м.) ──
   const expItems = (state.financeRequests || []).filter(r => r.status !== 'deleted').map(financeAsTask)
-    .filter(t => finExpMonth(t, basis) === month && t.decision === 'approved' && (!wantBr || finEffBranch(t) === wantBr));
+    .filter(t => finExpMonth(t, basis) === month && t.decision === 'approved' && !finIsDepositReturn(t) && (!wantBr || finEffBranch(t) === wantBr));   // барьцаа буцаалт зардал биш
   const byCat = {}; const txByCat = {};
   expItems.forEach(t => { const c = finSubName(t.category) || 'Ангилалгүй'; byCat[c] = (byCat[c] || 0) + (Number(t.amount) || 0); (txByCat[c] = txByCat[c] || []).push(t); });
   const catRows = Object.entries(byCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);

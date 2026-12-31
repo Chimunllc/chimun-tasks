@@ -1191,6 +1191,7 @@ function saveNotifications() {
 }
 function generateNotifications() {
   if (!state.me) return;
+  loadUpdNotes(_buildNew || _build);   // хувилбарын эхний шалгалт нэвтрэлт сэргэхээс ӨМНӨ дуусдаг тул энд нөхнө
   pruneNotifications();
   generateOrderNotifications();
   const today = todayStr();
@@ -1431,6 +1432,7 @@ function parseUpdNotes(rows, maxTs) {
     const head = lines[0].replace(/\s*\(#\d+\)$/, ''), ts = Date.parse((ci.committer || {}).date || '');
     if (!ts || (maxTs && ts > maxTs) || !/[а-яөүё]/i.test(head)) return null;
     const m = /^([^:]{2,40}):\s+(.+)$/.exec(head);
+    if (m && /^(тест|ci)$/i.test(m[1])) return null;   // хэрэглэгчид хамаагүй техникийн засвар
     const more = lines.slice(1).filter(x => /^[-•*]\s+/.test(x) && /[а-яөүё]/i.test(x)).map(x => cap(x.replace(/^[-•*]\s+/, '').replace(/[`*]/g, ''))).slice(0, 8);
     return { ts, area: m ? m[1] : '', text: cap(m ? m[2] : head).slice(0, 300), more };
   }).filter(Boolean).sort((a, b) => b.ts - a.ts);
@@ -1544,9 +1546,10 @@ function renderNotifications() {
     </div>
   `).join('') + (updHtml ? `<div class="notif-group notif-group-upd"><div class="notif-group-header">ERP-ийн шинэчлэл</div>${updHtml}</div>` : '');
   list.querySelectorAll('.notif-item').forEach(el => {
-    el.onclick = () => {
+    el.onclick = (e) => {
       if (el.dataset.updApply) { applyAppUpdate(); return; }
       if (el.dataset.updDay) {   // нээх/хураах — самбар нээлттэй үлдэнэ
+        e.stopPropagation();   // дахин зурахад дарсан мөр DOM-оос салж, «гадуур дарсан» гэж үзэн самбар хаагддаг
         const d = el.dataset.updDay;
         if (_updOpen.has(d)) _updOpen.delete(d); else _updOpen.add(d);
         updMarkRead((upd.find(x => x.day === d) || {}).ts);

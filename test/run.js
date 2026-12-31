@@ -31104,6 +31104,49 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
     ok(!/987|88112233|₮/.test(JSON.stringify([push, row], (k, v) => k === 'ts' ? undefined : v)), 'push/хонх: мөнгөн дүн, утас орохгүй');
     eq([F.orderDeepLink('#order-12'), F.orderDeepLink('#order-x'), F.orderDeepLink('#task-1')], ['12', '', ''], 'холбоос: зөвхөн захиалгын дугаар');
 
+    // ── шинэ захиалга хэрэггүй болоход ──
+    const nd = (status, start) => F.newOrderNotifDone({ status, starts_at: start }, '2026-12-31');
+    eq([nd('draft', '2026-12-31'), nd('reserved', '2027-01-01'), nd('ready', '2027-01-01'), nd('rented', '2026-12-31'), nd('returned', '2027-01-01'), nd('draft', '2026-12-30'), nd('canceled', '2027-01-01'), nd('draft', '')],
+      [false, false, false, true, true, true, true, false], 'хонх: бараа гарсан, өдөр нь өнгөрсөн, цуцалсан шинэ захиалга алга болно');
+
+    // ── хугацаа хэтэрсэн захиалга нэг мөр ──
+    const td = run('todayStr()'), ago = n => run(`addDays('${td}', -${n})`);
+    const L = (id, status, s, e) => ord(id, 200, { status, starts_at: s, stops_at: e, note: '' });
+    sandbox.__l = [L('l1', 'rented', ago(4), ago(2)), L('l2', 'rented', ago(4), ago(1)), L('l3', 'rented', ago(1), run(`addDays('${td}', 2)`))];
+    run(`state.tasks = []; state.appOrders = __l; state.notifications = [{ id: 'ord-overdue-return-l1-${td}', ts: Date.now(), read: false }]; generateNotifications();`);
+    const late = () => run("state.notifications.filter(n => /^ord-(late|overdue)/.test(n.id)).map(n => [n.id, n.msg, n.sub, n.read])");
+    eq(late(), [[`ord-late-${td}`, 'Хугацаа хэтэрсэн захиалга: 2', 'буцаж ирээгүй 2', false]], 'хонх: хэтэрсэн захиалгууд НЭГ мөр, хуучин тусдаа мөр цэвэрлэгдэнэ');
+    run('state.notifications.forEach(n => n.read = true); __l.shift(); generateNotifications();');
+    eq(late(), [[`ord-late-${td}`, 'Хугацаа хэтэрсэн захиалга: 1', 'буцаж ирээгүй 1', true]], 'хонх: тоо буурахад дахин «шинэ» болохгүй');
+    run('state.appOrders = [__l[1]]; generateNotifications();');
+    eq(late(), [], 'хонх: хэтэрсэн захиалга үлдээгүй бол мөр алга болно');
+
+    // ── ажлын мэдээ: «эхлэсэн» гарахгүй, «дуусгасан» үнэлгээний мөртэй давхардахгүй ──
+    const act = (id, to) => ({ id, actor: other, timestamp: now - 1000, action: 'status_changed', details: { to } });
+    sandbox.__t2 = [{ id: 'k1', title: 'k1', status: 'in_progress', createdBy: me, assignee: other, activity: [act('1', 'in_progress')] },
+      Object.assign(task('k2', 0.1), { activity: [act('2', 'done')] }), { id: 'k3', title: 'k3', status: 'declined', createdBy: me, assignee: other, activity: [act('3', 'declined')] }];
+    run('state.notifications = []; state.appOrders = []; state.tasks = __t2; generateNotifications();');
+    eq(run('state.notifications.map(n => [n.id, notifGroupOf(n)]).sort()'), [['k3-act-3', 'news'], ['rate-pending-k2', 'todo']], 'хонх: эхлэсэн мэдээ хасагдана, дууссан ажил ганц мөр');
+    eq(['assigned-1', 'overdue-1', 'rate-pending-1', 'ord-late-1', 'myexp-pending-1'].map(F.notifPopupTitle), ['Шинэ ажил оноогдсон', 'Ажил хоцорсон', 'Үнэлгээ хүлээж байна', 'Хугацаа хэтэрсэн захиалга', 'Ангилах зардал'], 'хонх: компьютерын мэдэгдлийн гарчиг агуулгатайгаа таарна');
+
+    // ── ERP-ийн шинэчлэл ──
+    const cm = (message, date) => ({ commit: { message, committer: { date } } });
+    const notes = F.parseUpdNotes([cm('Гүйлгээ: шинэ хайлт (#9)\n\n- нэг <b>\n- two\n\nCo-Authored-By: X', '2026-12-30T01:00:00Z'), cm('fix ci', '2026-12-30T02:00:00Z'),
+      cm('Зураг томорно', '2026-12-30T17:00:00Z'), cm('Ирц: тараагүй', '2026-12-31T09:00:00Z'), null], Date.parse('2026-12-31T00:00:00Z'));
+    eq(notes.map(x => [x.area, x.text, x.more.join('|')]), [['', 'Зураг томорно', ''], ['Гүйлгээ', 'Шинэ хайлт', 'Нэг <b>']], 'шинэчлэл: гарчиг цэвэрлэгдэнэ, техникийн ба тараагүй commit орохгүй, шинэ нь эхэнд');
+    const at = Date.parse('2026-12-31T04:00:00Z');
+    eq(F.updDays(notes, {}, at).map(d => [d.day, d.items.length, d.unread]), [['2026-12-31', 1, true], ['2026-12-30', 1, false]], 'шинэчлэл: УБ өдрөөр бүлэглэнэ, анх удаа зөвхөн сүүлийн өдөр шинэ');
+    eq(F.updDays(notes, { ts: notes[0].ts }, at).some(d => d.unread), false, 'шинэчлэл: үзсэн бол шинэ биш');
+    const uh = F.updItemsHtml(F.updDays(notes, {}, at), '2026-12-31', new Set(['2026-12-30']), true);
+    ok(/Өнөөдөр: 1 өөрчлөлт/.test(uh) && /Өчигдөр: 1 өөрчлөлт/.test(uh) && /Шинэ хувилбар бэлэн/.test(uh) && /Нэг &lt;b&gt;/.test(uh) && !/<b>\s*<\/span>/.test(uh), 'шинэчлэл: харагдац, HTML тайлагдахгүй');
+    sandbox.__un = { tag: 'x', items: [{ ts: now - 1000, area: 'Ирц', text: 'Т', more: [] }] };
+    run("localStorage.setItem('updNotes', JSON.stringify(__un)); localStorage.removeItem('updRead-' + state.me); state.notifications = [];");
+    eq(run('unreadCount()'), 1, 'шинэчлэл: менежерийн хонхонд тоологдоно');
+    run('markAllNotificationsRead()'); eq(run('unreadCount()'), 0, 'шинэчлэл: «Бүгдийг уншсан» дарахад арилна');
+    run("localStorage.removeItem('updRead-' + state.me); state.me = personKey(TEAM[5]);");
+    eq(run('updDaysNow().length'), 0, 'шинэчлэл: менежерээс доош ажилтанд харагдахгүй');
+    run("state.me = personKey(TEAM[0]); localStorage.removeItem('updNotes'); state.appOrders = __o;");
+
     // ── дарахад нээгдэх ──
     run("globalThis.__bt = []; showToast = m => __bt.push(m); loadAppOrders = async () => {}; canSeeOrderMoney = () => false; state.view = 'mine';");
     await run("openOrderByNumber('100')");

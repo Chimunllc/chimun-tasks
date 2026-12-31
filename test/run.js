@@ -17235,7 +17235,11 @@ async function swFetchTests() {
   eq(nos(o).length, 10, 'захиалга: эхний 10 мөр'); ok(/Бусад 4 захиалга/.test(o), 'захиалга: үлдсэн нь хураалттай');
   st._repOrd = 'owed'; o = RI('2026-12', mi);
   eq(nos(o), ['512', '513'], 'захиалга: «Үлдэгдэлтэй» шүүлт');
+  ok(/Нийт дүн<\/span><b>200,000₮/.test(o) && /Төлсөн · 55%<\/span><b>110,000₮/.test(o) && /Үлдэгдэл · 2ш<\/span><b>90,000₮/.test(o), 'захиалга: нийлбэр хүснэгтийн дээр');
   [st._repOrd, st._repOrdAll] = sv;
+  const F = vm.runInContext('financeTrendChart', sandbox), M = ['2026-11', '2026-12'];
+  const g = F([{ month: M[0], income: 22e6, expense: 28e6, net: -6e6 }, { month: M[1], income: 60e6, expense: 14e6, net: 46e6 }], M[1]);
+  ok(/ftc-bar-in"><b>60</.test(g) && /ftc-bar-out"><b>14</.test(g) && /ftc-bar-net"><b>46</.test(g) && /is-neg"><b>−6</.test(g), 'график: багана бүр дээр дүн');
 }
 
 // Рендэр — загвар эвдэрвэл (хаалт дутуу, тодорхойгүй хувьсагч) энд унана.
@@ -28281,6 +28285,7 @@ async function swFetchTests() {
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
   ok(/'returned', 'stowed', 'stopped', 'archived'\]\.includes\(st\)[\s\S]{0,260}data-app-damage/.test(appSrc), 'scan: ⚠ Эвдрэл товч дууссан/архивласан захиалгад ч бий');
   ok(/const _dd = orderDeductions\(o\)/.test(appSrc) && /нэмэлт төлбөр \$\{fmtMoney\(_dd\.receivable\)\}[\s\S]{0,160}Авлагад/.test(appSrc), 'scan: картан дээр «нэмэлт төлбөр … Авлагад» гарна');
+  ok(/decision === 'approved' && !finIsDepositReturn\(t\) && \(!wantBr/.test(appSrc), 'scan: барьцаа буцаалт зардлын дугуй графикт орохгүй');
   ok(!/renderDeductionsCard\(month, finBasis/.test(appSrc), 'scan: барьцааны карт Дүн шинжилгээнд гарахгүй (2026-12-30, ҮАЗ) — Захиалга → «Буцаалт · барьцаа»-д');
   ok(/суутгал\/нөхөн төлбөр \$\{fmtSaya\(_mi\.dedInc\)\} орсон/.test(appSrc), 'scan: орлогын KPI «суутгал/нөхөн төлбөр орсон» гэж нэрлэнэ');
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');

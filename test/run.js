@@ -8838,6 +8838,9 @@ need(['orderCustType']);
   {
     const runIn = (c) => vm.runInContext(c, sandbox);
     const sv = runIn('[state.dspMonth, state.isCEO]');
+    // Өнөөдрийг тогтооно — эс бөгөөс жил солигдоход сарын нэр («2026-09») өөрчлөгдөж худал унана
+    sandbox.__today0 = sandbox.todayStr;
+    runIn("todayStr = () => '2026-12-15';");
     runIn("state.isCEO = true; state.dspMonth = '2026-09';");
     const h9 = runIn(`dispatchBlockHtml(${JSON.stringify(two)})`);
     ok(/data-dsp-ym="2026-09"/.test(h9), 'карт: сонгосон сарыг харуулна');
@@ -8868,7 +8871,7 @@ need(['orderCustType']);
     runIn("state.dspMonth = '2999-01';");
     const hf = runIn(`dispatchBlockHtml(${JSON.stringify(two)})`);
     ok(new RegExp('data-dsp-ym="' + runIn('todayStr().slice(0, 7)') + '"').test(hf), 'карт: цувааны гадна сар → энэ сар');
-    runIn(`[state.dspMonth, state.isCEO] = ${JSON.stringify(sv)};`);
+    runIn(`[state.dspMonth, state.isCEO] = ${JSON.stringify(sv)}; todayStr = __today0;`);
   }
   // ИНВАРИАНТ: Тойм ба Дүн шинжилгээ ИЖИЛ дуудлагаар (тоо зөрөхгүй)
   {
@@ -31056,7 +31059,8 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
     const push = run('__bp');
     eq(push.map(x => x[0]), [other], 'push: бүртгэсэн хүнд өөрт нь очихгүй, цагийн ажилтанд очихгүй');
     eq(push[0][1].url, './#order-100', 'push: дарахад тухайн захиалга');
-    ok(!/987|88112233|₮/.test(JSON.stringify([push, row])), 'push/хонх: мөнгөн дүн, утас орохгүй');
+    // `ts` = цагийн тоо: дотор нь санамсаргүй «987» таарч худал унадаг байв (2026-12-31)
+    ok(!/987|88112233|₮/.test(JSON.stringify([push, row], (k, v) => k === 'ts' ? undefined : v)), 'push/хонх: мөнгөн дүн, утас орохгүй');
     eq([F.orderDeepLink('#order-12'), F.orderDeepLink('#order-x'), F.orderDeepLink('#task-1')], ['12', '', ''], 'холбоос: зөвхөн захиалгын дугаар');
 
     // ── дарахад нээгдэх ──

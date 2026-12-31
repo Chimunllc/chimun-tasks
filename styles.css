@@ -250,7 +250,7 @@
     --ftc-bar-w: 26px;      /* орлого/зардлын багана — нарийн дэлгэцэд өөрөө шахагдана */
     --fin-net: color-mix(in srgb, var(--ok) 45%, black);      /* ашиг — бараан ногоон (орлого = --ok) */
     --fin-in-ink: color-mix(in srgb, var(--ok) 78%, black);   /* орлогын том тоо */
-    --dn-1: #257de0; --dn-2: #f47230; --dn-3: #00b894; --dn-4: #f2a600; --dn-5: #ee7fac;   /* дугуй график */
+    --dn-1: #2a78d6; --dn-2: #eb6834; --dn-3: #1baf7a; --dn-4: #eda100; --dn-5: #e87ba4;   /* дугуй график */
     --ftc-bar-min: 4px;     /* 0-ээс их дүн ҮРГЭЛЖ харагдана (нимгэн зураас) */
     --ftc-sw: 11px;         /* тайлбарын өнгөт дөрвөлжин */
 
@@ -356,7 +356,7 @@
     --danger-ink: var(--danger);
     --fin-net: color-mix(in srgb, var(--ok) 45%, white);
     --fin-in-ink: var(--ok);
-    --dn-1: #338ced; --dn-2: #e76624; --dn-3: #00a888; --dn-4: #d28e05; --dn-5: #e24d8b;
+    --dn-1: #3987e5; --dn-2: #d95926; --dn-3: #199e70; --dn-4: #c98500; --dn-5: #d55181;
     --ord-primary: #7d87de;
     --dlv-out: #1d4ed8;
     --st-draft: #9b9a97;

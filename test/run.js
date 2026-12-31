@@ -31131,7 +31131,7 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
 
     // ── ERP-ийн шинэчлэл ──
     const cm = (message, date) => ({ commit: { message, committer: { date } } });
-    const notes = F.parseUpdNotes([cm('Гүйлгээ: шинэ хайлт (#9)\n\n- нэг <b>\n- two\n\nCo-Authored-By: X', '2026-12-30T01:00:00Z'), cm('fix ci', '2026-12-30T02:00:00Z'),
+    const notes = F.parseUpdNotes([cm('Гүйлгээ: шинэ хайлт (#9)\n\n- нэг <b>\n- two\n\nCo-Authored-By: X', '2026-12-30T01:00:00Z'), cm('fix ci', '2026-12-30T02:00:00Z'), cm('Тест: худал уналт', '2026-12-30T03:00:00Z'),
       cm('Зураг томорно', '2026-12-30T17:00:00Z'), cm('Ирц: тараагүй', '2026-12-31T09:00:00Z'), null], Date.parse('2026-12-31T00:00:00Z'));
     eq(notes.map(x => [x.area, x.text, x.more.join('|')]), [['', 'Зураг томорно', ''], ['Гүйлгээ', 'Шинэ хайлт', 'Нэг <b>']], 'шинэчлэл: гарчиг цэвэрлэгдэнэ, техникийн ба тараагүй commit орохгүй, шинэ нь эхэнд');
     const at = Date.parse('2026-12-31T04:00:00Z');
@@ -31142,6 +31142,9 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
     sandbox.__un = { tag: 'x', items: [{ ts: now - 1000, area: 'Ирц', text: 'Т', more: [] }] };
     run("localStorage.setItem('updNotes', JSON.stringify(__un)); localStorage.removeItem('updRead-' + state.me); state.notifications = [];");
     eq(run('unreadCount()'), 1, 'шинэчлэл: менежерийн хонхонд тоологдоно');
+    run("globalThis.__lu = loadUpdNotes; globalThis.__lb = 0; loadUpdNotes = () => { __lb++; }; generateNotifications(); loadUpdNotes = __lu;");
+    eq(run('__lb'), 1, 'шинэчлэл: нэвтэрсний дараа дата ачаалахад жагсаалт татагдана');
+    ok(/if \(el\.dataset\.updDay\) \{[^\n]*\n\s*e\.stopPropagation\(\);/.test(src), 'шинэчлэл: дэлгэхэд хонхны самбар хаагдахгүй');
     run('markAllNotificationsRead()'); eq(run('unreadCount()'), 0, 'шинэчлэл: «Бүгдийг уншсан» дарахад арилна');
     run("localStorage.removeItem('updRead-' + state.me); state.me = personKey(TEAM[5]);");
     eq(run('updDaysNow().length'), 0, 'шинэчлэл: менежерээс доош ажилтанд харагдахгүй');

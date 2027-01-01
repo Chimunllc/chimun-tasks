@@ -5367,6 +5367,17 @@ body:not(.view-task) #new-task-btn { display: none; }
 .br-chips > .br-qchip.none::before, .br-chips > .br-cxchip::before, .br-mtag > .br-qchip.none::before, .br-mtag > .br-cxchip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 /* Каталогт олдоогүй бараа — давхар захиалгын эрсдэл, улаан хэвээр */
 .br-chips > .br-badchip, .br-mtag > .br-badchip { color: var(--danger); font-weight: 600; }
+/* 👁 Төлбөр дутуу эсэх — мөнгө хардаггүй, тусгай эрхтэй ажилтанд (2027-01-01) */
+.br-owed { font-size: var(--fs-sm); font-weight: 700; }
+.olist .br-owed.ow-due { color: var(--danger-ink); font-weight: 700; }
+.olist .br-owed.ow-ok { color: var(--ok-ink); font-weight: 500; }
+.olist .br-owed.ow-cred { color: var(--info); }
+.br-owed-m { display: none; }   /* утсанд шошгууд (.br-chips) нуугддаг тул нэрний доор тусдаа мөр */
+.ow-bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 8px 0; padding: 10px 12px; border-radius: var(--r-md); font-size: var(--fs-md); }
+.ow-bar small { font-size: var(--fs-sm); }
+.ow-bar.ow-due { background: var(--danger-soft); color: var(--danger-ink); }
+.ow-bar.ow-ok { background: var(--ok-soft); color: var(--ok-ink); }
+.ow-bar.ow-cred { background: var(--info-soft); color: var(--info); }
 .br-chips > .br-badchip .ricon, .br-mtag > .br-badchip .ricon { display: inline-block; }
 .ricon { width: 12px; height: 12px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ofilt-tool { display: inline-flex; align-items: center; gap: 6px; }
@@ -5537,6 +5548,7 @@ button.br-pay-btn.pay-part:hover { background: color-mix(in srgb, var(--pay-part
   .ordv-tab-n, .ordv-tab.on .ordv-tab-n, .ordv-tab-warn .ordv-tab-n, .ordv-tab-hot .ordv-tab-n { background: none; padding: 0; font-size: var(--fs-md); color: inherit; }
   .ordv-tab-warn, .ordv-tab-hot { color: var(--warn-ink); }
   .olist-row > summary .br-av, .olist-row > summary .br-chips { display: none; }
+  .olist-row > summary .br-owed-m:not(:empty) { display: block; }
   .olist-row > summary .br-mtag { display: block; grid-column: 3 / 5; grid-row: 2; justify-self: end; align-self: center; min-width: 0; }
   .olist-row > summary .br-sel:not(:empty) ~ .br-mtag { grid-column: 3; }
   .olist-row > summary .br-status-cell { grid-column: 2; }

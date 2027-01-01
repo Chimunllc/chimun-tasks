@@ -8241,6 +8241,33 @@ need(['orderCustType']);
   const bct = F.meventContractHtml(bOrd);
   ok(bct.includes(F.fmtMoney(520000)) && bct.includes('(3 хоногийн багц)'), 'хоног: гэрээний мөр багцын тогтмол дүнтэй + тэмдэг');
   ok(!bct.includes(F.fmtMoney(390000 * 4)), 'хоног: гэрээнд багц 390,000×4 гэж үржигдээгүй');
+  // 2027-01-01 (COO): гэрээнд багцын үнэ хоногоор хуваагдахгүй, майхан багцын агуулга нэрийн доор
+  {
+    const pk0 = runIn("state.products.find(p => p.sku === 'M-328').category");
+    runIn("state.products.find(p => p.sku === 'M-328').category = 'Майхан'");
+    try {
+      const mk3 = (stops, items) => ({ ...bOrd, stops_at: stops, items });
+      const tent = (x) => ({ sku: 'M-328', name: 'Өвлийн майхан багц', qty: 3, price: 390000, bdays: 3, ...x });
+      const c3 = F.meventContractHtml(mk3('2026-11-04', [tent(), { sku: 'M-001', name: 'Цагаан сандал', qty: 50, price: 3000 }, { name: 'Газ цэнэглэх', qty: 1, price: 15000, once: 1 }]));
+      const t3 = c3.slice(c3.indexOf('<table class="svc">'), c3.indexOf('</table>', c3.indexOf('<table class="svc">')));
+      ok(t3.includes(F.fmtMoney(390000) + '<br><small class="muted">1 багцын үнэ (3 хоног)</small>'), 'гэрээ/багц үнэ: 390,000₮ + «1 багцын үнэ (3 хоног)»');
+      ok(!t3.includes(F.fmtMoney(130000)) && t3.includes(F.fmtMoney(1170000)), 'гэрээ/багц үнэ: 130,000₮ гарахгүй, нийт 1,170,000₮ хэвээр');
+      ok(t3.includes('>Нэгжийн үнэ</th>') && t3.includes(F.fmtMoney(3000) + '<br><small class="muted">1 хоногийн үнэ</small>') && t3.includes(F.fmtMoney(15000) + '<br><small class="muted">нэг удаагийн</small>'), 'гэрээ/багц үнэ: энгийн мөр «1 хоногийн үнэ», үйлчилгээ «нэг удаагийн»');
+      const c4 = F.meventContractHtml(mk3('2026-11-05', [tent({ qty: 1 })]));
+      ok(c4.includes('1 багцын үнэ (3 хоног)<br>илүү хоног бүр ' + F.fmtMoney(130000)) && c4.includes(F.fmtMoney(520000)), 'гэрээ/багц үнэ: 4 хоногт илүү хоногийн үнэ ил, дүн хэвээр');
+      const cT = F.meventContractHtml(mk3('2026-11-04', [tent({ total: 900000 })]));
+      ok(cT.includes(F.fmtMoney(300000) + '<br>') && cT.includes(F.fmtMoney(900000)), 'гэрээ/багц үнэ: гараар тогтоосон дүн тоонд хуваагдана');
+      ok(F.meventContractHtml(mk3('2026-11-04', [{ name: 'Сандал', qty: 1, price: 3000 }])).includes('Нэгжийн үнэ (1 ш, 1 хоног)'), 'гэрээ/багц үнэ: багцгүй гэрээ хэвээр');
+      const parts = runIn("itemPackageParts({ sku: 'M-328', name: 'Өвлийн майхан багц', qty: 1 })");
+      const n = runIn("packageComponents(productBySku('M-328')).length");
+      ok(parts.startsWith('Багцад: ') && (parts.match(/ ×\d/g) || []).length === n, 'багцын агуулга: бүрэлдэхүүн бүр тоотойгоо');
+      ok(t3.includes('1 багцад: '), 'багцын агуулга: гэрээнд, олон багцад «1 багцад»');
+      eq(runIn("itemPackageParts({ sku: 'M-322', name: 'Хөгжим GOLD', qty: 1 })"), '', 'багцын агуулга: майхан биш багцад гарахгүй');
+      runIn('globalThis._qPk = ' + JSON.stringify(mk3('2026-11-04', [tent()])) + ';');
+      const qh = String(await runIn("buildOrderQuote(_qPk, 'mn')"));
+      ok(qh.includes('<small class="it-sub">1 багцад: ') && qh.includes('<small class="it-sub">Each package: '), 'багцын агуулга: үнийн саналд МН, EN');
+    } finally { runIn('state.products.find(p => p.sku === "M-328").category = ' + JSON.stringify(pk0) + ''); }
+  }
   // Үнэлгээ/ROI: багцын ДҮН бүрэлдэхүүн рүү задарна (N хоногийн тогтмол дүн)
   const upk = { sku: 'M-322', name: 'Хөгжим GOLD', price: 2720000, qty: 1, bdays: 2 };
   const uOrd = { number: 9002, status: 'reserved', paid_mnt: 1000000, total_mnt: 4080000, source: 'app', starts_at: '2026-11-01', stops_at: '2026-11-04', note: F.encodeOrderTimes(9, 9), items: [upk] };
@@ -25884,14 +25911,16 @@ async function swFetchTests() {
     ok(html.includes(lang === 'en' ? 'Golomt Bank' : 'Голомт банк'), `үнийн санал (${lang}): банкны нэр`);
   }
   // Хамрах хүрээ: үнийн санал + нэхэмжлэх. M-Event гэрээнд данс байхгүй; NOMAAD гэрээ өөрийн дансаа хэвээр.
-  // M-Event гэрээ 2.2: ЗӨВХӨН компанийн ОРЛОГЫН данс (Голомт 1245166926) — хувь хүнд ч (2026-12-10, хэрэглэгчийн засварласан гэрээ).
-  ok(/Голомт банкны \$\{escapeHtml\(MEVENT_PAY\.account\)\} тоот дансанд/.test(src.slice(src.indexOf('function meventContractHtml'), src.indexOf('async function openMeventContract'))), 'хамрах хүрээ: M-Event гэрээ 2.2 нь орлогын дансыг (MEVENT_PAY) нэрлэнэ');
+  // M-Event гэрээ 2.2 (2027-01-01, COO): хувь хүн → 3155107584 + хүлээн авагч, байгууллага → 1245166926.
+  ok(/_pay = meventPayFor\(o\)/.test(src.slice(src.indexOf('function meventContractHtml'), src.indexOf('async function openMeventContract'))), 'хамрах хүрээ: M-Event гэрээ 2.2-ийн данс = meventPayFor(o), үнийн саналтай ижил дүрэм');
   for (const [nm, ci] of [['хувь хүн', { reg: 'УБ98765432' }], ['байгууллага', { company: 'Итзон ХХК', reg: '1234567' }]]) {
     const ord = { number: 1761, customer: 'Б.Тунгаа', starts_at: '2026-12-09', stops_at: '2026-12-10', total_mnt: 0, deposit_mnt: 0, items: [{ name: 'Ширээ', qty: 1, price: 10000 }], note: run('setCustInfo("", ' + JSON.stringify(ci) + ')') };
     const ch = String(run('meventContractHtml(' + JSON.stringify(ord) + ')'));
-    ok(ch.indexOf('Түрээслүүлэгчийн Голомт банкны 1245166926 тоот дансанд бүрэн шилжүүлж') > -1, '⛔ M-Event гэрээ (' + nm + '): 2.2-т орлогын данс 1245166926');
-    ['3155107584', '1245166927', '1245166928', '3635161180', 'Мөнх-Учрал'].forEach(x => ok(ch.indexOf(x) === -1, '⛔ M-Event гэрээ (' + nm + '): «' + x + '» ГАРАХГҮЙ (хувийн / зарлага / валют / Чимун данс)'));
+    const isO = !!ci.company;
+    ok(ch.indexOf(isO ? 'Түрээслүүлэгчийн Голомт банкны 1245166926 тоот дансанд бүрэн шилжүүлж' : 'Түрээслүүлэгчийн заасан Голомт банкны 3155107584 тоот дансанд (хүлээн авагч: Г.Мөнх-Учрал) бүрэн шилжүүлж') > -1, '⛔ M-Event гэрээ (' + nm + '): 2.2-ийн данс үнийн саналтай ижил');
+    [...(isO ? ['3155107584', 'Мөнх-Учрал'] : ['1245166926']), '1245166927', '1245166928', '3635161180'].forEach(x => ok(ch.indexOf(x) === -1, '⛔ M-Event гэрээ (' + nm + '): «' + x + '» ГАРАХГҮЙ (нөгөө төрлийн / зарлага / валют / Чимун данс)'));
   }
+  ok(String(run('meventContractHtml(docBlankMeventOrder())')).indexOf('Голомт банкны 1245166926 тоот дансанд') > -1, 'M-Event гэрээ: харилцагчгүй хоосон загварт компанийн данс');
   ok(!/MEVENT_PAY/.test(src.slice(src.indexOf('function nomaadContractHtml'), src.indexOf('function nomaadContractHtml') + 30000).split('function meventContractHtml')[0]), 'хамрах хүрээ: NOMAAD гэрээ өөрийн дансаа (nomaadAcct) хэвээр ашиглана');
   // ⛔ Захирлын хувийн данс (MEVENT_PAY_LEGACY/PERSON) үнийн санал/нэхэмжлэхэд ЗӨВХӨН `meventPayFor`-оор орно (2026-11-05, CEO):
   // хувь хүн → хувийн данс, байгууллага → компанийн данс. Шууд заавал дүрэм хоёр газар салбарлана.
@@ -25899,7 +25928,7 @@ async function swFetchTests() {
   const _invSrc = src.slice(src.indexOf('function invoiceOrg'), src.indexOf('async function issueInvoice'));
   ok(/QP = meventPayFor\(o\)/.test(_quoteSrc) && !/MEVENT_PAY_LEGACY|MEVENT_PAY_PERSON|QP = MEVENT_PAY\b/.test(_quoteSrc), '⛔ үнийн санал: данс = meventPayFor(o) (хувь хүн/байгууллага ГАНЦ дүрмээр), хувийн дансыг шууд заахгүй');
   ok(/meventPayFor\(/.test(_invSrc) && !/MEVENT_PAY_LEGACY|MEVENT_PAY_PERSON|[^a-zA-Z]MEVENT_PAY\./.test(_invSrc), '⛔ нэхэмжлэх: invoiceOrg нь данс meventPayFor-оор (хувийн дансыг шууд заахгүй)');
-  ok(!/MEVENT_PAY_LEGACY|MEVENT_PAY_PERSON/.test(src.slice(src.indexOf('function meventContractHtml'), src.indexOf('async function openMeventContract'))), 'M-Event гэрээ: дансны дугаар ОГТ байхгүй (хувь хүнд ч)');
+  ok(!/MEVENT_PAY_LEGACY|MEVENT_PAY_PERSON/.test(src.slice(src.indexOf('function meventContractHtml'), src.indexOf('async function openMeventContract'))), 'M-Event гэрээ: хувийн дансыг шууд заахгүй, зөвхөн meventPayFor-оор');
 
   // ⭐ ХУВЬ ХҮН → захирлын хувийн данс; БАЙГУУЛЛАГА → компанийн орлогын данс (2026-11-05, CEO: «байгууллагруу авахгүй»)
   const PP = run('MEVENT_PAY_PERSON');

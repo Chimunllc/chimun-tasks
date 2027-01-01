@@ -8545,6 +8545,20 @@ function itemRentLine(it, days) {
 }
 // Мөрийн шошго: багц бол «3 хоногийн багц», багцын нэмэлт (энгийн бараа, N хоногийн үнэтэй) бол «3 хоногийн үнэ».
 function bundleDaysLabel(it) { if (itemOnce(it)) return 'нэг удаагийн'; const n = itemBundleDays(it); return n ? n + ' хоногийн ' + (isPackage(productOf(it)) ? 'багц' : 'үнэ') : ''; }
+/* БАГЦЫН АГУУЛГА баримтад (2027-01-01, COO): майхан багцын нэрийн доор жижгээр «Өвлийн майхан 4-6 хүний ×1 · Аяны ор ×4 · Аяны зуух ×1».
+   Үнийн санал, гэрээ хоёул ҮҮНИЙГ дуудна. Нэг багцад орох тоо (захиалсан багцын тоогоор үржихгүй). Зөвхөн ХАРУУЛНА — дүн, нөөц хөдлөхгүй. */
+const PKG_PARTS_CATS = ['Майхан'];
+function itemPackageParts(it, en) {
+  const p = productOf(it);
+  if (!isPackage(p) || !PKG_PARTS_CATS.includes(String(p.category || '').trim())) return '';
+  const parts = packageComponents(p).map(c => {
+    const cp = productBySku(c.sku);
+    return cp ? `${en ? enProdName(cp, cp.name) : cp.name} ×${Math.max(1, Number(c.qty) || 1)}` : '';
+  }).filter(Boolean);
+  if (!parts.length) return '';
+  const many = (Number(it.qty != null ? it.qty : it.quantity) || 1) > 1;
+  return (en ? (many ? 'Each package: ' : 'Includes: ') : (many ? '1 багцад: ' : 'Багцад: ')) + parts.join(' · ');
+}
 function itemsRentSubtotal(items, days) { return (items || []).reduce((s, it) => s + itemRentLine(it, days), 0); }
 function itemsBundleSubtotal(items, days) { return (items || []).reduce((s, it) => itemFixedLine(it) ? s + itemRentLine(it, days) : s, 0); }
 // Орлогыг мөрд хуваарилах жин (өдрийн үнийн суурьтай): багц бус мөр = qty × price (хуучин шигээ), багц = мөрийн дүн ÷ хоног.
@@ -27885,8 +27899,8 @@ const MEVENT_ACCTS = [
   { role: 'fx',      account: '1245166928', iban: 'MN24 0015 00 1245166928', currency: 'USD', purpose: 'валют',   name: 'Эм Эвент Солюшн · Валют (USD)' },
 ];
 /* M-EVENT-ИЙН ТӨЛБӨРИЙН данс = ОРЛОГЫН данс. `buildOrderQuote` (үнийн санал: имэйл, урьдчилан харах, PDF) ба
-   `invoiceOrg()` (НЭХЭМЖЛЭХ, түүний имэйл) энэ дансыг ашиглана. M-Event гэрээний 2.2-т ЗӨВХӨН энэ орлогын данс
-   (Голомт …6926) нэрлэгдэнэ — хувь хүнд ч (2026-12-10, хэрэглэгчийн засварласан гэрээ); хувийн данс гэрээнд ХЭЗЭЭ Ч орохгүй. NOMAAD нь `nomaadAcct`, `CHIMUN_LEGAL.account` нь бусад баримтад тусдаа.
+   `invoiceOrg()` (НЭХЭМЖЛЭХ, түүний имэйл) энэ дансыг ашиглана. M-Event гэрээний 2.2 ч `meventPayFor`-оор: үнийн саналтай
+   ижил данс (2027-01-01, COO: «энэ хоёрыг нэг болгох»; өмнө нь хувь хүнд ч компанийн данс гардаг байсан). NOMAAD нь `nomaadAcct`, `CHIMUN_LEGAL.account` нь бусад баримтад тусдаа.
    ⛔ БАЙГУУЛЛАГЫН харилцагчид ЗӨВХӨН орлогын данс гарна; ХУВЬ ХҮНД захирлын хувийн данс (`meventPayFor`, доор).
    Зарлага/валют данс баримтад ХЭЗЭЭ Ч орохгүй — тест хаана. */
 const MEVENT_PAY = {
@@ -28670,6 +28684,8 @@ function meventContractHtml(o, opts) {
   // Байгууллага эсэх = orderCustType (компанийн нэр эсвэл 7 оронтой РД) — ганц эх сурвалж.
   const _ciP = custInfoOf(o.note);
   const _isOrg = orderCustType(o) === 'org';
+  // 2.2-ийн данс = үнийн саналтай ЯГ ижил дүрэм (2027-01-01, COO): хувь хүн → захирлын данс + хүлээн авагчийн нэр, байгууллага/хоосон → компанийн орлогын данс
+  const _pay = meventPayFor(o), _isOrgPay = _pay === MEVENT_PAY;
   const _orgName = String(_ciP.company || '').trim();
   const _person = orderPersonName(o);   // «А.Бат» — овог бүртгэгдсэн бол
   // Байгууллагын нэр хоосон ч РД нь 7 оронтой бол харилцагчийн нэрийг байгууллагад тооцно.
@@ -28703,16 +28719,27 @@ function meventContractHtml(o, opts) {
   const fname = ('Түрээсийн гэрээ ' + (o.customer || '') + ' ' + (o.number || '')).replace(/[^0-9A-Za-zА-Яа-яӨҮЁөүё .\-]/g, '').replace(/\s+/g, ' ').trim();
   // Мөр бүр бодит түрээсийн дүн — үнийн саналын "Дүн" баганатай яг таарна.
   // «Нэгжийн үнэ» = 1 ширхэг, 1 хоногийн үнэ (хөнгөлөлтгүй; хөнгөлөлт доорх «Хөнгөлөлт» мөрөнд).
-  // Хадгалсан өдрийн үнэ мөрийн дүнтэй таарвал ШУУД (хуваалтгүй); багц/гар дүн бол Нийт ÷ Тоо ÷ Хоног (₮-д бүхэлтгэнэ).
+  // Хадгалсан өдрийн үнэ мөрийн дүнтэй таарвал ШУУД (хуваалтгүй); гар дүн бол Нийт ÷ Тоо ÷ Хоног (₮-д бүхэлтгэнэ).
+  // ⭐ Багц / багцын нэмэлт / нэг удаагийн мөр хоногоор ХУВААГДАХГҮЙ (2027-01-01, COO: «130,000₮ нь ойлгомжгүй») — 390,000₮ + «1 багцын үнэ (3 хоног)».
   // ⚠ Зөвхөн ХАРУУЛАХ багана — «Нийт» ба доорх дүнгүүд lineOf/orderMoneyBreakdown-оос, өөрчлөгдөхгүй.
+  const hasFixed = items.some(itemFixedLine);
   const unitOf = (it, line) => {
-    const p = uPrice(it), q = qty(it);
-    if (!itemFixedLine(it) && p > 0 && itemRentLine(it, days) === line) return p;
+    const p = uPrice(it), q = qty(it), same = itemRentLine(it, days) === line;
+    if (same && p > 0) return p;
+    if (itemFixedLine(it)) return q > 0 ? Math.round(line / q) : p;
     return q > 0 && days > 0 ? Math.round(line / q / days) : p;
+  };
+  const unitNote = (it, line) => {
+    if (!hasFixed) return '';   // багцгүй гэрээ — толгойд «(1 ш, 1 хоног)» хэвээр
+    if (itemOnce(it)) return 'нэг удаагийн';
+    const n = itemBundleDays(it);
+    if (!n) return '1 хоногийн үнэ';
+    const same = itemRentLine(it, days) === line, noun = isPackage(productOf(it)) ? '1 багцын үнэ' : '1 ш үнэ';
+    return `${noun} (${same ? n : Math.max(n, days)} хоног)` + (same && days > n ? `<br>илүү хоног бүр ${fmtMoney(Math.round(uPrice(it) / n))}` : '');
   };
   const itemRows = items.length ? items.map((it, i) => {
     const line = lineOf(it);
-    return `<tr><td class="ctr">${i + 1}</td><td>${escapeHtml(it.name || '')}${itemFixedLine(it) ? ` <span class="muted">(${bundleDaysLabel(it)})</span>` : ''}</td><td class="ctr">${qty(it)} ш</td><td class="ctr">${days} хоног</td><td class="rt">${fmtMoney(unitOf(it, line))}</td><td class="rt">${fmtMoney(line)}</td></tr>`;
+    return `<tr><td class="ctr">${i + 1}</td><td>${escapeHtml(it.name || '')}${itemFixedLine(it) ? ` <span class="muted">(${bundleDaysLabel(it)})</span>` : ''}${itemPackageParts(it) ? `<br><small class="muted">${escapeHtml(itemPackageParts(it))}</small>` : ''}</td><td class="ctr">${qty(it)} ш</td><td class="ctr">${days} хоног</td><td class="rt">${fmtMoney(unitOf(it, line))}${hasFixed ? `<br><small class="muted">${unitNote(it, line)}</small>` : ''}</td><td class="rt">${fmtMoney(line)}</td></tr>`;
   }).join('') : `<tr><td colspan="6" class="ctr muted">(Захиалгад бараа оруулаагүй)</td></tr>`;
   // Нөхөн төлбөрийн үнэлгээ — products.market_value-аас. Заалт 6.1 ҮҮНИЙГ иш татна.
   // Үнэлгээгүй бараа мөрөнд «—» гарна: юу дутуу байгаа нь гэрээнээс шууд харагдана.
@@ -28737,7 +28764,7 @@ function meventContractHtml(o, opts) {
     ${mvTotal > 0 ? `<tr><td colspan="4" class="rt sum">Нийт үнэлгээ:</td><td class="rt sum">${fmtMoney(mvTotal)}</td></tr>` : ''}</table>
     ${mvMissing ? '<p class="mv-note">«—» тэмдэгтэй бараанд заалт 6.1-ийн дагуу тухайн үеийн зах зээлийн ханшаар тооцно.</p>' : ''}` : '';
 
-  const itemTable = `<table class="svc"><tr><th class="ctr">№</th><th>Бараа / Тодорхойлолт</th><th class="ctr">Тоо</th><th class="ctr">Хугацаа</th><th class="rt">Нэгжийн үнэ (1 ш, 1 хоног)</th><th class="rt">Нийт</th></tr>${itemRows}</table>
+  const itemTable = `<table class="svc"><tr><th class="ctr">№</th><th>Бараа / Тодорхойлолт</th><th class="ctr">Тоо</th><th class="ctr">Хугацаа</th><th class="rt">${hasFixed ? 'Нэгжийн үнэ' : 'Нэгжийн үнэ (1 ш, 1 хоног)'}</th><th class="rt">Нийт</th></tr>${itemRows}</table>
     <table class="totb"><tbody>
       <tr><td>Түрээсийн дүн:</td><td class="rt">${fmtMoney(subtotal)}</td></tr>
       ${discount > 0 ? `<tr><td>Хөнгөлөлт (олон хоногийн / байнгын үйлчлүүлэгчийн / тохиролцсон):</td><td class="rt">−${fmtMoney(discount)}</td></tr>` : ''}
@@ -28815,7 +28842,7 @@ function meventContractHtml(o, opts) {
 
   <h2>ХОЁР. ХУГАЦАА, ТӨЛБӨР</h2>
   <p><b>2.1.</b> Хоногийг эхлэх, дуусах өдрийн календарийн зөрүүгээр тооцох бөгөөд хамгийн бага хугацаа 1 хоног. Олон хоногийн хөнгөлөлт: ${ctTierText()}. Түүнчлэн байнгын үйлчлүүлэгчийн болон Талуудын тохиролцсон хөнгөлөлт үзүүлж болох бөгөөд хөнгөлөлтийн нийт дүнг дээрх задаргаанд тусгана. Хүргэлтийг хот дотор тогтмол дүнгээр, хотоос гадуур нэг талын км тутмаар тооцно.</p>
-  <p><b>2.2.</b> Түрээслэгч нийт төлбөр болон барьцааг Төхөөрөмж хүлээлгэн өгөхөөс өмнө Түрээслүүлэгчийн Голомт банкны ${escapeHtml(MEVENT_PAY.account)} тоот дансанд бүрэн шилжүүлж, гүйлгээний утгад захиалгын дугаараа бичнэ.</p>
+  <p><b>2.2.</b> Түрээслэгч нийт төлбөр болон барьцааг Төхөөрөмж хүлээлгэн өгөхөөс өмнө Түрээслүүлэгчийн ${_isOrgPay ? '' : 'заасан '}Голомт банкны ${escapeHtml(_pay.account)} тоот дансанд${_isOrgPay ? '' : ` (хүлээн авагч: ${escapeHtml(_pay.holder)})`} бүрэн шилжүүлж, гүйлгээний утгад захиалгын дугаараа бичнэ.</p>
   <p><b>2.3.</b> Ажлын цаг ${_pad2(tariffWorkStart())}:00–${_pad2(tariffWorkEnd())}:00. Ажлын бус цагт хүлээлцвэл эхний цагт <b>${fmtMoney(tariffOffhoursFirstFee())}</b>, дараагийн цаг тутамд <b>${fmtMoney(tariffOffhoursFee())}</b> нэмж төлнө.</p>
   <p><b>2.4.</b> Хугацаа сунгах бол 24 цагийн өмнө мэдэгдэж, нэмэлт хоногийн төлбөрийг төлнө. Төхөөрөмж өөр захиалгад товлогдсон бол Түрээслүүлэгч сунгахаас татгалзаж болно. Мэдэгдэлгүй хэтрүүлсэн хоног тутамд нэг хоногийн түрээсийн төлбөр тооцно.</p>
 
@@ -43556,6 +43583,7 @@ async function buildOrderQuote(o, lang) {
     return {
       qty: Number(it.qty) || 1, price: Number(it.price) || 0, bd: itemBundleDays(it), once: itemOnce(it) ? 1 : 0,
       name: it.name || '', nameEn: enProdName(prod, it.name || ''), cat: prod.category || '', pkg: isPackage(prod),
+      sub: itemPackageParts(it, false), subEn: itemPackageParts(it, true),
       th: prod.photo ? await quoteThumbUrl(prod.photo) : '',
     };
   }));

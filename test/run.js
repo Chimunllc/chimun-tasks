@@ -31078,6 +31078,18 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
       state.me = personKey(TEAM[0]); state.isCEO = false; canSeeOrders = () => true; state.notifications = []; state.tasks = []; state.appOrders = [];
       myPendingCardExpenses = () => []; globalThis.__bp = []; pushBroadcast = (k, p) => __bp.push([k, p]);`);
     const me = run('state.me'), other = run('personKey(TEAM[1])');
+    // Сайтын захиалгын push серверээс явна (tools/daywell_notify.py) — хүлээн авагчийн дүрэм аппынхтай ЯГ ИЖИЛ
+    {
+      const pyp = path.join(__dirname, '..', 'tools', 'daywell_notify.py');
+      const args = JSON.stringify([JSON.parse(run('JSON.stringify(TEAM)')), {}, JSON.parse(run('JSON.stringify(state.memberPerms)')), {}, {}]);
+      const code = 'import sys,json\nsys.path.insert(0,' + JSON.stringify(path.dirname(pyp)) + ')\nsys.dont_write_bytecode=True\nimport daywell_notify as d\nprint(json.dumps(d.staff_keys(*json.load(sys.stdin))))';
+      const r = require('child_process').spawnSync('python3', ['-c', code], { input: args, encoding: 'utf8' });
+      if (!r.error) eq(JSON.parse(r.stdout || 'null'), run('newOrderNotifyKeys()'), '⛔ сайтын захиалгын push: хүлээн авагч аппын дүрэмтэй ижил ' + (r.stderr || '').slice(0, 200));
+      const py = fs.readFileSync(pyp, 'utf8');
+      ok(/if okc:\s*\n\s*site_mark\(ids\)/.test(py), '⛔ сайтын захиалгын push: амжилттай явсны ДАРАА л тэмдэглэнэ');
+      ok(/main\(\)\n    if '--selftest' not in sys\.argv:\n        try:\n            site_main\(\)\n        except \(Exception, SystemExit\)/.test(py), '⛔ сайтын захиалгын алдаа Daywell-ийн мэдэгдлийг унагахгүй');
+      ok(!/total_mnt|'phone', phone|email/.test(py.slice(py.indexOf('def site_compose'), py.indexOf('def site_mark'))), '⛔ сайтын захиалгын push: дүн, утас, имэйл орохгүй');
+    }
     eq(run('newOrderNotifyKeys()'), [me, other], 'хонх: хүлээн авагч = захиалга хардаг үндсэн ажилтан (цагийн, гарсан, өөр салбар, хаалттай ороогүй)');
 
     // ── үнэлгээ: зөвхөн сүүлийн 7 хоногт дууссан ──

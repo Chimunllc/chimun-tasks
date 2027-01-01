@@ -65,6 +65,10 @@ daywell.mn (ТУСДАА репо `Chimunllc/daywell-website`, нэг файлы
 - `app_config['daywell'].open = false` бол функц захиалга авахгүй (яаралтай хаах). Push хүлээн авагч `app_config['daywell_notify']`.
 
 ### Сайт (m-event-website-ready)
+- **Шинэ захиалгын push (2027-01-01, ҮАХ захирал)** = `tools/daywell_notify.py` → `site_main` (ижил минут тутмын cron; шинэ скрипт серверт өөрөө суудаггүй).
+  Хүлээн авагч = аппын `newOrderNotifyKeys` дүрэм (`staff_keys`, тест тулгана) эсвэл `app_config['site_order_notify']` → `{"to":[…]}`. Мэдэгдсэн id =
+  `app_config['site_order_notified']`. ⛔ Push-д дүн, утас, имэйл бичихгүй.
+- **Захиалгын дэлгэцийн данс** = сайтын `CONFIG.PAY`, дүрэм нь `meventPayFor`-той ИЖИЛ (хувь хүн → захирлын данс, байгууллага → компанийн). `contract-check.js` тулгана.
 - Сайтын захиалгын **`sku` талбарт үнэндээ `id` ирдэг**. `productOf` = sku→id→нэр гэсэн
   дарааллаар таь. Эс бол зураг алга болж, нөөц эзлэхгүй → давхар захиалга. [[site_order_sku_id_gotcha]]
 - **«Их түрээслэгддэг»** = `app_config.mevent_popularity`; түлхүүр нь **M-NNN sku** байх

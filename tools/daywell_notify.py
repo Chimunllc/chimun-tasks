@@ -172,6 +172,129 @@ def push(secret, phone, payload):
         return r.status
 
 
+# ── mevent.mn САЙТЫН ЗАХИАЛГА (2027-01-01, ҮАХ захирал) ─────────────────────
+# Аппаас үүсгэсэн захиалга өөрөө push явуулдаг (`notifyNewOrder`), сайтынх аппаар дамждаггүй тул эндээс явна.
+# ⚠ Энэ файлд байгаа шалтгаан: ШИНЭ скрипт серверт өөрөө суудаггүй (cron бүртгэл хэрэгтэй), энэ нь минут тутам ажилладаг.
+# ⛔ Daywell-ийн мэдэгдлийг ХЭЗЭЭ Ч унагахгүй: сүүлд ажиллана, алдаа нь зөвхөн логт бичигдэнэ.
+# Мэдэгдсэн id = app_config['site_order_notified'] → {"ids": [...]}. Мөр байхгүй (анхны удаа) бол байгааг тэмдэглээд ИЛГЭЭХГҮЙ.
+SITE_SOURCE = 'm-event-website'
+SITE_SEEN_KEY = 'site_order_notified'
+ROLE_RE = re.compile(r'эвент|захиалг|менежер|нягтлан|агуулах|цэвэрлэгээ|цэврэлгээ|үйлчилгээ|нярав|жолооч|захирал', re.I)
+DAILY_RE = re.compile(r'өдрийн\s*ажил|цагийн\s*ажил', re.I)
+
+
+def staff_keys(team, branches, perms, role_perms, wt):
+    """Хүлээн авагч = аппын `newOrderNotifyKeys()`-тэй ЯГ ИЖИЛ дүрэм (test/run.js хоёрыг тулгана)."""
+    out = []
+    for m in team or []:
+        k = ''.join(ch for ch in str(m.get('phone') or '') if ch.isdigit())
+        role = str(m.get('role') or '')
+        if len(k) < 6 or k in out or m.get('merged_into') or (m.get('status') or 'идэвхтэй') == 'гарсан':
+            continue
+        if str((wt or {}).get(k) or m.get('worker_type') or '') == 'daily' or DAILY_RE.search(role):
+            continue
+        bs = (branches or {}).get(k)
+        if not isinstance(bs, list):
+            bs = m.get('branches') if isinstance(m.get('branches'), list) else []
+        try:
+            lvl = float(m.get('level') or 0)
+        except (TypeError, ValueError):
+            lvl = 0
+        if not ('m-event' in bs if bs else (lvl >= 60 or ROLE_RE.search(role))):
+            continue
+        src = next((p for p in ((perms or {}).get(k), (role_perms or {}).get(role.strip().lower()))
+                    if isinstance(p, dict) and 'orders' in p), None)
+        if src and not src['orders']:
+            continue
+        out.append(k)
+    return out
+
+
+def json_rows(sql):
+    return [json.loads(r[0]) for r in psql(sql) if r and r[0]]
+
+
+def site_recipients():
+    """Гараар заасан жагсаалт (`site_order_notify`) байвал тэр, эс бол аппын дүрмээр."""
+    to = recipients(cfg_json('site_order_notify'))
+    if to:
+        return to
+    team = json_rows("select jsonb_build_object('phone', j->'phone', 'role', j->'role', 'level', j->'level', 'status', j->'status', "
+                     "'worker_type', j->'worker_type', 'branches', j->'branches', 'merged_into', j->'merged_into') "
+                     "from (select to_jsonb(e) j from employees e) x")
+    br = {r['k']: r['v'] for r in json_rows("select jsonb_build_object('k', person_key, 'v', branches) from member_branches")}
+    pm = {r['k']: r['v'] for r in json_rows("select jsonb_build_object('k', person_key, 'v', perms) from member_perms")}
+    rp = {str(r['k']).strip().lower(): r['v'] for r in json_rows("select jsonb_build_object('k', role, 'v', perms) from role_perms")}
+    return staff_keys(team, br, pm, rp, cfg_json('worker_type_overrides'))
+
+
+def site_compose(orders):
+    """⛔ Мөнгөн дүн, утас, хаяг БИЧИХГҮЙ — дүн харах эрхгүй ажилтанд ч очно (аппын `newOrderNotifText`-тэй ижил)."""
+    n = len(orders or [])
+    if not n:
+        return None
+    if n > 1:
+        nums = ', '.join('#' + clean(o.get('number'), 10) for o in orders[:SHOW_N])
+        return {'kind': 'orders', 'title': f'🛒 Сайтаас {n} шинэ захиалга',
+                'body': nums + (f' +{n - SHOW_N}' if n > SHOW_N else ''), 'url': './#order-' + clean(orders[0].get('number'), 10)}
+    o = orders[0]
+    a, b, cnt = md(o.get('start')), md(o.get('stop')), o.get('items') or 0
+    bits = [clean(o.get('customer'), 40), f'{a} – {b}' if a and b and a != b else (a or b), f'{cnt} бараа' if cnt else '',
+            'хүргэлттэй' if o.get('delivery') else 'ирж авна']
+    num = clean(o.get('number'), 10)
+    return {'kind': 'orders', 'title': f'🛒 Сайтаас шинэ захиалга #{num}', 'body': ' · '.join(x for x in bits if x),
+            'url': f'./#order-{num}', 'id': str(o.get('id') or '')}
+
+
+def site_recent():
+    return json_rows(f"""
+      select jsonb_build_object('id', id, 'number', number, 'customer', customer, 'start', starts_at, 'stop', stops_at,
+               'items', case when jsonb_typeof(to_jsonb(items)) = 'array' then jsonb_array_length(to_jsonb(items)) else 0 end,
+               'delivery', coalesce(note, '') ~ '⟦DLV[|](city|city1|out)[|]')
+      from app_orders
+      where source = '{SITE_SOURCE}' and status = 'draft' and created_at > now() - interval '{int(WINDOW_H)} hours'
+      order by number
+    """)
+
+
+def site_mark(ids):
+    """ids = WINDOW_H доторх мэдэгдсэн захиалгууд (хуучин нь өөрөө унана)."""
+    val = json.dumps({'ids': [i for i in ids if re.fullmatch(r'[A-Za-z0-9_-]{1,80}', i)]})
+    psql(f"insert into app_config (key, value, updated_at) values ('{SITE_SEEN_KEY}', '{val}'::jsonb, now()) "
+         "on conflict (key) do update set value = excluded.value, updated_at = now()")
+
+
+def site_new(rows, seen):
+    """(шинэ захиалгууд). seen = {} (мөр алга) бол анхны удаа → юу ч мэдэгдэхгүй."""
+    ids = (seen or {}).get('ids')
+    return [] if not isinstance(ids, list) else [o for o in rows if str(o.get('id')) not in ids]
+
+
+def site_main():
+    rows, seen = site_recent(), cfg_json(SITE_SEEN_KEY)
+    ids = [str(o.get('id')) for o in rows]
+    if not isinstance(seen.get('ids'), list):
+        return None if DRY else site_mark(ids)
+    msg = site_compose(site_new(rows, seen))
+    if not msg:
+        return None
+    to = site_recipients()
+    secret = load_env(ENV).get('PUSH_INTERNAL_KEY', '')
+    if DRY or not secret or not to:
+        print(f'сайтын захиалга → {len(to)} хүн | {msg["title"]}' + ('' if secret else ' | ⚠ PUSH_INTERNAL_KEY алга'))
+        return None
+    okc = 0
+    for phone in to:
+        try:
+            push(secret, phone, msg)
+            okc += 1
+        except (urllib.error.URLError, OSError) as e:
+            print(f'  ⚠ сайтын захиалга: {e}')
+    if okc:
+        site_mark(ids)                     # ⛔ зөвхөн push АМЖИЛТТАЙ явсны дараа
+    print(f'{msg["title"]} → {okc}/{len(to)} хүнд илгээв')
+
+
 def selftest():
     f = []
 
@@ -216,6 +339,18 @@ def selftest():
 
     eq('id: зөвхөн бүхэл', id_list([{'id': '5'}, {'id': 6}, {'id': '1; drop table x'}, {'id': None}]), [5, 6])
 
+    # ── сайтын захиалга ──
+    so = {'id': 'a-1', 'number': 1949, 'customer': 'Б.Болд\nX', 'start': '2027-01-01T09:00', 'stop': '2027-01-05T17:00', 'items': 2, 'delivery': False}
+    sm = site_compose([so])
+    eq('сайт: гарчиг', sm['title'], '🛒 Сайтаас шинэ захиалга #1949')
+    eq('сайт: бие (дүн, утасгүй)', sm['body'], 'Б.Болд X · 01/01 – 01/05 · 2 бараа · ирж авна')
+    eq('сайт: холбоос', sm['url'], './#order-1949')
+    eq('сайт: олон', site_compose([dict(so, number=i) for i in range(1, 6)])['body'], '#1, #2, #3 +2')
+    eq('сайт: захиалгагүй', site_compose([]), None)
+    eq('сайт: анхны удаа илгээхгүй', site_new([so], {}), [])
+    eq('сайт: мэдэгдсэн давтагдахгүй', site_new([so], {'ids': ['a-1']}), [])
+    eq('сайт: шинэ нь гарна', site_new([so], {'ids': []}), [so])
+
     if f:
         print('❌ DAYWELL NOTIFY FAIL')
         for x in f:
@@ -258,3 +393,8 @@ def main():
 
 if __name__ == '__main__':
     main()
+    if '--selftest' not in sys.argv:
+        try:
+            site_main()
+        except (Exception, SystemExit) as e:      # psql() нь SystemExit шиддэг
+            print('⚠ сайтын захиалгын мэдэгдэл:', str(e)[:300])

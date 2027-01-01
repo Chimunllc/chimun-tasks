@@ -13691,14 +13691,9 @@ need(['orderCustType']);
   eq((sqlStates || []).join(','), appStates.join(','),
      'db: public_availability.sql-ийн төлөв app.js-ийн _ORDER_OCCUPYING-тэй ИЖИЛ');
 
-  // Сайтаас ирсэн ноорог нөөц эзэлдэг — SQL ба апп ижил эх сурвалжийн жагсаалттай.
-  const sqlSources = arrAfter('source = any (array[');
-  const appSources = vm.runInContext('_ORDER_OCCUPYING_DRAFT_SOURCES', sandbox).slice().sort();
-  eq((sqlSources || []).join(','), appSources.join(','),
-     'db: ноорог нөөц эзлэх эх сурвалж app.js-тэй ИЖИЛ');
-  ok(/status = 'draft' and source = any/.test(clean),
-     'db: харагдац сайтын ноорогийг нөөц эзлүүлдэг');
-
+  // Ноорог (сайтынх ч) нөөц эзлэхгүй — SQL ба апп хоёулаа (2027-01-01).
+  ok(!/'draft'/.test(clean), 'db: харагдац ноорог захиалгыг нөөцөд тооцохгүй');
+  ok(!vm.runInContext('_ORDER_OCCUPYING', sandbox).includes('draft'), 'нөөц: аппын жагсаалтад ноорог алга');
   // Харилцагчийн мэдээлэл харагдацад ОРОХГҮЙ.
   for (const col of ['customer', 'phone', 'email', 'delivery_address', 'total_mnt', 'paid_mnt']) {
     ok(!new RegExp('\\b' + col + '\\b').test(noSql(availSql)),
@@ -13759,11 +13754,8 @@ need(['orderCustType']);
 }
 
 
-// ── Сайтаас ирсэн ноорог нөөц эзэлнэ; дотоод ноорог эзлэхгүй ─────────────────
-// ⚠ Сайтын захиалга ҮРГЭЛЖ `draft` төлөвтэй ирдэг (харилцагч онлайн төлдөггүй).
-//   2026-09-10 хүртэл ноорог нөөц эздэггүй байсан тул сайт нэг барааг ХЯЗГААРГҮЙ
-//   олон удаа зарч чаддаг байв: нэг зочин 10 сандал захиалсан ч дараагийнхад
-//   тэр 10 сандал бүрэн сул харагдана.
+// ── Ноорог нөөц эзлэхгүй: сайтынх ч, дотоодынх ч (2027-01-01, COO) ───────────
+// 2026-09-10-аас сайтын төлбөргүй ноорог 72 цаг нөөц барьдаг байсан — хэн ч ноорог үүсгэж бараа хааж чаддаг байв.
 {
   const st = vm.runInContext('state', sandbox);
   const BQR = vm.runInContext('bookedQtyForRange', sandbox);
@@ -13777,8 +13769,8 @@ need(['orderCustType']);
 
   st.appOrders = [{ number: 9001, status: 'draft', paid_mnt: 0, source: 'm-event-website',
                     starts_at: DAY, stops_at: DAY, items: line }];
-  eq(BQR('Шилэн сандал', DAY, DAY), 10,
-     'нөөц: САЙТААС ирсэн ноорог нөөц ЭЗЭЛНЭ (давхар зарахаас хамгаална)');
+  eq(BQR('Шилэн сандал', DAY, DAY), 0,
+     'нөөц: САЙТААС ирсэн төлбөргүй ноорог нөөц ЭЗЛЭХГҮЙ');
 
   st.appOrders = [{ number: 9002, status: 'draft', paid_mnt: 0, source: 'app',
                     starts_at: DAY, stops_at: DAY, items: line }];
@@ -13788,8 +13780,8 @@ need(['orderCustType']);
   // Төлбөргүй `reserved` нь canon-оор `draft` болдог — эх сурвалж нь шийднэ.
   st.appOrders = [{ number: 9003, status: 'reserved', paid_mnt: 0, source: 'm-event-website',
                     starts_at: DAY, stops_at: DAY, items: line }];
-  eq(BQR('Шилэн сандал', DAY, DAY), 10,
-     'нөөц: сайтын төлбөргүй reserved ч нөөц эзэлнэ');
+  eq(BQR('Шилэн сандал', DAY, DAY), 0,
+     'нөөц: сайтын төлбөргүй reserved = ноорог, нөөц эзлэхгүй');
 
   st.appOrders = [{ number: 9004, status: 'canceled', paid_mnt: 0, source: 'm-event-website',
                     starts_at: DAY, stops_at: DAY, items: line }];
@@ -14018,58 +14010,34 @@ need(['orderCustType']);
   ok(!/Устгасан/.test(ui), 'нэр: захиалгын жагсаалтад «Устгасан» шошго үлдээгүй');
 }
 
-// ── Сайтын ноорог 72 цагийн дараа нөөцөө сулална ────────────────────────────
-// ⚠ Хугацаагүй барьвал нэг халдагч (эсвэл ирээгүй нэг харилцагч) каталогийг
-//   тодорхойгүй хугацаагаар блоклоно. Ямар ч үер 72 цагийн дараа өөрөө арилна.
+// ── Сүүлчийн барааг хоёр хүн захиалбал: эхэлж төлсөн нь авна, дараагийнхад сануулна (2027-01-01) ──
 {
   const st = vm.runInContext('state', sandbox);
-  const BQR = vm.runInContext('bookedQtyForRange', sandbox);
-  const HOLD = vm.runInContext('_SITE_DRAFT_HOLD_H', sandbox);
+  const BQR = vm.runInContext('bookedQtyForRange', sandbox), DPS = vm.runInContext('draftPayShort', sandbox);
   const saved = { p: st.products, o: st.appOrders };
-  st.products = [{ id: 'h-1', sku: 'M-888', name: 'Түр сандал', stock: 10 }];
-  const line = [{ sku: 'M-888', name: 'Түр сандал', qty: 4 }];
-  const ago = (h) => new Date(Date.now() - h * 3600 * 1000).toISOString();
-  // ⚠ Хатуу огноо бичвэл тэр өдөр өнгөрмөгц ноорог «хугацаа дууссан» болж тест өөрөө унана (2026-12-25).
-  const evDay = ago(-240).slice(0, 10);
-  const mk = (extra) => [Object.assign({
-    number: 9100, status: 'draft', paid_mnt: 0, source: 'm-event-website',
-    starts_at: evDay, stops_at: evDay, items: line,
-  }, extra)];
-
-  eq(HOLD, 72, 'ноорог: хугацаа 72 цаг (SQL-тэй ижил)');
-
-  st.appOrders = mk({ created_at: ago(1) });
-  eq(BQR('Түр сандал', evDay, evDay), 4, 'ноорог: 1 цагийн өмнөх нөөц ЭЗЭЛНЭ');
-
-  st.appOrders = mk({ created_at: ago(71) });
-  eq(BQR('Түр сандал', evDay, evDay), 4, 'ноорог: 71 цагийн өмнөх бас эзэлнэ');
-
-  st.appOrders = mk({ created_at: ago(73) });
-  eq(BQR('Түр сандал', evDay, evDay), 0, 'ноорог: 73 цагийн өмнөх нөөцөө СУЛАЛНА');
-
-  // Хэвийн бус гэж тэмдэглэсэн захиалга хэзээ ч нөөц эзлэхгүй.
-  st.appOrders = mk({ created_at: ago(1), note: 'сайт ⟦SUSPECT⟧' });
-  eq(BQR('Түр сандал', evDay, evDay), 0, 'ноорог: ⟦SUSPECT⟧ тэмдэгтэй нь эзлэхгүй');
-
-  // Огноогүй хуучин мөр — хуучин зан үйл (эзэлнэ), чимээгүй алдагдахгүй.
-  st.appOrders = mk({});
-  eq(BQR('Түр сандал', evDay, evDay), 4, 'ноорог: created_at байхгүй бол эзэлсээр');
-
-  // Төлбөртэй захиалгад хугацаа хамаарахгүй.
-  st.appOrders = mk({ status: 'reserved', paid_mnt: 500000, created_at: ago(500) });
-  eq(BQR('Түр сандал', evDay, evDay), 4, 'ноорог: төлбөртэй захиалгад хугацаа хамаарахгүй');
-
+  const D1 = _soon(3), D2 = _soon(5), D3 = _soon(8);
+  st.products = [{ id: 'h-1', sku: 'M-888', name: 'Түр майхан', stock: 1 },
+    { id: 'h-2', sku: 'M-889', name: 'Түр багц', type: 'package', stock: 0, bundle_items: [{ sku: 'M-888', qty: 1 }] }];
+  const mk = (number, extra) => Object.assign({ number, status: 'draft', paid_mnt: 0, source: 'm-event-website',
+    created_at: new Date().toISOString(), starts_at: D1, stops_at: D2, items: [{ sku: 'M-888', name: 'Түр майхан', qty: 1 }] }, extra);
+  const a = mk(9101), b = mk(9102, { items: [{ sku: 'M-889', name: 'Түр багц', qty: 1 }] });
+  st.appOrders = [a, b];
+  eq(BQR('Түр майхан', D1, D2), 0, 'ноорог: хоёр ноорог хоёулаа нөөц эзлэхгүй');
+  eq(DPS(b).short.length, 0, 'ноорог: хэн ч төлөөгүй бол сануулга алга');
+  Object.assign(a, { status: 'reserved', paid_mnt: 50000 });
+  eq(BQR('Түр майхан', D1, D2), 1, 'ноорог: эхний хүн төлмөгц (хэсэгчлэн ч) нөөц эзэлнэ');
+  const r = DPS(b);
+  eq(r.short.map(x => [x.name, x.need, x.avail].join('/')).join(), 'Түр майхан/1/0', 'төлбөрийн сануулга: багц доторх майхан дутна');
+  eq(r.by.join(), '9101', 'төлбөрийн сануулга: аль захиалга авсныг нэрлэнэ');
+  eq(DPS(a).short.length, 0, 'төлбөрийн сануулга: төлбөртэй захиалгад гарахгүй');
+  eq(DPS(mk(9103, { starts_at: D3, stops_at: D3 })).short.length, 0, 'төлбөрийн сануулга: өдөр давхцахгүй бол гарахгүй');
+  Object.assign(a, { status: 'reserved', paid_mnt: 0, note: '⟦CRED|' + D3 + '|99112233⟧' });
+  eq(BQR('Түр майхан', D1, D2), 1, 'ноорог: дараа төлбөр зөвшөөрсөн захиалга нөөц эзэлнэ');
+  a.note = ''; a.status = 'canceled';
+  eq(DPS(b).short.length, 0, 'төлбөрийн сануулга: цуцалсан захиалга саад болохгүй');
+  eq(DPS(null).short.length, 0, 'төлбөрийн сануулга: мөргүй бол унахгүй');
+  ok(/paintPayShort\(modal\.querySelector\('#bqp-short'\), o\)/.test(src), 'scan: төлбөр бүртгэх цонх дутагдлыг харуулна');
   st.products = saved.p; st.appOrders = saved.o;
-}
-
-// ── SQL ба апп: хугацаа ба ⟦SUSPECT⟧ дүрэм ижил эсэх ───────────────────────
-{
-  const sql = fs.readFileSync(path.join(__dirname, '..', 'db', 'public_availability.sql'), 'utf8');
-  const m = sql.match(/created_at > now\(\) - interval '(\d+) hours'/);
-  ok(!!m, 'db: харагдацад ноорогийн хугацааны хязгаар бий');
-  eq(Number(m && m[1]), vm.runInContext('_SITE_DRAFT_HOLD_H', sandbox),
-     'db: харагдацын цаг app.js-ийн _SITE_DRAFT_HOLD_H-тэй ИЖИЛ');
-  ok(/not like '%⟦SUSPECT⟧%'/.test(sql), 'db: харагдац ⟦SUSPECT⟧ захиалгыг нөөцөөс хасдаг');
 }
 
 // ── push-broadcast нэвтрэлт — токен заавал явна ─────────────────────────────

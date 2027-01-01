@@ -1124,7 +1124,8 @@ function newOrderNotifText(o) {
     info: [a && b && a !== b ? `${a} – ${b}` : (a || b), n ? `${n} бараа` : '', isDeliveryOrder(o) ? 'хүргэлттэй' : 'ирж авна'].filter(Boolean).join(' · '),
   };
 }
-// Утасны мэдэгдэл — ЗӨВХӨН аппаас ШИНЭ захиалга хадгалагдсаны дараа. Сайтын захиалга аппаар дамждаггүй тул зөвхөн хонхонд гарна.
+// Утасны мэдэгдэл — ЗӨВХӨН аппаас ШИНЭ захиалга хадгалагдсаны дараа. Сайтын захиалга аппаар дамждаггүй тул
+// утсанд `tools/daywell_notify.py` (`site_main`) явуулна; хүлээн авагчийн дүрэм (`newOrderNotifyKeys`) тэндхийн `staff_keys`-тэй ИЖИЛ байна.
 function notifyNewOrder(o) {
   const x = newOrderNotifText(o);
   newOrderNotifyKeys().forEach(k => {

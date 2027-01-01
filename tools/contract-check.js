@@ -97,6 +97,16 @@ function setupRatesKey(src) {
   else if (appT !== siteT) note(`Хямдралын шатлал: апп [${appT}] ↔ сайт [${siteT}] — ЗӨРЧИЛТЭЙ`);
   else if (liveT && appT !== liveT) note(`Хямдралын шатлал: код [${appT}] ↔ амьд тохиргоо [${liveT}] — код хоцорсон`);
 
+  // ── 1a. Төлбөр хүлээн авах данс: апп ↔ сайт (2027-01-01) — зөрвөл мөнгө өөр дансанд очно. Сайт дансгүй (хуучин) бол алгасна.
+  const sitePay = k => (siteSrc.match(new RegExp('\\n    ' + k + ": \\{[^}]*account: '(\\d+)'")) || [])[1];
+  const appOrg = (appSrc.match(/role: 'income',\s*account: '(\d+)'/) || [])[1];
+  const appPerson = (appSrc.match(/const MEVENT_PAY_LEGACY = \{ account: '(\d+)'/) || [])[1];
+  if (/\n  PAY: \{/.test(siteSrc)) {
+    for (const [label, app, site] of [['Данс (хувь хүн)', appPerson, sitePay('person')], ['Данс (байгууллага)', appOrg, sitePay('org')]]) {
+      if (!app || app !== site) note(`${label}: апп ${app} ↔ сайт ${site} — ЗӨРЧИЛТЭЙ`);
+    }
+  }
+
   // ── 1b. Угсралт, суурилуулалтын хөлс: апп ↔ сайт (2026-11-17) ──────────────
   // Сайт хөлсийг аппын `SETUP_*`-аас ХУУЛЖ бодож ⟦SET|1|хөлс⟧ token-оор илгээнэ. Ямар ч «амьд тохиргоо» байхгүй (код л эх сурвалж) —
   // тиймээс зөвхөн апп ↔ сайт тулгана. Сайт хараахан угсралтгүй (тогтмол байхгүй) бол алгасна.

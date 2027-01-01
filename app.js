@@ -13894,38 +13894,12 @@ function productStockByName(name) {
 // ⚠ Энэ жагсаалтыг өөрчилвөл VPS дээрх `public_availability` харагдацын `status IN (…)`-г
 //    ЗЭРЭГ зас — эс бөгөөс апп ба mevent.mn өөр өөр сул үлдэгдэл харуулна.
 const _ORDER_OCCUPYING = ['reserved', 'preparation', 'cleaning', 'ready', 'started', 'prepared', 'delivering', 'installing', 'rented', 'teardown', 'returning'];
-// ⚠ САЙТААС ИРСЭН НООРОГ БАС НӨӨЦ ЭЗЭЛНЭ (2026-09-10).
-//   Сайтын захиалга ҮРГЭЛЖ `draft` төлөвтэй ирдэг (харилцагч онлайн төлдөггүй тул
-//   `paid_mnt = 0`). Ноорог нөөц эздэггүй байсан тул сайт нэг барааг ХЯЗГААРГҮЙ
-//   олон удаа зарж чадаж байв: нэг харилцагч 10 сандал захиалсан ч дараагийн
-//   зочинд тэр 10 сандал бүрэн сул харагдана. Эвентийн өдөр агуулахад бараа
-//   хүрэлцэхгүй болно.
-//   ДОТООД ноорогт (ажилтны үүсгэсэн үнийн санал) энэ дүрэм ХАМААРАХГҮЙ — тэдгээр
-//   нөөц эздэггүй нь зориудынх (100 сая₮-ийн санал нөөцийг блоклох ёсгүй, ажилтан
-//   аппаас хардаг). Ялгах хүчин зүйл = `source`.
-//   ⚠ Худалдан авалт: сайтаас ирсэн ноорог хүнээр цуцлагдтал нөөц эзэлсээр байна.
-//     Энэ нь давхар зарахаас дээр — ажилтан Захиалгын дэлгэцээс харж цуцална.
-//   ⚠ Энэ жагсаалтыг өөрчилвөл `db/public_availability.sql`-ыг ЗЭРЭГ зас
-//     (test/run.js хоёрыг тулгадаг).
-const _ORDER_OCCUPYING_DRAFT_SOURCES = ['m-event-website'];
-// ⚠ Сайтын ноорог хэдэн цаг нөөц барих вэ. Хугацаагүй барьвал нэг халдагч
-//   (эсвэл ирээгүй нэг харилцагч) каталогийг тодорхойгүй хугацаагаар блоклоно.
-//   72 цаг = баасан оройн жинхэнэ захиалга даваа гарагийг хүртэл нөөцөө барина.
-//   Ажилтан сунгах бол захиалгыг `reserved` болгоно (одоо байгаа урсгал).
-//   ⚠ `db/public_availability.sql`-тэй ЯГ ИЖИЛ тоо байх ёстой (test/run.js тулгана).
-const _SITE_DRAFT_HOLD_H = 72;
-function _orderOccupies(o) {
-  const st = orderCanonStatus(o);
-  if (_ORDER_OCCUPYING.includes(st)) return true;
-  if (st !== 'draft') return false;
-  if (!_ORDER_OCCUPYING_DRAFT_SOURCES.includes(String((o && o.source) || ''))) return false;
-  // Хэвийн бус захиалга (n8n `Build Row` тэмдэглэсэн) нөөц ЭЗЛЭХГҮЙ — жагсаалтад
-  // харагдана, ажилтан шалгана, гэхдээ каталогийг блоклохгүй.
-  if (String((o && o.note) || '').includes('⟦SUSPECT⟧')) return false;
-  const t = Date.parse((o && o.created_at) || '');
-  if (!Number.isFinite(t)) return true;   // огноогүй хуучин мөр — хуучин зан үйл
-  return (Date.now() - t) < _SITE_DRAFT_HOLD_H * 3600 * 1000;
-}
+// ⚠ НООРОГ НӨӨЦ ЭЗЛЭХГҮЙ — САЙТЫНХ Ч (2027-01-01, COO: «ноорогийг хэн ч үүсгэж болно, нөөцөөс хасагдах ёсгүй»).
+//   2026-09-10-аас сайтын төлбөргүй ноорог 72 цаг нөөц барьдаг байсан. Одоо төлбөр орсон (эсвэл ⟦CRED⟧ дараа
+//   төлбөр зөвшөөрсөн) үед л эзэлнэ. Сүүлчийн барааг хоёр хүн захиалж болох тул төлбөр бүртгэх цонх
+//   «дутна» гэж сануулна (`draftPayShort`).
+//   ⚠ Өөрчилвөл `db/public_availability.sql`-ыг ЗЭРЭГ зас (test/run.js хоёрыг тулгадаг).
+function _orderOccupies(o) { return _ORDER_OCCUPYING.includes(orderCanonStatus(o)); }
 // Хоёр огнооны муж давхцаж байгаа эсэх (a=[s..e], b=[os..oe], инклюзив). Давхар захиалгын гол логик.
 function _rangesOverlap(s, e, os, oe) { return s <= oe && os <= e; }
 function bookedQtyForRange(name, start, end, excludeOrderNo) {
@@ -14001,6 +13975,25 @@ function paintShortages(box, items, start, stop, excludeNo) {
   if (start && stop) try { sh = orderShortages(items, start, stop, excludeNo); } catch (e) { console.warn('paintShortages', e); }
   box.innerHTML = sh.map(x => { const a = Math.max(0, x.avail); return `<div>⚠ <b>${escapeHtml(x.name)}</b>: ${x.need} хэрэгтэй, ${a} сул. ${x.need - a} дутна</div>`; }).join('');
   box.hidden = !sh.length;
+}
+// Төлбөргүй ноорогт төлбөр бүртгэхийн өмнө: бараа нь өөр захиалгад очсон бол юу дутаж, аль захиалга авсныг хэлнэ. ЦЭВЭР.
+function draftPayShort(o) {
+  const s = String((o && o.starts_at) || '').slice(0, 10), e = String((o && o.stops_at) || '').slice(0, 10);
+  if (!s || !e || orderCanonStatus(o) !== 'draft') return { short: [], by: [] };
+  const short = orderShortages(o.items, s, e, o.number).map(x => ({ name: x.name, need: x.need, avail: Math.max(0, x.avail) }));
+  const names = new Set(short.map(x => _normProdName(x.name)));
+  const by = !short.length ? [] : (state.appOrders || []).filter(x => x.number !== o.number && _orderOccupies(x)
+    && _rangesOverlap(s, e, String(x.starts_at || '').slice(0, 10), String(x.stops_at || '').slice(0, 10))
+    && expandOrderLines(x.items).some(l => names.has(_normProdName(l.name)))).map(x => x.number);
+  return { short, by };
+}
+function paintPayShort(box, o) {
+  if (!box) return;
+  const r = draftPayShort(o);
+  box.innerHTML = r.short.map(x => `<div>⚠ <b>${escapeHtml(x.name)}</b>: ${x.need} хэрэгтэй, ${x.avail} сул</div>`).join('')
+    + (r.by.length ? `<div>Эзэлсэн захиалга: ${r.by.map(n => '#' + escapeHtml(String(n))).join(', ')}</div>` : '')
+    + '<div>Бүртгэхээс өмнө харилцагчтай ярьж, бараа эсвэл өдрийг нь солино уу.</div>';
+  box.hidden = !r.short.length;
 }
 // Эхлэхийг дуусахаас хойш болгоход дуусах нь ижил хоногоор дагаж шилжинэ. ⚠ Цонхны бусад сонсогчоос ӨМНӨ дуудна —
 // эс бол каталог хуучин огноогоор зурагдана. `> '2000'` — оныг бичиж байх завсрын «0002» утгыг алгасна.
@@ -44390,6 +44383,7 @@ function openBqPaymentModal(oid) {
       <div>Өмнө төлсөн: ${fmtMoney(paid)}</div>
       <div>Үлдэгдэл: <b class="bqp-bal ${bal > 0 ? 'bad' : 'ok'}">${fmtMoney(bal)}</b></div>
     </div>
+    <div id="bqp-short" class="no-short" role="alert" hidden></div>
     <label for="bqp-pdf" class="bqp-drop">
       📄 <b>Банкны баримт (PDF) оруулах</b> <span class="bqp-drop-sub">— олон файл сонгож болно</span>
       <input id="bqp-pdf" type="file" accept="application/pdf,.pdf" multiple hidden>
@@ -44412,6 +44406,7 @@ function openBqPaymentModal(oid) {
   // Өмнөх төлбөрүүд — `paid_ref` (хэн/данс) + `bank_receipts` (дүн/огноо) холбоно.
   // Зөрүү гарвал ил хэлнэ: `paid_mnt` нь дүнгийн эх сурвалж ХЭВЭЭР, энд зөвхөн тулгана.
   renderPaymentHistory(o, modal);
+  paintPayShort(modal.querySelector('#bqp-short'), o);
   const saveBtn = modal.querySelector('#bqp-save');
   const enableSave = (on) => { saveBtn.disabled = !on; };   // төрх нь `.bqp-save:disabled`-д
   // Банкны баримт PDF (ОЛОН) → тус бүрийг автомат задалж жагсаалтад нэмнэ. Гараар бүртгэх боломжгүй.

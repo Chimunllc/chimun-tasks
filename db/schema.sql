@@ -1943,7 +1943,7 @@ CREATE VIEW public.public_availability AS
     COALESCE(( SELECT jsonb_agg(jsonb_build_object('sku', (it.value ->> 'sku'::text), 'name', (it.value ->> 'name'::text), 'qty', (it.value ->> 'qty'::text))) AS jsonb_agg
            FROM jsonb_array_elements(COALESCE(o.items, '[]'::jsonb)) it(value)), '[]'::jsonb) AS items
    FROM public.app_orders o
-  WHERE ((status = ANY (ARRAY['reserved'::text, 'preparation'::text, 'cleaning'::text, 'ready'::text, 'started'::text, 'prepared'::text, 'delivering'::text, 'installing'::text, 'rented'::text, 'teardown'::text, 'returning'::text])) OR ((status = 'draft'::text) AND (source = ANY (ARRAY['m-event-website'::text])) AND (created_at > (now() - '72:00:00'::interval)) AND (COALESCE(note, ''::text) !~~ '%⟦SUSPECT⟧%'::text)));
+  WHERE (status = ANY (ARRAY['reserved'::text, 'preparation'::text, 'cleaning'::text, 'ready'::text, 'started'::text, 'prepared'::text, 'delivering'::text, 'installing'::text, 'rented'::text, 'teardown'::text, 'returning'::text]));
 
 
 --

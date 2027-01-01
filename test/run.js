@@ -10679,6 +10679,27 @@ need(['orderCustType']);
          'эрх: чагт захиалгын цэсэнд гарна');
     }
     {
+      // 👁 Төлбөр дутуу эсэхийг харах (2027-01-01, ҮАХ захирал) — ил олгосон хүнд л, зөвхөн үлдэгдэл
+      const _r = n => vm.runInContext(n, sandbox);
+      ok(_r('DENY_DEFAULT_ACTIONS').has('orders.owed') && _r('MANAGED_ACTIONS').has('orders.owed'), 'эрх: orders.owed өгөгдмөлөөр ХОРИГ, матрицад удирдагдана');
+      ok(!_r("rolePresetFor('Агуулахын ахлах / Нярав')").actions.includes('orders.owed'), 'эрх: няравын багцад ОРООГҮЙ — хүн бүрээр нээнэ');
+      _r("globalThis.__ow = { cv: capValue, sm: canSeeOrderMoney }; canSeeOrderMoney = () => false; capValue = k => undefined;");
+      eq(_r('canSeeOrderOwed()'), false, 'үлдэгдэл: тохируулаагүй хүнд хаалттай');
+      eq(_r("orderOwedChip({ status: 'ready', total_mnt: 500000, paid_mnt: 100000 })"), '', 'үлдэгдэл: эрхгүй хүнд шошго гарахгүй');
+      _r("capValue = k => k === 'orders.owed';");
+      const S = o => _r(`orderOwedState(${JSON.stringify(o)})`);
+      eq(S({ status: 'ready', total_mnt: 500000, paid_mnt: 100000 }).owed, 400000, 'үлдэгдэл = orderOwed');
+      eq(S({ status: 'ready', total_mnt: 500000, paid_mnt: 500000 }).k, 'ok', 'үлдэгдэл: бүрэн төлсөн');
+      eq(S({ status: 'reserved', total_mnt: 500000, paid_mnt: 0, note: '⟦CRED|2099-01-10|99⟧' }).k, 'cred', 'үлдэгдэл: зөвшөөрсөн дараа төлбөр улаан БИШ');
+      eq(S({ status: 'canceled', total_mnt: 500000, paid_mnt: 1 }), null, 'үлдэгдэл: цуцалсанд гарахгүй');
+      const bar = _r("orderOwedBar({ status: 'ready', total_mnt: 500000, paid_mnt: 100000, deposit_mnt: 77000 }, true)");
+      ok(/400,?.?000/.test(bar) && !/500,?.?000|77,?.?000/.test(bar), 'үлдэгдэл: нийт дүн, барьцааны дүн ил гарахгүй');
+      _r("canSeeOrderMoney = () => true;");
+      eq(_r('canSeeOrderOwed()'), false, 'үлдэгдэл: мөнгө хардаг хүнд давхар гарахгүй');
+      _r("canSeeOrderMoney = __ow.sm; capValue = __ow.cv;");
+      ok(/_isDispatch \? orderOwedBar\(o, true\)/.test(src), 'scan: бүртгэж гаргах цонхонд сануулга гарна');
+    }
+    {
       // ✓ Цуцлах хүсэлт батлах эрх (2026-12-10) — CEO эсвэл ИЛ олгосон, can() биш
       const _g = n => vm.runInContext(n, sandbox);
       const fn = src.slice(src.indexOf('function canApproveCancel'), src.indexOf('async function approveOrderCancel'));

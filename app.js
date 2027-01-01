@@ -12213,7 +12213,7 @@ function orderListRow(e, k, todayStr) {
   // Шошгууд = нэрний доорх ЖИЖИГ САРААЛ мөр (2026-12-10). Зөвхөн анхааруулга (Илгээгээгүй ·
   // цуцлах хүсэлт · каталогт олдоогүй бараа) өнгөтэй — бусад нь энгийн бичвэр. Илгээгээгүй эхэнд.
   // 2026-12-14 (CEO): «N мессеж», «Илгээгээгүй», «Сайтаас» шошго хасав; «Барьцаатай» → Төлбөрийн нүдэнд (доор).
-  const _chips = (_money ? [vatChip, cxReasonChip, badChip, cxChip] : [badChip, cxChip]).filter(Boolean);
+  const _chips = (_money ? [vatChip, cxReasonChip, badChip, cxChip] : [orderOwedChip(o), badChip, cxChip]).filter(Boolean);
   // Нэг сав дотор — утсанд шошгууд БҮГД доод мөрөнд бууж, харилцагчийн нэр бүтэн өргөн авна
   const chips = _chips.length ? `<span class="br-chips">${_chips.join('')}</span>` : '';
   // Утасны картад нэг л шошго (баруун талд): эрсдэл → цуцлах хүсэлт → илгээгээгүй → барьцаа → сайт.
@@ -12224,7 +12224,7 @@ function orderListRow(e, k, todayStr) {
   return `<details class="olist-row${_money ? '' : ' compact'}${String(o.status) === 'draft' ? ' is-draft' : ''} sf-${_fam} ${urgCls}${orderStatusHueCls(o.status, 'sx-')}" data-row-oid="${id}"${(_rowOpen || (_cxReq && canApproveCancel())) ? ' open' : ''}><summary class="olist-summary">
     <span class="br-sel">${selBox}</span>
     <span class="br-id"><span class="br-num">#${o.number ?? ''}</span></span>
-    <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust-txt"><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${chips}</span></span>
+    <span class="br-cust-cell"><span class="br-av" style="--av:${_avColor(_custNm)}">${escapeHtml(_avInitials(_custNm))}</span><span class="br-cust-txt"><span class="br-cust">${escapeHtml(orderCustLabel(o))}</span>${_money ? '' : `<span class="br-owed-m">${orderOwedChip(o)}</span>`}${chips}</span></span>
     ${statusCell}
     <span class="br-mtag">${_mtag}</span>
     <span class="br-dlv-cell">${dlvBadge}</span>
@@ -20231,6 +20231,7 @@ const PERM_MENUS = [
       // Эрх олгож буй хүн «энэ чагт аль товчийг нээж байна вэ» гэдгийг эргэлзэлгүй мэдэх ёстой.
       // Товчны нэрийг өөрчилвөл ЭНДХИЙГ ч хамт өөрчил (ordersStageCapOrder тест хамгаална).
       { key: 'orders.pay',      label: 'Төлбөр бүртгэх' },
+      { key: 'orders.owed',     label: '👁 Төлбөр дутуу эсэхийг харах' },
       { key: 'orders.credit',   label: '💳 Дараа төлбөрөөр зөвшөөрөх' },
       { key: 'orders.clean',    label: '🧹 Цэвэрлэсэн' },
       { key: 'orders.prepare',  label: '📦 Бэлдсэн / 🏬 Буулгаж байршуулсан' },
@@ -20292,14 +20293,14 @@ const VIEW_CAP_KEYS = PERM_MENUS.filter(m => !m.core).map(m => m.key);   // ро
 // Эмзэг үйлдлүүд — бусад үйлдлээс ялгаатай нь DEFAULT=ХОРИГЛОНО (тусгайлан олгох ёстой).
 // orders.skip / orders.revert — дамжлагыг тойрох үйлдэл. Тусгайлан олгоогүй бол ХОРИГЛОНО,
 // эс бөгөөс матрицад «зөвшөөрсөн» мэт харагдаад, чагтлахад нь grant хадгалагдахгүй байсан.
-const DENY_DEFAULT_ACTIONS = new Set(['access.delegate', 'orders.skip', 'orders.revert', 'orders.credit',
+const DENY_DEFAULT_ACTIONS = new Set(['access.delegate', 'orders.owed', 'orders.skip', 'orders.revert', 'orders.credit',
   'products.catalog', 'products.price', 'products.cost', 'products.stock', 'products.count', 'products.opening', 'plan.approve', 'orders.cancel_approve',
   'purchases.approve', 'purchases.pay', 'purchases.receive']);
 // ── АЛБАН ТУШААЛ = ЭРХИЙН БЭЛЭН БАГЦ (2026-09-01) ──────────────────────────────
 // Хэрэглэгч баталсан хүснэгт. Албан тушаал өгмөгц эрх нь автоматаар (хатуу default-ыг орлоно).
 // views = PERM_MENUS-ийн цэсний түлхүүр; actions = удирдагдах үйлдэл. Жагсаагдаагүй = хаалттай.
 // Хүн бүрийн онцгой тохиргоо (member_perms) энэ багцыг дарна (онцгой тохиолдол).
-const MANAGED_ACTIONS = new Set(['tasks.create', 'tasks.delete', 'orders.pay', 'orders.credit', 'orders.prepare', 'orders.clean', 'orders.dispatch', 'orders.deliver', 'orders.setup', 'orders.advance', 'orders.skip', 'orders.revert', 'orders.cancel', 'products.edit', 'salary.edit', 'salary.pay', 'hourly.pay', 'nomaad.income', 'nomaad.cancel', 'catering.edit', 'documents.edit', 'access.delegate',
+const MANAGED_ACTIONS = new Set(['tasks.create', 'tasks.delete', 'orders.pay', 'orders.owed', 'orders.credit', 'orders.prepare', 'orders.clean', 'orders.dispatch', 'orders.deliver', 'orders.setup', 'orders.advance', 'orders.skip', 'orders.revert', 'orders.cancel', 'products.edit', 'salary.edit', 'salary.pay', 'hourly.pay', 'nomaad.income', 'nomaad.cancel', 'catering.edit', 'documents.edit', 'access.delegate',
   'products.catalog', 'products.price', 'products.cost', 'products.stock', 'products.count', 'products.opening', 'plan.approve', 'orders.cancel_approve']);
 const ROLE_PRESETS = [
   // [regex, {label, views, actions}] — эхний тохирсноор авна (тодорхойгоос ерөнхий рүү)
@@ -20487,6 +20488,7 @@ function editorCanGrant(key, kind) {
     if (menu && menu.core) return true;   // үндсэн цэс бүгдэд нээлттэй
     return !!canAccessView(key, () => false);   // захирал өөрөө тэр view-г хардаг байх ёстой
   }
+  if (key === 'orders.owed') return canSeeOrderMoney();   // мөнгийг өөрөө хардаг хүн л нээж өгнө
   return can(key);   // үйлдэл: захирал өөрөө тэр үйлдэлтэй байх ёстой
 }
 function canSeeProducts() { return canAccessView('products', false); }       // default: зөвхөн CEO
@@ -26034,6 +26036,31 @@ function canSeeOrderMoney() {
   return state.isCEO
     || (typeof canSeeAllFinance === 'function' && canSeeAllFinance())
     || can('orders.pay');
+}
+/* 👁 ТӨЛБӨР ДУТУУ ЭСЭХ (2027-01-01, ҮАХ захирал: «нярав төлбөр дутууг мэдэхгүй майхан гаргаад байна»).
+   Мөнгө хардаггүй ажилтанд ЗӨВХӨН үлдэгдлийг нь харуулна — нийт дүн, үнэ, хөнгөлөлт, барьцааны дүн гарахгүй,
+   төлбөр бүртгэх эрх өгөхгүй. ⛔ `can()` БИШ: ил олгосон хүнд л (тохируулаагүй бол хориг). */
+function canSeeOrderOwed() { return !canSeeOrderMoney() && capValue('orders.owed') === true; }
+// Үлдэгдлийн төлөв — `orderOwed` (ганц томъёо; барьцаа, нэмэлт төлбөр орсон). Цэвэр функц.
+function orderOwedState(o) {
+  if (!o || ['draft', 'canceled', 'deleted'].includes(String(o.status)) || orderBilled(o) <= 0) return null;
+  const owed = orderOwed(o);
+  if (owed <= 0) return { k: 'ok', owed: 0, txt: '✓ Төлбөр бүрэн' };
+  const cr = parseOrderCredit(o.note);
+  if (cr && cr.due >= todayStr()) return { k: 'cred', owed, txt: `Дараа төлнө ${fmtMoney(owed)}`, due: cr.due };
+  return { k: 'due', owed, txt: `Төлбөр дутуу ${fmtMoney(owed)}` };
+}
+function orderOwedChip(o) {
+  const s = canSeeOrderOwed() ? orderOwedState(o) : null;
+  return s ? `<span class="br-owed ow-${s.k}">${escapeHtml(s.txt)}</span>` : '';
+}
+// Картын дээд мөр ба «Бүртгэж гаргасан» цонхны сануулга (`out`) — гаргахыг ХОРИГЛОХГҮЙ, зөвхөн анхааруулна
+function orderOwedBar(o, out) {
+  const s = canSeeOrderOwed() ? orderOwedState(o) : null;
+  if (!s) return '';
+  const sub = s.k === 'due' ? (out ? 'Гаргаж болно, үлдэгдлийг үйлчлүүлэгчээс авна' : 'Үйлчлүүлэгчээс авах үлдсэн')
+    : s.k === 'cred' ? `Захирал зөвшөөрсөн, төлөх өдөр ${s.due.slice(5).replace('-', '/')}` : '';
+  return `<div class="ow-bar ow-${s.k}"><b>${s.k === 'due' ? '⚠ ' : ''}${escapeHtml(s.txt)}</b>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</div>`;
 }
 // Гүйцэтгэгч ажилтанд харуулах захиалгын төлвүүд — ноорог/архив/цуцалсан/устгасан хэрэггүй.
 const ORDER_STAFF_STATUSES = ['reserved', 'prepared', 'ready', 'delivering', 'installing', 'rented', 'teardown', 'returning', 'returned', 'stowed'];
@@ -39790,6 +39817,7 @@ function openStageAdvanceModal(oid, to) {
   modal.className = 'modal-bg open'; modal.style.zIndex = '9500';
   modal.innerHTML = `<div class="modal sa-modal">
     <div class="modal-head"><b>${escapeHtml(act.label)} · #${o.number ?? ''}</b><button class="btn modal-x" id="sa-close">✕</button></div>
+    ${_isDispatch ? orderOwedBar(o, true) : ''}
     ${_pcHtml}
     ${needPhoto ? _sec('📷', stageIsShowcase(act.key) ? 'Угсарсан байдлын зураг' : 'Гүйцэтгэлийн зураг', true, stagePhotoHint(act.key), `
       <div id="sa-photos" class="sa-ph-grid"></div>
@@ -42939,6 +42967,7 @@ function bqOrderCard(o) {
     ${_subLine.length ? `<div class="order-meta ocard-sub">${_subLine.map(escapeHtml).join(' · ')}</div>` : ''}
     <div class="order-period">${_ymd(start)}${_sh}${stop ? ' → ' + _ymd(stop) + _eh : ''}${_days ? ` · <b>${_days} хоног</b>` : ''}</div>
     </div>${dispatchChipHtml(o)}</div>
+    ${isApp ? orderOwedBar(o) : ''}
     ${_goBtns}
     ${_dep > 0 && !_cardMoney ? `<div class="dep-row">${depBadge}</div>` : ''}
     ${['canceled', 'deleted'].includes(st) && isApp && cancelReasonOf(o.note) ? `<div class="order-meta order-cx-why">${st === 'deleted' ? '🚫 Больсон' : '❌ Цуцлах'} шалтгаан: ${escapeHtml(cancelReasonOf(o.note))}</div>` : ''}

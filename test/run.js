@@ -16501,6 +16501,7 @@ function testFinBasisDefault() {
   const _rcs = src.slice(src.indexOf('function renderCooSalary('), src.indexOf('function attachCooSalaryHandlers('));
   ok(/cooNetForMonths\(\[m\], _cooBr, 'cash'\)/.test(_rcs), 'scan: COO цэвэр ашиг орсон мөнгөөр');
   ok(!/'accrual'/.test(_rcs), 'scan: COO дэлгэц ноогдох суурь хэрэглэхгүй');
+  ok(/const COO_LOSS_ZERO = true;/.test(src) && /lossZero: COO_LOSS_ZERO/.test(_rcs), 'scan: алдагдалтай сар 0₮ — дэлгэцэд дүрэм асаалттай');
   ok(/_bal = _due - _got/.test(_rcs), 'scan: «Авах үлдсэн» = нийт цалин − авсан');
   ok(/_due = _led\.reduce/.test(_rcs) && /_got = _led\.reduce/.test(_rcs), 'scan: 3 тоо ба «Нийт» мөр НЭГ эхээс (дэвтэр)');
 

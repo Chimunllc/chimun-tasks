@@ -31741,3 +31741,41 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   const vat = app.slice(app.indexOf('function renderVatView(wrap)'), app.indexOf("wrap.querySelector('#vat-view-export')"));
   eq(/grid-template-columns/.test(vat), false, '⛔ НӨАТ: баганын тоо CSS-д — утсанд багтана');
 }
+
+// ═══ 📈 ЯВЖ БУЙ САРД ИРЦГҮЙ = 0₮-ӨӨС ЭХЭЛНЭ (2027-01-02, COO) ═══════════════
+{
+  const { payAccrualToday, payNoAttMins, monthPayBreakdown } = F, N = '2027-01-02';
+  eq([payNoAttMins('2027-01', true, N), payNoAttMins('2027-01', false, N), payNoAttMins('2026-12', true, N)], [0, null, null],
+    '⛔ ирцгүй: явж буй сар 0 цаг · ирц ачаалагдаагүй, хаагдсан сар null');
+  const B = (mins, m, now, sp, ex) => monthPayBreakdown(2000000, false, mins, 11040, 0, undefined, m, now, sp, 11040, ex);
+  const z = B(0, '2027-01', payAccrualToday('2027-01', N), 0);
+  eq([z.earned, z.total], [0, 0], 'ирцгүй: явж буй сард суурь 0₮');
+  eq(B(0, '2027-01', payAccrualToday('2027-01', N), 3913).total, 3913, 'ирцгүй: дамжлагын бонус үлдэнэ');
+  eq(B(0, '2027-01', payAccrualToday('2027-01', N), 0, { creditMins: 960 }).earned, Math.round(2000000 * 960 / 11040), 'ирцгүй: цалинтай чөлөө тооцогдоно');
+  eq(B(payNoAttMins('2026-12', true, N), '2026-12', N, 0).earned, 2000000, '⛔ ирцгүй: хаагдсан сар бүтэн суурь хэвээр');
+
+  // Дэлгэцийг ҮНЭХЭЭР дуудна: самбар ба «Миний цалин»
+  const st = vm.runInContext('state', sandbox), team = vm.runInContext('TEAM', sandbox), keepT = team.slice();
+  const KEYS = ['me', 'isCEO', 'salaries', 'salaryDeduct', 'salaryPayments', 'attMonthKey', 'attMonthRecs', 'attMonthErr', 'salaryYM', 'salarySearch', 'appOrders', 'myPayMonth', 'myPayRecs', 'myPayErr', '_salLoaded', '_staffPinsLoaded', 'attLeaves'];
+  const keep = {}; KEYS.forEach(k => { keep[k] = st[k]; });
+  try {
+    const cur = F.todayStr().slice(0, 7), prev = F.addDays(cur + '-01', -1).slice(0, 7);
+    team.length = 0; team.push({ name: 'А.Сарнай', phone: '88000001', role: 'Менежер', worker_type: 'permanent', status: 'идэвхтэй' });
+    Object.assign(st, { me: '88000001', isCEO: true, _salLoaded: true, _staffPinsLoaded: true, salaries: { '88000001': 2000000 }, salaryDeduct: { '88000001': false }, salaryPayments: [], attMonthErr: null, salarySearch: '', appOrders: [], myPayErr: null });
+    const board = (ym, key) => { Object.assign(st, { salaryYM: ym, attMonthKey: key, attMonthRecs: [] }); return vm.runInContext('renderSalary()', sandbox); };
+    const sum = h => (h.match(/class="pb-sum-v">([^<]*)</) || [])[1], M = F.fmtMoney;
+    const b1 = board(cur, cur);
+    eq(sum(b1), M(0), 'самбар: явж буй сард ирцгүй хүн 0₮');
+    ok(/📈 Ажилласан · 0м \/ \d+ц \(0%\)/.test(b1) && !/NaN|Infinity|undefined/.test(b1), 'самбар: «Ажилласан · 0м (0%)» мөр, NaN байхгүй');
+    const b2 = board(cur, null);
+    eq(sum(b2), M(2000000), '⛔ самбар: ирц ачаалагдаагүй бол цалинг тэглэхгүй');
+    ok(!/📈 Ажилласан/.test(b2), 'самбар: ирц ачаалагдаагүй бол 0 цаг гэж бичихгүй');
+    eq(sum(board(prev, prev)), M(2000000), '⛔ самбар: хаагдсан сард ирцгүй хүн бүтэн суурь хэвээр');
+    const card = ym => { Object.assign(st, { myPayMonth: ym, myPayRecs: { [ym]: [] } }); return vm.runInContext('myPayCardHtml(findMember(state.me) || {})', sandbox); };
+    const tot = h => (h.match(/class="pay-total">([^<]*)</) || [])[1], c1 = card(cur);
+    eq([tot(c1), tot(card(prev))], [M(0), M(2000000)], 'карт: явж буй сар 0₮ · хаагдсан сар хэвээр');
+    ok(/📈 Ажилласан · 0м \//.test(c1) && !/NaN|Infinity|undefined/.test(c1), 'карт: 0 цагийн мөр цэвэр');
+  } finally { KEYS.forEach(k => { st[k] = keep[k]; }); team.length = 0; keepT.forEach(m => team.push(m)); }
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  eq((src.match(/\?\? payNoAttMins\((?:ym, attReady|month, true)\)/g) || []).length, 2, 'scan: самбар ба «Миний цалин» ирцгүйг нэг дүрмээр');
+}

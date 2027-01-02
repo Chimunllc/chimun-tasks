@@ -18943,15 +18943,18 @@ function payLeftFinalToday(m, ym) {
 }
 /* 📈 ЯВЖ БУЙ САР = ӨНӨӨДРИЙГ ХҮРТЭЛ АЖИЛЛАСАН ЦАГААР (2026-12-24, COO). Явж буй сард цалин өнөөдрийг хүртэл ажилласан
    цагаар бодогдоно (суурь ÷ норм × ажилласан цаг) — цаг нэмэгдэх тусам өснө. Сар дуусахад тоо хуучин тооцоотой ЯГ ижил;
-   хаагдсан сар хөдлөхгүй. ⛔ Цаг мэдэгдэхгүй (ирцгүй, ачаалагдаагүй) бол `monthPayBreakdown` өмнөх шигээ хасахгүй.
+   хаагдсан сар хөдлөхгүй. ⛔ Цаг мэдэгдэхгүй (null, ирц ачаалагдаагүй) бол `monthPayBreakdown` өмнөх шигээ хасахгүй; ирцгүй хүн = `payNoAttMins`.
    Буцаах утга = `monthPayBreakdown`-ийн `today` (дараа сарын 1) эсвэл undefined (хэвийн). ЦЭВЭР. */
 function payAccrualToday(ym, today) {
   const t = String(today || todayStr()).slice(0, 7);
   return (/^\d{4}-\d{2}$/.test(String(ym || '')) && String(ym) === t && String(ym) >= payProrateFrom()) ? nextMonthStr(ym) + '-01' : undefined;
 }
-// Явж буй сарын «📈 Ажилласан» мөр (самбар ба «Миний цалин» ИЖИЛ). Тоог дахин бодохгүй — `b.earned`. Ирцгүй бол мөр гарахгүй.
+/* Явж буй сард ирцгүй = 0 цаг (2027-01-02, COO): ирц нь ачаалагдсан атлаа бүртгэлгүй хүний суурь 0₮-өөс эхэлж, ирэх тусам өснө.
+   Хаагдсан сар хуучнаараа (null = бүтэн суурь). ⛔ Ирц ачаалагдаагүй/алдаатай бол `attLoaded`=false → null (цалинг тэглэхгүй). ЦЭВЭР. */
+function payNoAttMins(ym, attLoaded, today) { return (attLoaded && payAccrualToday(ym, today)) ? 0 : null; }
+// Явж буй сарын «📈 Ажилласан» мөр (самбар ба «Миний цалин» ИЖИЛ). Тоог дахин бодохгүй — `b.earned`. Ирцгүй бол зөвхөн 0 цагаар бодогдсон үед гарна.
 function payAccrualRowHtml(b, w, ym, rowFn) {
-  if (!payAccrualToday(ym) || !b || !(b.base > 0) || !w || !w.days) return '';
+  if (!payAccrualToday(ym) || !b || !(b.base > 0) || !w || (!w.days && !(b.shortMins > 0))) return '';
   const norm = Number(b.fullNormMins || b.normMins) || 0, pct = norm > 0 ? Math.round(w.mins / norm * 100) : 0;
   const cr = b.leaveCreditMins ? ` + ${attHM(b.leaveCreditMins)} цалинтай өдөр` : '';
   return rowFn(`📈 Ажилласан · ${attHM(w.mins)} / ${Math.round(norm / 60)}ц (${pct}%)${cr} <progress class="ln-bar" max="100" value="${Math.min(100, pct)}"></progress>`, fmtMoney(b.earned), 'pay-sub');
@@ -19397,12 +19400,12 @@ function myPayCardHtml(me) {
   const w = payMonthMins(recs, month);
   const base = Number((state.salaries || {})[key]) || 0;
   const db = driverBonus(key, month);
-  // ⛔ Тэр сард огт ирцгүй = цаг МЭДЭГДЭХГҮЙ (null) — 0 цаг гэж үзэж цалинг тэглэхгүй
+  // ⛔ Хаагдсан сард огт ирцгүй = цаг МЭДЭГДЭХГҮЙ (null). Явж буй сард ирцгүй = 0 цаг (`payNoAttMins`); ирц энд ачаалагдсан (дээр шалгасан)
   ensureAttDiscipline();
   const mn = memberNorm(key, month);   // норм = бүтэн хуанлийн норм
   const ex = payExtras(key, month, recs, base);   // торгууль + захиалгын бонус (өөрийн ирцээр)
   const leftT = payLeftFinalToday(findMember(key), month), payT = leftT || payAccrualToday(month);   // явж буй сар → өнөөдрийг хүртэл ажилласан цагаар
-  const bGross = monthPayBreakdown(base, salaryDeductOn(key), w.days ? w.mins : null, mn.norm, db.amount, undefined, month, payT, stagePayFor(key, month).total, mn.full, ex);
+  const bGross = monthPayBreakdown(base, salaryDeductOn(key), (w.days ? w.mins : null) ?? payNoAttMins(month, true), mn.norm, db.amount, undefined, month, payT, stagePayFor(key, month).total, mn.full, ex);
   /* 🏦 ӨӨРИЙН ЗЭЭЛИЙН СУУТГАЛ (2026-12-21, CEO): самбар/шилжүүлэлттэй ИЖИЛ `staffLoanDeduct` — гарт очих дүнгээс хасна.
      Түүх сард (гараар олгосон) бодолт хийхгүй. */
   const myLoan = payrollHistOnly(month) ? { amount: 0, items: [] } : staffLoanDeduct(key, month);
@@ -24628,11 +24631,11 @@ function renderSalary() {
   const calcAll = roster.map(r => {
     const w = attMins[r.k] || { mins: 0, days: 0, noOut: 0 };
     const db = driverBonus(r.k, ym);
-    // ⛔ Ирц ачаалагдаагүй / тэр сард огт бүртгэлгүй = цаг МЭДЭГДЭХГҮЙ (null) — 0 биш
+    // ⛔ Ирц ачаалагдаагүй / хаагдсан сард огт бүртгэлгүй = цаг МЭДЭГДЭХГҮЙ (null). Явж буй сард ирцгүй = 0 цаг (`payNoAttMins`)
     const mn = memberNorm(r.k, ym);
     const ex = histOnly ? payExtras(r.k, ym, undefined, 0) : payExtras(r.k, ym, attReady ? state.attMonthRecs : undefined, r.amount);   // торгууль + захиалгын бонус
     // 🚪 Гарсан сар = эцсийн сар → ажилласан цагаар тэр даруй (`payLeftFinalToday`)
-    const b = monthPayBreakdown(r.amount, salaryDeductOn(r.k), (attReady && attMins[r.k]) ? w.mins : null, mn.norm, db.amount, undefined, ym, histOnly ? undefined : (payLeftFinalToday(r.m, ym) || payAccrualToday(ym)), ((spAll[r.k] || {}).total) || 0, mn.full, ex);
+    const b = monthPayBreakdown(r.amount, salaryDeductOn(r.k), ((attReady && attMins[r.k]) ? w.mins : null) ?? payNoAttMins(ym, attReady), mn.norm, db.amount, undefined, ym, histOnly ? undefined : (payLeftFinalToday(r.m, ym) || payAccrualToday(ym)), ((spAll[r.k] || {}).total) || 0, mn.full, ex);
     // ↪ Өмнөх сарын илүү олголт — энэ сарын олгохоос хасагдана (түүх сард шилжүүлэлтгүй)
     const carry = payrollHistOnly(ym) ? { amount: 0, ready: true, from: '' } : payrollCarryIn(r.k, ym);
     // 🏦 Зээлийн суутгал — «Нийт олгох»-оос хасаж «Гарт олгох» (net) болно. Түүх сард бодолтгүй.

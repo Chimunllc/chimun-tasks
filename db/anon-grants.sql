@@ -22,6 +22,8 @@
 --   БИЧИХ:  (2026-12-18-нөөс) ЮУ Ч БИШ — app_errors · attendance хаагдсан
 --           (db/anon_write_lockdown.sql). Ирц n8n /webhook/checkin-ээр, алдаа нэвтэрсэн токеноор.
 --   attendance-ийг УНШИХ ч хаалттай (2026-12-18, db/anon_attendance_read_lockdown.sql).
+--   app_orders, bq_orders БҮРЭН хаалттай (2027-01-02, db/anon_orders_lockdown.sql) — өмнө нь
+--           app_orders-ийн 5 багана нээлттэй үлдэж, бүх захиалгын бараа, үнэ, огноо татагддаг байв.
 --   MAESTRO сайт (2026-11-01, mevent.mn-ээс ТУСДАА сайт): унших `public_maestro_menu` (харагдац),
 --           дуудах `submit_maestro_lead(json)` (функц, security definer). Хүснэгтүүд (maestro_*) ХААЛТТАЙ.
 --           grant мөр нь db/public_maestro_menu.sql ба db/maestro_leads.sql-д ӨӨРСДӨД НЬ байна.
@@ -72,6 +74,10 @@ revoke select on public.expense_learn      from anon;
 revoke select, insert, update on public.stock_counts    from anon;
 revoke select, insert, update on public.product_batches from anon;
 revoke select on public.app_config from anon;           -- хувийн данс, актласан хөрөнгө
+-- Захиалга: сайт `public_availability` харагдацаас уншина (db/anon_orders_lockdown.sql, 2027-01-02).
+revoke all on public.app_orders from anon;
+revoke select (number, status, starts_at, stops_at, items) on public.app_orders from anon;
+revoke all on public.bq_orders from anon;
 
 commit;
 

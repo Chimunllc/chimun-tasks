@@ -13553,6 +13553,35 @@ need(['orderCustType']);
   ok(/notify pgrst, 'reload schema';/.test(sql), 'chat: PostgREST кэш шинэчилнэ');
 }
 
+// ── ⛔ ЗАХИАЛГЫН ХҮСНЭГТ anon-д ХААЛТТАЙ (2027-01-02, аудит) ────────────────────
+// app_orders-ийн 5 багана (number, status, starts_at, stops_at, items) anon-д нээлттэй үлдсэн
+// байсныг амьдаар барьсан: нийтийн түлхүүрээр 1,475 захиалгын бараа, үнэ, огноо татагддаг байв.
+// Сайт `public_availability` харагдацаас уншдаг тул үндсэн хүснэгтийн эрх хэрэггүй.
+// Хэн нэгэн «сайтад хэрэгтэй» гэж дахин нээвэл энэ тест унана — харагдац үүсгэ.
+{
+  const dbDir = path.join(__dirname, '..', 'db');
+  const noSql = (t) => String(t).replace(/--[^\n]*/g, '');
+  const lock = noSql(fs.readFileSync(path.join(dbDir, 'anon_orders_lockdown.sql'), 'utf8'));
+  ok(/revoke all on public\.app_orders from anon;/.test(lock), 'db: app_orders-ийн anon эрх хураагдана');
+  ok(/revoke select \(number, status, starts_at, stops_at, items\) on public\.app_orders from anon;/.test(lock),
+     'db: app_orders-ийн нээлттэй байсан 5 багана нэрээрээ хураагдана');
+  ok(/revoke all on public\.bq_orders from anon;/.test(lock) && /revoke update \([^)]*\) on public\.bq_orders from anon;/.test(lock),
+     'db: bq_orders-ийн anon унших, засах эрх хураагдана');
+  ok(/notify pgrst, 'reload schema';/.test(lock), 'db: захиалгын хаалт PostgREST кэш шинэчилнэ');
+  ok(!/\bgrant\b/i.test(lock), 'db: захиалгын хаалтын файл эрх ОЛГОХГҮЙ');
+  // Scan: db/-ийн аль ч файл захиалгын хүснэгтийг anon-д нээхгүй (тайлбар тооцохгүй).
+  const reopen = [];
+  fs.readdirSync(dbDir).filter(f => f.endsWith('.sql')).forEach(f => {
+    const sql = noSql(fs.readFileSync(path.join(dbDir, f), 'utf8'));
+    (sql.match(/\bgrant\b[^;]*;/gi) || []).forEach(st => {
+      if (/\bon\s+(table\s+)?(public\.)?(app_orders|bq_orders)\b/i.test(st) && /\banon\b/i.test(st)) reopen.push(f);
+    });
+  });
+  eq(reopen.join(','), '', '⛔ db: app_orders, bq_orders-ийг anon-д нээсэн grant байхгүй (сайтад хэрэгтэй бол харагдац)');
+  ok(/anon_orders_lockdown\.sql/.test(fs.readFileSync(path.join(dbDir, 'anon-grants.sql'), 'utf8')),
+     'db: anon-grants.sql захиалгын хаалтыг заасан');
+}
+
 // ── db/ — харагдацын SQL эх бичиг репод байгаа эсэх ─────────────────────────
 // ⚠ Харагдацын SQL зөвхөн VPS дээр байсан бол VPS дахин байгуулахад дүрэм алга
 //   болно. `db/` фолдер нь эх бичиг; уствал/хоосорвол энэ тест унана.

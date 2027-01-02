@@ -9930,7 +9930,7 @@ async function openStatementClassifyModal() {
         if (r.salaryEmp) {
           state._finBackfill = { date: r.date, time: r.time || '' };
           const fr = await createFinanceRequest({ amount: r.debit, beneficiary: memberName(r.salaryEmp), purpose: r.memo,
-            justification: `Хуулгаар баталгаажсан · цалин · ${r.memo} [#${r.fp}] ${encodeSrcToken(r.src)}${r.personal ? ' ' + encodePrsnToken(r.src) : ''}`.trim(), category: '7100', deptBranch: salaryBranchOf(r.memo, r.salaryEmp, branchOf(srcKeyOf(r))), linkType: 'general', priority: 'low' });
+            justification: `Хуулгаар баталгаажсан · цалин · ${r.memo} [#${r.fp}] ${encodeSrcToken(r.src)}${r.personal ? ' ' + encodePrsnToken(r.src) : ''}`.trim(), category: cooPayCat(r.salaryEmp), deptBranch: salaryBranchOf(r.memo, r.salaryEmp, branchOf(srcKeyOf(r))), linkType: 'general', priority: 'low' });
           state._finBackfill = null;
           if (fr && fr.status !== 'done') { const nw = new Date().toISOString(); fr.decision = 'approved'; fr.decision_at = nw; fr.decision_by = state.me; fr.executed_at = nw; fr.executed_by = state.me; fr.status = 'done'; fr.close_type = 'хуулгаар'; await saveFinanceRequest(fr); }
           const rym = String(r.date).slice(0, 7);
@@ -45864,6 +45864,11 @@ function _cooNorm(s) { return String(s || '').toUpperCase().replace(/[^А-ЯӨҮ
    салбар нь «Чимун ХХК» болохоор M-Event-ийн ашгийг бууруулахгүй), мөн **6900**
    (эзний зээл — хувьцаа эзэмшигчийн авалтаар олговол). Бүгд «Үлдэгдэл»-ээс
    хасагдах ёстой тул энд ЗААВАЛ орно. */
+// Хуулгаас сарын цалин бүртгэхэд: COO-гийнх = 7700 (ашгаас авсан), бусад = 7100. 7100-аар орвол салбарын зардал болж, ашгийн эрхээс ХОЁР удаа хасагдана.
+function cooPayCat(empKey) {
+  const k = cooShareCfg().key;
+  return k && empKey && canonKey(String(k)) === canonKey(String(empKey)) ? '7700' : '7100';
+}
 function cooIsSalaryCat(cat) { return /^(7[1236]00|7700|6900)/.test(String(cat || '')); }
 /* ── АЛЬ САРЫН ЦАЛИН вэ (2026-10-05) ────────────────────────────────────────
    `cooSalaryPaid` нь МӨНГӨ ГАРСАН сараар шүүдэг тул эхлэх сарын хил дээр
@@ -45925,7 +45930,9 @@ function cooSalaryPaid(rows, name, fromMonth, toMonth, acct, skip) {
       out.skippedTotal += amt;
       return;
     }
-    out.list.push({ id, d: d10, amount: amt, memo });
+    // Аль сарын цалин вэ — «Гүйлгээ» хуудастай ИЖИЛ сар (`finExpMonth`). Эхлэх сараас өмнө гарвал төлсөн сар.
+    const fm = finExpMonth(t);
+    out.list.push({ id, d: d10, m: fromMonth && fm < fromMonth ? m : fm, amount: amt, memo });
     out.total += amt;
   });
   out.list.sort((a, b) => String(a.d).localeCompare(String(b.d)));
@@ -45983,18 +45990,24 @@ function cooMonthsYtd(month, start) {
      эрх = хуримтлагдсан эрхийн ӨСӨЛТ: share(Σашиг..M) − share(Σашиг..M−1). Сар бүрийн
      ашгаас тусад нь бодвол алдагдлыг үл тоож эрх хиймлээр өснө. Ингэснээр сарын
      эрхийн нийлбэр = хуримтлагдсан эрх ЯГ (ИНВАРИАНТ тест).
-   ⚠ Авсан = мөнгө ГАРСАН сараар (банкны огноо) — «авсан нь хасагдаад явна». Сүүлийн
-     мөрийн үлдэгдэл нь хуримтлагдсан самбарын «= Үлдэгдэл»-тэй ЯГ ижил. */
-function cooLedger(months, netByMonth, paidList, pct) {
+   ⚠ Авсан = АЛЬ САРЫН цалин болохоор (`x.m`, 2027-01-02 ҮАЗ) — «Гүйлгээ» хуудастай ижил сар. Өмнө нь төлсөн
+     сараар байсан тул 12/05-нд төлсөн 11 сарын цалин 12 сард тоологдож, хоёр хуудас зөрж байв.
+     Хүрээнээс хойших сарын урьдчилгаа СҮҮЛИЙН мөрд орно — нийлбэрээс чимээгүй гээгдэхгүй.
+   `opts.lossZero` = алдагдалтай сар 0₮, дараагийн ашгаас ХАСАГДАХГҮЙ (сар бүр тусдаа). */
+const COO_LOSS_ZERO = false;
+function cooLedger(months, netByMonth, paidList, pct, opts) {
+  const ms = months || [], last = ms[ms.length - 1] || '', lossZero = !!(opts && opts.lossZero);
+  const monthOf = (x) => { const m = String(x.m || x.d || '').slice(0, 7); return x.m && m > last ? last : m; };
   let cumNet = 0, cumDue = 0, cumPaid = 0;
-  return (months || []).map(m => {
+  return ms.map(m => {
     const net = Number((netByMonth || {})[m]) || 0;
     cumNet += net;
-    const dueNow = cooShareAmount(cumNet, pct);
+    const dueNow = lossZero ? cumDue + cooShareAmount(net, pct) : cooShareAmount(cumNet, pct);
     const due = dueNow - cumDue; cumDue = dueNow;
-    const paid = (paidList || []).filter(x => String(x.d || '').slice(0, 7) === m).reduce((t, x) => t + (Number(x.amount) || 0), 0);
+    const list = (paidList || []).filter(x => monthOf(x) === m);
+    const paid = list.reduce((t, x) => t + (Number(x.amount) || 0), 0);
     cumPaid += paid;
-    return { m, net, due, paid, bal: cumDue - cumPaid };
+    return { m, net, due, paid, bal: cumDue - cumPaid, list };
   });
 }
 function renderCooSalary() {
@@ -46014,113 +46027,55 @@ function renderCooSalary() {
     return `<div style="max-width:520px;margin:24px auto;text-align:center;color:var(--muted);padding:30px 16px;border:1px solid var(--border);border-radius:12px;">Энэ мэдээлэл зөвхөн удирдлагад харагдана.</div>`;
   }
 
-  const month = state.cooMonth || todayStr().slice(0, 7);
+  const month = todayStr().slice(0, 7);
   const _cooBr = cooBranch();          // COO-гийн салбар — ашгийн эрхийн хамрах хүрээ
   const _cooSt = cooStartMonth();      // ашиг тоолж эхлэх сар (үүнээс өмнө зардал бүртгэгдээгүй)
-  const _before = month < _cooSt;      // сонгосон сар нь эхлэхээсээ өмнө
-  const _zero = { inc: 0, exp: 0, net: 0 };
   const _ytdM = cooMonthsYtd(month, _cooSt);
-  const cur = { ac: _before ? _zero : cooNetForMonths([month], _cooBr, 'accrual'), ca: _before ? _zero : cooNetForMonths([month], _cooBr, 'cash') };
-  // Сар бүрийн мөнгөн ашиг — дэвтэрт хэрэгтэй; хуримтлагдсан нь ЭДГЭЭРИЙН нийлбэр
-  // (`cooNetForMonths` сараар нэмэгддэг тул ижил тоо, finBranchPnl 2 удаа дуудагдахгүй).
-  const _perM = _ytdM.map(m => ({ m, r: cooNetForMonths([m], _cooBr, 'cash') }));
-  const _caSum = _perM.reduce((t, x) => ({ inc: t.inc + x.r.inc, exp: t.exp + x.r.exp, dep: t.dep + (x.r.dep || 0) }), { inc: 0, exp: 0, dep: 0 });
-  const ytd = { ac: cooNetForMonths(_ytdM, _cooBr, 'accrual'), ca: { ..._caSum, net: _caSum.inc - _caSum.exp } };
   const cooName = cooKey ? ((typeof memberName === 'function' && memberName(cooKey)) || cfg.name || cooKey) : '—';
-  const dataReady = (state.appOrders && state.appOrders.length != null) && (state.financeRequests !== undefined);
-
-  /* ⚠ ҮНДЭС = ОРСОН МӨНГӨ (2026-09-11 CEO шийдвэр). «Ноогдох» нь хураагдаагүй
-     авлагыг орлого гэж тоолдог тул #1371-ийн 55сая шиг том авлага COO цалинг
-     хөөрөгддөг. Хоёуланг ХАРУУЛСАН хэвээр — зөрүү нь «хэдэн төгрөг хураагдаагүй
-     байна» гэдгийг шууд хэлдэг — гэхдээ ЭХНИЙ багана нь ашгийн эрхийн үндэс. */
-  // Grid (хүснэгт БИШ) — 320px-д мөрийн нэр бүтэн мөр эзэлж, 2 дүн доор зэрэгцэнэ
-  // (хүснэгтээр 3 багана байхад хоёр дахь дүн таслагдаж, хажуу тийш гүйлгэх шаардлагатай болов).
-  const _r2 = (l, a, c, cls) => `<div class="coo-lbl ${cls || ''}">${l}</div>`
-    + `<div class="coo-v ${cls || ''}">${fmtMoney(a)}</div><div class="coo-v ${cls || ''}">${fmtMoney(c)}</div>`;
-  const panel = (title, d) => {
-    const sa = cooShareAmount(d.ac.net, pct), sc = cooShareAmount(d.ca.net, pct);
-    const gap = d.ac.inc - d.ca.inc;
-    return `<div class="coo-panel">`
-      + `<div class="coo-panel-h">${title}</div>`
-      + `<div class="coo-cmp">`
-      + `<div class="coo-lbl coo-hd"></div><div class="coo-hd">✓ Орсон мөнгө</div><div class="coo-hd coo-hd-ref">Ноогдох</div>`
-      + _r2('Орлого (барьцаа хассан)', d.ca.inc, d.ac.inc, 'coo-inc')
-      + _r2('− Үйл ажиллагааны зардал', -d.ca.exp, -d.ac.exp)
-      /* ⚠ ЭЛЭГДЛИЙГ ИЛ ЗАДАЛНА (2026-10-02, CEO «14 саяын зардал хаанаас гарч
-         ирсэн юм бэ?» гэж асуув). Элэгдэл нь сарын эхэнд БҮТНЭЭР суудаг тул
-         сар дөнгөж эхлэхэд 2 хоногийн орлоготой харьцуулагдаж, зардал гэнэт
-         томорсон мэт харагдана. Мөнгө гарсан зардал БИШ гэдгийг ил хэлнэ. */
-      + (d.ca.dep || d.ac.dep ? _r2('<span class="mut">үүнээс элэгдэл (мөнгө гараагүй)</span>', -(d.ca.dep || 0), -(d.ac.dep || 0), 'coo-sub-row') : '')
-      + _r2('= Цэвэр ашиг', d.ca.net, d.ac.net, 'coo-net')
-      + _r2(`COO цалин (${pct}%)`, sc, sa, 'coo-share')
-      + `</div>`
-      + (gap > 0 ? `<div class="coo-gap">↔ Зөрүү ${fmtMoney(gap)} = <b>хураагдаагүй авлага</b>. Ашгийн эрх нь <b>орсон мөнгөөр</b> тооцогдоно — авлага хураагдмагц энэ зөрүү өөрөө арилж, COO цалин ${fmtMoney(sa - sc)}-аар нэмэгдэнэ.</div>` : '')
-      + `</div>`;
-  };
+  const dataReady = Array.isArray(state.appOrders) && state.appOrders.length > 0 && Array.isArray(state.financeRequests) && !!state.cooShare;
+  const _mName = (m) => `${m.slice(0, 4)} · ${Number(m.slice(5))}-р сар`;
 
   let h = `<div class="coo-wrap">`;
   // Гарчиг нь дэлгэцийн толгойд (renderTitle → titles.coosalary). Энд зөвхөн хэнийх, хэдэн хувь.
-  h += `<div class="coo-sub"><b>${escapeHtml(_cooBr)}</b> салбарын үйл ажиллагааны захирал <b>${escapeHtml(cooName)}</b> — тэр салбарын цэвэр ашгийн ${pct}%</div>`;
+  h += `<div class="coo-sub"><b>${escapeHtml(_cooBr)}</b>-ийн цэвэр ашгийн ${pct}% · <b>${escapeHtml(cooName)}</b> · ${_mName(_cooSt)}аас</div>`;
 
-  // Сар сонгогч
-  h += `<div class="coo-mnav">`
-    + `<button class="btn" data-coo-month="-1"${month <= _cooSt ? ' disabled' : ''}>‹</button>`
-    + `<div class="coo-mnav-m">${month}</div>`
-    + `<button class="btn" data-coo-month="1"${month >= todayStr().slice(0, 7) ? ' disabled' : ''}>›</button>`
-    + `</div>`;
-
+  const _cooAcct = cooAcctDigits(cfg.acct);
   if (!dataReady) h += `<div class="coo-loading">⏳ Санхүү/захиалгын дата ачаалж байна…</div>`;
-  if (_before) h += `<div class="coo-warn">⚠ ${escapeHtml(_cooSt)}-аас өмнө зардлыг бүрэн бүртгэдэггүй байсан тул ашиг тооцохгүй.</div>`;
-  h += panel(`${_cooBr} · энэ сар · ${month}`, cur);
-  h += panel(`${_cooBr} · ${escapeHtml(_cooSt)}-аас хойш (хуримтлагдсан)`, ytd);
-
-  // ── Олгосон цалин + үлдэгдэл (хуримтлагдсан хугацаанд) ──
-  {
-    // ⚠ COO сонгоогүй байхад панелыг НУУХГҮЙ — «жагсаалт харагдахгүй» гэсэн мохоо
-    //   мэдрэмж төрүүлдэг. Шалтгааныг ил хэлж, Тохиргоо руу чиглүүлнэ.
-    const _cooAcct = cooAcctDigits(cooShareCfg().acct);
-    const _paid = cooKey || _cooAcct
-      ? cooSalaryPaid((state.financeRequests || []).filter(r => r.status !== 'deleted').map(financeAsTask), cooKey ? cooName : '', _cooSt, month, _cooAcct, cooShareCfg().skip)
-      : { list: [], total: 0, skipped: [], skippedTotal: 0 };
-    const _dueAc = cooShareAmount(ytd.ac.net, pct), _dueCa = cooShareAmount(ytd.ca.net, pct);
-    const _balAc = _dueAc - _paid.total, _balCa = _dueCa - _paid.total;
-    const _bcol = v => v > 0 ? 'coo-bal-due' : v < 0 ? 'coo-bal-over' : '';
-    const _led = cooLedger(_ytdM, Object.fromEntries(_perM.map(x => [x.m, x.r.net])), _paid.list, pct);
-    const _nowM = todayStr().slice(0, 7);
-    const _sg = v => v > 0 ? '+' + fmtMoney(v) : v < 0 ? fmtMoney(v) : '—';
-    const ledger = (cooKey || _cooAcct) && _led.length ? `<div class="coo-led">`
-      + `<div class="coo-led-h coo-led-hm">Сар</div><div class="coo-led-h">Эрх (${pct}%)</div><div class="coo-led-h">Авсан</div><div class="coo-led-h">Үлдэгдэл</div>`
-      + _led.map(x => `<div class="coo-led-m">${escapeHtml(x.m)}${x.m === _nowM ? ' <span class="coo-led-now">явж буй</span>' : ''}<span class="coo-led-net">ашиг ${fmtMoney(x.net)}</span></div>`
-        + `<div class="coo-led-v ${x.due < 0 ? 'coo-led-neg' : 'coo-led-pos'}">${_sg(x.due)}</div>`
-        + `<div class="coo-led-v">${x.paid ? fmtMoney(-x.paid) : '—'}</div>`
-        + `<div class="coo-led-v coo-led-bal ${_bcol(x.bal)}">${fmtMoney(x.bal)}</div>`).join('')
-      + `<div class="coo-led-m coo-led-t">Нийт</div><div class="coo-led-v coo-led-t">${fmtMoney(_dueCa)}</div><div class="coo-led-v coo-led-t">${fmtMoney(-_paid.total)}</div><div class="coo-led-v coo-led-t coo-led-bal ${_bcol(_balCa)}">${fmtMoney(_balCa)}</div>`
-      + `</div>` : '';
-    h += `<div class="coo-panel">`
-      + `<div class="coo-panel-h">💵 Сар бүрээр · эрх − авсан = үлдэгдэл</div>`
-      + (!cooKey && !_cooAcct
-        ? `<div class="coo-paid-none">⚙️ COO ажилтан сонгоогүй байна — доорх <b>Тохиргоо</b>-оос ажилтныг сонгож (мөн дансны дугаарыг бичиж) <b>Хадгалах</b> дарна уу. Түүний дараа олгосон цалин, үлдэгдэл харагдана.</div>`
-        : '')
-      + ledger
-      /* Гүйлгээ бүрээр — дэвтрийн «Авсан» баганын задаргаа. Эвхэгдсэн: тоо нь дээр
-         аль хэдийн байгаа тул нээлттэй жагсаалт нь давхардана. */
-      + (_paid.list.length
-        ? `<details class="coo-paid-det"><summary>Авсан гүйлгээ бүрээр · ${_paid.list.length}</summary><div class="coo-paid">${_paid.list.map(x => `<div class="coo-paid-d">${escapeHtml(x.d.slice(5))}</div><div class="coo-paid-m">${escapeHtml(x.memo || '—')}${meCeo && x.id ? ` <button class="coo-skip-b ui-raw" data-coo-skip="${escapeHtml(x.id)}" title="Өмнөх сарын цалин — хасах">✕</button>` : ''}</div><div class="coo-paid-a">${fmtMoney(x.amount)}</div>`).join('')}`
-          + `<div class="coo-paid-d coo-paid-t"></div><div class="coo-paid-m coo-paid-t">Нийт авсан</div><div class="coo-paid-a coo-paid-t">${fmtMoney(_paid.total)}</div></div></details>`
-        : ((cooKey || _cooAcct) ? `<div class="coo-paid-none">Энэ хугацаанд цалин олгоогүй.</div>` : ''))
-      /* Хасагдсан мөрүүд — ИЛ, НЭЭЛТТЭЙ. Эхлэх сараас өмнөх сарын цалин (тэмдэглэлээс
-         уншсан) эсвэл CEO гараар хассан. Чимээгүй хаявал COO-гийн үлдэгдэл яагаад
-         ийм байгаа нь хэнд ч мэдэгдэхгүй болно. */
-      + (_paid.skipped.length
-        ? `<details class="coo-paid-det" open><summary>⊘ Хасагдсан · ${_paid.skipped.length} · ${fmtMoney(_paid.skippedTotal)}</summary><div class="coo-paid coo-paid-skip">${_paid.skipped.map(x => `<div class="coo-paid-d">${escapeHtml(x.d.slice(5))}</div><div class="coo-paid-m">${escapeHtml(x.memo || '—')} · <i>${escapeHtml(x.why)}</i>${meCeo && x.id ? ` <button class="coo-skip-b ui-raw" data-coo-unskip="${escapeHtml(x.id)}" title="Буцааж тоолох">↩</button>` : ''}</div><div class="coo-paid-a">${fmtMoney(x.amount)}</div>`).join('')}</div></details>`
-        : '')
-      // Ноогдох суурь — ЗӨВХӨН лавлагаа (ашгийн эрхийн үндэс нь орсон мөнгө)
-      + ((cooKey || _cooAcct) ? `<div class="coo-led-ref">Ноогдохоор бодвол (лавлагаа): эрх ${fmtMoney(_dueAc)} · үлдэгдэл <b class="${_bcol(_balAc)}">${fmtMoney(_balAc)}</b></div>` : '')
-      + `<div class="coo-gap">Хасагдсан нь <b>${escapeHtml(cooName)}</b>-д олгосон гүйлгээ — цалин (7100 г.м.) БА ашгийн урамшуулал (<b>7700</b>, эсвэл 6900), мөнгө гарсан сараар. Нэрээр ба ${_cooAcct ? `<b>данс ${escapeHtml(_cooAcct)}</b>-аар` : 'дансаар'} тулгана — хуулгаас ирсэн мөрд нэр биш дансны дугаар бичигддэг. Сөрөг үлдэгдэл = ашгийн эрхээс хэтрүүлж олгосон. Тэмдэглэл нь аль сарын цалин болохыг хэлдэг тул <b>эхлэх сараас өмнөх сарын цалин өөрөө хасагдана</b>. Тэмдэглэлд сар бичээгүй мөрийг систем таамаглахгүй — <b>✕</b> дарж гараар хасна, <b>↩</b>-аар буцаана.</div>`
-      + `</div>`;
+  // ⚠ COO сонгоогүй бол хоосон хүснэгт биш, шалтгааныг ил хэлнэ.
+  else if (!cooKey && !_cooAcct) h += `<div class="coo-warn">⚙️ COO ажилтан сонгоогүй байна. Тохиргооноос сонгож хадгалсны дараа цалин, авсан дүн харагдана.</div>`;
+  else {
+    /* ⚠ ҮНДЭС = ОРСОН МӨНГӨ (2026-09-11 CEO шийдвэр): хураагдаагүй авлага цалинг хөөрөгдөхгүй. «Ноогдох»
+       лавлагаа багана 2027-01-02-нд хасагдсан (ҮАЗ: «шаардлагагүй зүйлсийг алга болгох») — буцааж бүү нэм. */
+    const _perM = _ytdM.map(m => ({ m, r: cooNetForMonths([m], _cooBr, 'cash') }));
+    const _paid = cooSalaryPaid(state.financeRequests.filter(r => r.status !== 'deleted').map(financeAsTask), cooKey ? cooName : '', _cooSt, month, _cooAcct, cooShareCfg().skip);
+    const _led = cooLedger(_ytdM, Object.fromEntries(_perM.map(x => [x.m, x.r.net])), _paid.list, pct, { lossZero: COO_LOSS_ZERO });
+    // Гурван тоо = хүснэгтийн «Нийт» мөр: НЭГ эх (дэвтэр), дахин бодохгүй.
+    const _due = _led.reduce((t, x) => t + x.due, 0), _got = _led.reduce((t, x) => t + x.paid, 0), _bal = _due - _got;
+    h += `<div class="coo-kpis"><div class="coo-kpi">Нийт цалин<b>${fmtMoney(_due)}</b></div><div class="coo-kpi">Авсан<b>${fmtMoney(_got)}</b></div>`
+      + `<div class="coo-kpi ${_bal < 0 ? 'coo-bal-over' : 'coo-bal-due'}">${_bal < 0 ? 'Илүү авсан' : 'Авах үлдсэн'}<b>${fmtMoney(Math.abs(_bal))}</b></div></div>`;
+    const _line = (l, v, c) => `<div class="coo-ln ${c || ''}"><span>${l}</span><b>${v}</b></div>`;
+    h += `<div class="coo-tbl"><div class="coo-tr coo-th"><span>Сар</span><span>Цэвэр ашиг</span><span>Цалин (${pct}%)</span><span>Авсан</span></div>`
+      + _led.map((x, i) => {
+        const r = _perM[i].r, dep = r.dep || 0;
+        // ✕ — зөвхөн CEO: өмнөх сарын цалинг тооцооноос гаргана.
+        const pays = x.list.map(p => _line(`${escapeHtml(p.d.slice(5))} <span class="coo-memo">${escapeHtml(p.memo || '')}</span>${meCeo && p.id ? ` <button class="coo-skip-b ui-raw" data-coo-skip="${escapeHtml(p.id)}" title="Өмнөх сарын цалин — хасах">✕</button>` : ''}`, fmtMoney(p.amount))).join('');
+        return `<details class="coo-mrow"><summary class="coo-tr"><span class="coo-mn">${_mName(x.m)}${x.m === month ? ' <i>явж буй</i>' : ''}</span>`
+          + `<span class="coo-mut" data-l="Цэвэр ашиг">${x.net > 0 ? fmtMoney(x.net) : 'ашиггүй'}</span>`
+          + `<span class="coo-due" data-l="Цалин (${pct}%)">${x.due ? fmtMoney(x.due) : '—'}</span><span data-l="Авсан">${x.paid ? fmtMoney(x.paid) : '—'}</span></summary>`
+          + `<div class="coo-det"><div><h4>Цалин яаж гарсан</h4>${_line('Орж ирсэн мөнгө', fmtMoney(r.inc))}${_line('Зардал', fmtMoney(-(r.exp - dep)))}`
+          /* Элэгдэл ил задарна (2026-10-02 CEO): мөнгө гараагүй зардал сарын эхэнд бүтнээр суудаг. */
+          + (dep ? _line('Тоног төхөөрөмжийн элэгдэл', fmtMoney(-dep)) : '')
+          + _line('Цэвэр ашиг', fmtMoney(x.net), 'coo-sum')
+          + _line(x.due < 0 ? 'Алдагдлын хасалт' : 'Цалин', x.due ? fmtMoney(x.due) : '—', 'coo-sum') + `</div>`
+          + `<div><h4>Авсан · ${x.list.length} гүйлгээ</h4>${pays || '<div class="coo-mut">Аваагүй</div>'}${x.list.length ? _line('Нийт авсан', fmtMoney(x.paid), 'coo-sum') : ''}</div></div></details>`;
+      }).join('')
+      + `<div class="coo-tr coo-tf"><span>Нийт</span><span></span><span data-l="Цалин">${fmtMoney(_due)}</span><span data-l="Авсан">${fmtMoney(_got)}</span></div></div>`;
+    /* Тооцоонд ороогүй мөр (эхлэх сараас өмнөх сарын цалин / CEO гараар хассан) — шийддэг хүн нь CEO, буцаах ↩ ч энд. */
+    if (meCeo && _paid.skipped.length) {
+      h += `<details class="coo-skip"><summary>⊘ Тооцоонд ороогүй · ${_paid.skipped.length} · ${fmtMoney(_paid.skippedTotal)}</summary>`
+        + _paid.skipped.map(x => _line(`${escapeHtml(x.d.slice(5))} ${escapeHtml(x.memo || '—')} · ${escapeHtml(x.why)}${x.id ? ` <button class="coo-skip-b ui-raw" data-coo-unskip="${escapeHtml(x.id)}" title="Буцааж тоолох">↩</button>` : ''}`, fmtMoney(x.amount))).join('') + `</details>`;
+    }
   }
-
-  h += `<div class="coo-note">• Зөвхөн <b>${escapeHtml(_cooBr)}</b> салбарын орлого-зардал. Бусад салбар (${escapeHtml(COO_BRANCHES.filter(b => b !== _cooBr).join(', '))}, катеринг) ба компанийн нийт зардал (хөрөнгө, ХХК) ОРООГҮЙ.<br>• Ашгийн эрх = <b>${escapeHtml(_cooSt)}-аас хойших хуримтлагдсан</b> дүнгээр — сар бүр урьдчилгаа, жилийн эцэст тулгана. Түүнээс өмнөх сарууд <b>ОРОХГҮЙ</b> (зардал бүрэн бүртгэгдээгүй).<br>• Ашгийн эрх = <b>Орсон мөнгө</b> (эхний багана) — бодитоор хураасан төлбөр, бодитоор гарсан зардлаар. <b>Ноогдох</b> нь зөвхөн лавлагаа: захиалга гүйцэтгэсэн сард бүтэн дүнгээрээ (төлөгдөөгүй ч). Барьцаа/зээл хоёуланд хасагдсан.<br>• Хувь = цэвэр ашгаас ХОЙШ (зардалд ороогүй). Татварын хэлбэрийг нягтлантай тохирно.</div>`;
 
   // CEO тохиргоо
   if (meCeo) {
@@ -46157,15 +46112,6 @@ function attachCooSalaryHandlers() {
   };
   document.querySelectorAll('[data-coo-skip]').forEach(b => b.addEventListener('click', () => _cooSkipToggle(b.dataset.cooSkip, true)));
   document.querySelectorAll('[data-coo-unskip]').forEach(b => b.addEventListener('click', () => _cooSkipToggle(b.dataset.cooUnskip, false)));
-  document.querySelectorAll('[data-coo-month]').forEach(b => b.addEventListener('click', () => {
-    const base = state.cooMonth || todayStr().slice(0, 7);
-    const [y, m] = base.split('-').map(Number);
-    const d = new Date(y, m - 1 + Number(b.dataset.cooMonth), 1);
-    const nm = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    if (nm > todayStr().slice(0, 7)) return;
-    if (nm < cooStartMonth()) return;   // эхлэх сараас өмнө явахгүй (дата бүрэн биш)
-    state.cooMonth = nm; render();
-  }));
   const saveBtn = document.getElementById('coo-save');
   if (saveBtn) saveBtn.addEventListener('click', async () => {
     const key = document.getElementById('coo-member').value;

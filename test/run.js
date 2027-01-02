@@ -865,8 +865,7 @@ need(['parseVat', 'encodeVat', 'custInfoOf', 'setCustInfo', 'parsePaidRef', 'par
      'scan: салбарын нэр → элэгдлийн түлхүүрийн зураглал ганц газар');
   ok(/if \(dk && p\.dep && p\.dep\.active\) dep \+=/.test(codeLines),
      'scan: зөвхөн ИДЭВХТЭЙ элэгдэл нэмэгдэнэ (лавлагаа тоо орохгүй)');
-  ok(/үүнээс элэгдэл \(мөнгө гараагүй\)/.test(codeLines),
-     'scan: картад «үүнээс элэгдэл (мөнгө гараагүй)» дэд мөр гарна');
+  ok(/_line\('Тоног төхөөрөмжийн элэгдэл', fmtMoney\(-dep\)\)/.test(src), 'scan: сарын задаргаанд элэгдэл тусдаа мөрөөр гарна');
 }
 
 /* 0e2e) SCAN — ТЭНЦЭЛ ЗӨВХӨН САРААР (2026-10-02, CEO шийдвэр)
@@ -4653,6 +4652,22 @@ function finish() {
     const l2 = L(['2026-06', '2026-07'], { '2026-06': -5000000, '2026-07': 8000000 }, [], 30);
     eq(l2.map(x => x.due), [0, 900000], 'COO дэвтэр: алдагдлыг дараагийн ашгаас НӨХНӨ');
     eq(L([], {}, [], 30).length, 0, 'COO дэвтэр: хоосон → хоосон (унахгүй)');
+    // «Авсан» = аль сарын цалин (x.m), төлсөн өдөр биш; хойших сарын урьдчилгаа сүүлийн мөрд, гээгдэхгүй (2027-01-02)
+    const lm = L(M3, {}, [{ d: '2026-08-05', m: '2026-07', amount: 7 }, { d: '2026-08-30', m: '2026-09', amount: 5 }], 30);
+    eq(lm.map(x => x.paid), [0, 7, 5], 'COO дэвтэр: авсан нь аль сарын цалин болохоор бүлэглэгдэнэ');
+    eq(lm.map(x => x.list.length), [0, 1, 1], 'COO дэвтэр: сар бүрд гүйлгээний жагсаалт нь');
+    const lz = L(M3, { '2026-06': 10000000, '2026-07': -2000000, '2026-08': 5000000 }, [], 30, { lossZero: true });
+    eq(lz.map(x => x.due), [3000000, 0, 1500000], 'COO дэвтэр lossZero: алдагдалтай сар 0, дараагийн сараас хасагдахгүй');
+    const _pm = F.cooSalaryPaid([_pay({ category: '7700', purpose: 'ЦАЛИН', requested_at: '2026-12-05', justification: '⟦ACCR|2026-11⟧' }),
+      _pay({ category: '7700', purpose: 'Алтансүх 6 сар', requested_at: '2026-06-22', justification: '⟦ACCR|2026-05⟧' })], 'Алтансүх', '2026-06', '2026-12');
+    eq(_pm.list.map(x => x.m), ['2026-06', '2026-11'], 'COO авсан: сар нь «Гүйлгээ»-тэй ижил; эхлэх сараас өмнө гарвал төлсөн сар');
+    {
+      const PC = vm.runInContext('cooPayCat', sandbox), sv = st.cooShare;
+      st.cooShare = { key: '86657676' };
+      eq([PC('86657676'), PC('99112233'), PC('')], ['7700', '7100', '7100'], 'хуулга: COO-гийн цалин 7700, бусад ажилтных 7100 хэвээр');
+      st.cooShare = null; eq(PC('86657676'), '7100', 'хуулга: COO тохируулаагүй бол 7100');
+      st.cooShare = sv;
+    }
     eq(L(['2026-06'], null, null, 30)[0].bal, 0, 'COO дэвтэр: null дата → 0 (унахгүй)');
 
     // ── ДАНСААР тулгах: хуулгаас ирсэн мөрд хүлээн авагч нь НЭР биш ДАНС ──
@@ -16482,19 +16497,12 @@ function testFinBasisDefault() {
   ok(!/localStorage\.(get|set)Item\('finBasis'\)?/.test(src),
      "scan: хуучин 'finBasis' түлхүүр хэрэглэгдэхгүй — тэр нь өгөгдмөл accrual үеийн сонголт");
 
-  // ④ COO ашгийн эрхийн ҮНДЭС = орсон мөнгө → эхний дүнгийн багана нь cash (d.ca)
-  //    Багана солигдвол CEO өөр тоо харна: хураагдаагүй авлага цалинг хөөрөгдөнө.
-  for (const [row, want] of [['Орлого (барьцаа хассан)', 'd.ca.inc, d.ac.inc'],
-                             ['= Цэвэр ашиг', 'd.ca.net, d.ac.net']]) {
-    ok(src.includes("_r2('" + row + "', " + want),
-       'scan: COO панелийн «' + row + '» мөрөнд орсон мөнгө ЭХНИЙ багана');
-  }
-  ok(/_r2\(`COO цалин \(\$\{pct\}%\)`, sc, sa,/.test(src),
-     'scan: COO цалингийн мөрөнд ч орсон мөнгө эхэнд');
-  // Үлдэгдэл нь сар бүрийн дэвтрийн «Нийт» мөрөнд — ОРСОН МӨНГӨӨР (_balCa);
-  // ноогдох (_balAc) нь зөвхөн «лавлагаа» гэсэн бүдэг мөрөнд.
-  ok(/coo-led-bal \$\{_bcol\(_balCa\)\}">\$\{fmtMoney\(_balCa\)\}/.test(src),
-     'scan: олгосон цалингийн үлдэгдэл ч орсон мөнгөний суурьтай');
+  // ④ COO цалингийн ҮНДЭС = ЗӨВХӨН орсон мөнгө: хураагдаагүй авлага (accrual) цалинг хөөрөгдөхгүй.
+  const _rcs = src.slice(src.indexOf('function renderCooSalary('), src.indexOf('function attachCooSalaryHandlers('));
+  ok(/cooNetForMonths\(\[m\], _cooBr, 'cash'\)/.test(_rcs), 'scan: COO цэвэр ашиг орсон мөнгөөр');
+  ok(!/'accrual'/.test(_rcs), 'scan: COO дэлгэц ноогдох суурь хэрэглэхгүй');
+  ok(/_bal = _due - _got/.test(_rcs), 'scan: «Авах үлдсэн» = нийт цалин − авсан');
+  ok(/_due = _led\.reduce/.test(_rcs) && /_got = _led\.reduce/.test(_rcs), 'scan: 3 тоо ба «Нийт» мөр НЭГ эхээс (дэвтэр)');
 
   // ⑤ ГАРААР ХАССАН МӨР ДАХИН ТООЛОГДОХ НҮХ (2026-10-05)
   //    `coo_share.skip` нь finance id-гийн жагсаалт. Дуудалтад дамжуулахгүй бол
@@ -16506,8 +16514,7 @@ function testFinBasisDefault() {
      'scan: COO тохиргоо хадгалахад байгаа түлхүүрүүд (skip) ХАДГАЛАГДАНА');
   ok(/if \(mo - Number\(d\.slice\(5, 7\)\) >= 9\) y -= 1;/.test(src),
      'scan: цалингийн сарын он буцаалт ЗӨВХӨН ойр хилд (урьдчилсан олголтыг хасахгүй)');
-  ok(/coo-led-ref">Ноогдохоор бодвол \(лавлагаа\)[^`]*_balAc/.test(src),
-     'scan: ноогдохоор бодсон үлдэгдэл зөвхөн лавлагаа мөрөнд');
+  ok(!/Ноогдох/.test(_rcs.replace(/\/\*[\s\S]*?\*\//g, '')), 'scan: «Ноогдох» лавлагаа COO дэлгэцэд буцаж орохгүй');
 
   // ⑥ ХУУЛГЫН ТОЛГОЙ — бичлэгийн хувилбар (2026-10-05). Нэг хувилбарыг л хайснаас
   //    болж зарлага чимээгүй 0 болж, гүйлгээ ОРОХГҮЙ байв.
@@ -24588,16 +24595,15 @@ async function swFetchTests() {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
   const rc = src.slice(src.indexOf('function renderCooSalary('), src.indexOf('function attachCooSalaryHandlers('));
   ok(/cooLedger\(_ytdM,/.test(rc), 'scan: COO дэлгэц сар бүрийн дэвтэр зурна');
-  ok(/coo-led-t[^`]*\$\{fmtMoney\(_balCa\)\}/.test(rc), 'scan: дэвтрийн «Нийт» үлдэгдэл = хуримтлагдсан мөнгөн үлдэгдэл (нэг тоо)');
+  ok(/coo-tf[^`]*\$\{fmtMoney\(_due\)\}[^`]*\$\{fmtMoney\(_got\)\}/.test(rc), 'scan: «Нийт» мөр = дээрх 3 тоотой нэг утга');
   // Хуримтлагдсан мөнгөн дүн нь сарын дүнгийн НИЙЛБЭР — finBranchPnl-ийг 2 удаа дуудахгүй
   eq((rc.match(/cooNetForMonths\(_ytdM, _cooBr, 'cash'\)/g) || []).length, 0, 'scan: хуримтлагдсан мөнгөн ашгийг дахин бодохгүй');
   const runIn = (c) => vm.runInContext(c, sandbox);
-  runIn("state.cooShare = { key: '86657676', pct: 30, acct: '5009711612', name: 'И.Алтансүх', start: '2026-06', branch: 'M-Event' }; state.cooMonth = '2026-09';");
+  runIn("state.cooShare = { key: '86657676', pct: 30, acct: '5009711612', name: 'И.Алтансүх', start: '2026-06', branch: 'M-Event' }; ");
   let html = '', err = '';
   try { html = runIn('state.isCEO = true; renderCooSalary()'); } catch (e) { err = e.message; }
   eq(err, '', 'COO дэлгэц: зурахад алдаа гарахгүй');
-  ok(/coo-led/.test(html) || /Энэ мэдээлэл зөвхөн удирдлагад/.test(html), 'COO дэлгэц: дэвтэр (эсвэл эрхийн мэдэгдэл) буцаана');
-  runIn('delete state.cooMonth;');
+  ok(/coo-tbl|coo-loading/.test(html) || /Энэ мэдээлэл зөвхөн удирдлагад/.test(html), 'COO дэлгэц: хүснэгт (эсвэл эрхийн мэдэгдэл) буцаана');
 }
 
 // ═══ SCAN: цалингийн тулгалт санхүүгийн бүрэн бүртгэлийг ШУУД уншихгүй ══════

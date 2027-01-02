@@ -31639,3 +31639,91 @@ const ALL_START = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '09:00
   const vat = app.slice(app.indexOf('function renderVatView(wrap)'), app.indexOf("wrap.querySelector('#vat-view-export')"));
   eq(/grid-template-columns/.test(vat), false, '⛔ НӨАТ: баганын тоо CSS-д — утсанд багтана');
 }
+
+// ═══ Claude-ын ERP холболт (MCP) — хязгаартай эрх (2027-01-02, CEO: «Тийм, ингэж хий») ═══
+// Хил = DB (`db/erp_agent.sql`): erp_agent зөвхөн харагдац уншиж, санал/хэрэгжүүлэх хоёр функц дуудна.
+// Сервер (`tools/erp_mcp.py`) нь зөвшөөрөгдсөн харагдац/функцээс өөр газар хүрэхгүй. Дүрэм: docs/rules/erp-mcp.md.
+{
+  const root = path.join(__dirname, '..');
+  const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+  const sql = fs.readFileSync(path.join(root, 'db', 'erp_agent.sql'), 'utf8');
+  const code = sql.split('\n').filter(l => !/^\s*--/.test(l)).join('\n');
+  const pyPath = path.join(root, 'tools', 'erp_mcp.py');
+  const py = fs.readFileSync(pyPath, 'utf8');
+  try {
+    const out = require('child_process').execSync(`python3 ${JSON.stringify(pyPath)} --selftest`,
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
+    ok(/erp_mcp selftest OK/.test(out), 'erp_mcp: серверийн өөрийн тест — ' + out.trim());
+  } catch (e) {
+    const msg = String((e.stdout || '') + (e.stderr || ''));
+    ok(/No such file|not found|ENOENT/.test(msg) || !msg, 'erp_mcp: серверийн өөрийн тест — ' + msg.trim().slice(0, 400));
+  }
+  // ── DB: эрх ──
+  ok(!/\bgrant\s+(insert|update|delete|truncate|all|usage|create|references|trigger)\b/i.test(code),
+     'ИНВАРИАНТ: erp_agent.sql бичих/устгах эрх ОЛГОХГҮЙ (зөвхөн select, execute)');
+  const ex = [...code.matchAll(/grant execute on function ([^;]+?) to erp_agent;/g)].map(m => m[1].replace(/\s+/g, ' '));
+  eq(ex, ['erp_agent_propose(jsonb, text, text), erp_agent_apply(uuid, text)'], 'ИНВАРИАНТ: erp_agent ЗӨВХӨН санал, хэрэгжүүлэх функц дуудна');
+  const rv = (code.match(/revoke all on function ([\s\S]+?) from public, anon, authenticated;/) || [])[1] || '';
+  ok(['erp_agent_month_closed(text)', 'erp_agent_lock_months(text, text, text, text)', 'erp_agent_propose(jsonb, text, text)', 'erp_agent_apply(uuid, text)']
+       .every(f => rv.replace(/\s+/g, ' ').includes(f)), 'ИНВАРИАНТ: erp_agent-ийн функцууд PUBLIC/ажилтанд хаалттай');
+  ok((code.match(/security definer/g) || []).length === (code.match(/security definer set search_path = public, pg_temp/g) || []).length
+     && (code.match(/security definer set search_path/g) || []).length === 3, 'ИНВАРИАНТ: эзний эрхтэй функц бүр search_path бэхэлсэн (3)');
+  ok(/has_table_privilege\('erp_agent', c\.oid, 'insert'\)/.test(code) && /has_any_column_privilege\('erp_agent', c\.oid, 'update'\)/.test(code)
+     && /raise exception 'erp_agent: хүснэгтэд шууд бичих эрхтэй үлдлээ/.test(code)
+     && /raise exception 'erp_agent: жагсаалтаас гадуурх эзний эрхтэй функц/.test(code),
+     'ИНВАРИАНТ: erp_agent бичих эрхтэй үлдвэл файл бүхэлдээ буцна (хатуу шалгалт)');
+  ok(/revoke execute on function %s from public/.test(code) && /rolname !~ '\^pg_' and rolname <> 'erp_agent'/.test(code),
+     'ИНВАРИАНТ: PUBLIC-д нээлттэй эзний функцийг бусад үүрэгт хадгалж erp_agent-аас л хураана');
+  ok(!/^\s*(begin|commit)\s*;/mi.test(code), 'erp_agent.sql: db-apply нэг транзакцаар ажиллуулдаг тул дотроо begin/commit-гүй');
+  ok(!/\bdelete\s+from\b|\btruncate\s+(table\s+)?[a-z_."]|\bdrop\s+(table|schema|database|column)\b|disable\s+row\s+level/i.test(code),
+     'ИНВАРИАНТ: erp_agent.sql дата устгах код агуулахгүй');
+  // ── DB: засварын урсгал ──
+  const prop = code.slice(code.indexOf('function erp_agent_propose'), code.indexOf('function erp_agent_apply'));
+  const appl = code.slice(code.indexOf('function erp_agent_apply'), code.indexOf('revoke all on v_erp_finance'));
+  ok(/erp_agent_month_closed\(m\)/.test(prop) && /erp_agent_month_closed\(m\)/.test(appl),
+     'ИНВАРИАНТ: хаасан сарыг санал БА хэрэгжүүлэх үед хоёуланд шалгана');
+  ok(!/update finance/.test(prop) && /insert into erp_agent_changes/.test(prop), 'ИНВАРИАНТ: санал өгөгдөл өөрчлөхгүй, зөвхөн бүртгэлд');
+  ok(/k not in \('id', 'category', 'accrual_month', 'branch'\)/.test(prop), 'ИНВАРИАНТ: засах талбар = ангилал, ноогдох сар, салбар л');
+  const setCols = [...((appl.match(/update finance\s+set ([\s\S]+?)\s+where id/) || [])[1] || '').matchAll(/(?:^|,)\s*([a-z_]+)\s*=/g)].map(m => m[1]);
+  eq(setCols, ['category', 'dept_branch', 'justification', 'updated'], 'ИНВАРИАНТ: хэрэгжүүлэх нь дүн, төлөвт ХҮРЭХГҮЙ');
+  ok(/c\.status <> 'proposed'/.test(appl) && /c\.expires_at < now\(\)/.test(appl) && /санал гарснаас хойш өөрчлөгдсөн/.test(appl),
+     'ИНВАРИАНТ: нэг саналыг нэг л удаа, хугацаандаа, мөр өөрчлөгдөөгүй бол хэрэгжүүлнэ');
+  ok(/coalesce\(f\.status, ''\) = 'deleted'/.test(prop) && /b_acc is null and v_acc is null/.test(prop),
+     'ИНВАРИАНТ: устгасан мөр засахгүй; ноогдох саргүй мөрийн ангиллыг сар заалгүй солихгүй');
+  // ── DB: аппын дүрэмтэй ИЖИЛ ──
+  const strip = (app.match(/function stripAccrualToken\(s\) \{ return String\(s \|\| ''\)\.replace\(\/(.+?)\/g, ''\)/) || [])[1];
+  ok(strip && sql.includes(`'${strip}'`), 'ИНВАРИАНТ: ⟦ACCR⟧ солих загвар app.js stripAccrualToken-тэй ижил');
+  ok(/parseAccrualToken\(s\) \{ const m = String\(s \|\| ''\)\.match\(\/⟦ACCR\\\|\(\\d\{4\}-\\d\{2\}\)⟧\/\)/.test(app)
+     && (code.match(/'⟦ACCR\\\|\(\[0-9\]\{4\}-\[0-9\]\{2\}\)⟧'/g) || []).length >= 3, 'ИНВАРИАНТ: ⟦ACCR⟧ унших загвар app.js parseAccrualToken-тэй ижил');
+  const sal = (app.match(/function finIsSalaryCat\(category\) \{\s*return \/(\^7\[\d+\]00)\/\.test\(String\(category \|\| ''\)\) \|\| \/цалин\/i/) || [])[1];
+  ok(sal && code.includes(`~ '${sal}'`) && /~\* 'цалин'/.test(code), 'ИНВАРИАНТ: цалингийн ангилал app.js finIsSalaryCat-тэй ижил');
+  const brApp = [...(app.slice(app.indexOf('const FINANCE_BRANCHES = ['), app.indexOf('const FINANCE_FREQUENCIES')).matchAll(/code: '([^']+)'/g))].map(m => m[1]);
+  const brSql = ((code.match(/v_br not in \(([^)]+)\)/) || [])[1] || '').match(/'([^']+)'/g)?.map(s => s.slice(1, -1));
+  const brPy = ((py.match(/^BRANCHES = \(([^)]+)\)/m) || [])[1] || '').match(/'([^']+)'/g)?.map(s => s.slice(1, -1));
+  ok(brApp.length === 4 && JSON.stringify(brSql) === JSON.stringify(brApp) && JSON.stringify(brPy) === JSON.stringify(brApp),
+     'ИНВАРИАНТ: салбарын жагсаалт app.js FINANCE_BRANCHES = SQL = сервер');
+  ok(/function isAssetCat\(subCode\) \{ return mainOfSub\(subCode\) === '6000'; \}/.test(app) && /function mainOfSub\(subCode\) \{ const s = String\(subCode \|\| ''\); return s \? \(s\[0\] \+ '000'\) : ''; \}/.test(app)
+     && /if left\(coalesce\(a_cat, ''\), 1\) = '6' then a_br := 'ХХК'; end if;/.test(code), 'ИНВАРИАНТ: хөрөнгийн (6000) ангилал = ХХК (isAssetCat)');
+  ok(/c && c\.before && m < String\(c\.before\)\.slice\(0, 7\)/.test(app) && /cut := substr\(coalesce\(cfg #>> '\{__cutover,before\}', ''\), 1, 7\);\s*return cut <> '' and p_month < cut;/.test(code),
+     'ИНВАРИАНТ: хаасан сар app.js monthIsClosed-тэй ижил (сар + __cutover.before)');
+  ok(/substring\(coalesce\(f\.requested_at, ''\) from '\^\(\[0-9\]\{4\}-\[0-9\]\{2\}\)'\) as bank_month/.test(code)
+     && /const _bankYm = String\(t\.requested_at \|\| ''\)\.slice\(0, 7\);/.test(app), 'ИНВАРИАНТ: банкны сар app.js _bankYm-тэй ижил');
+  // ── DB: хувийн мэдээлэл гарахгүй ──
+  const vfin = code.slice(code.indexOf('create or replace view v_erp_finance'), code.indexOf('from finance f;'));
+  ok(vfin.length > 0 && !/beneficiary|account_number|requested_by|executor|executed_by|decision_by|proof_url|receipt_url|close_note/.test(vfin)
+     && !/^\s*f\.justification\s*,/m.test(vfin), 'ИНВАРИАНТ: санхүүгийн харагдацад хүлээн авагч, данс, хүний нэр, түүхий тайлбар гарахгүй');
+  const vcm = code.slice(code.indexOf('create or replace view v_erp_closed_months'), code.indexOf('-- ── Засварын бүртгэл'));
+  ok(vcm.length > 0 && !/'\{[^}]*\b(by|note)\b/.test(vcm) && !/->>\s*'(by|note)'/.test(vcm), 'ИНВАРИАНТ: хаасан сарын харагдац хэн/тэмдэглэл гаргахгүй');
+  ok(/where coalesce\(c\.type, ''\) not in \('fin_branch_perm', 'nomaad_addon'\)/.test(code), 'ИНВАРИАНТ: ангиллын харагдац зөвшөөрлийн мөр (утас) гаргахгүй');
+  // ── Сервер ──
+  const views = ((py.match(/^VIEWS = frozenset\(\(([\s\S]+?)\)\)/m) || [])[1] || '').match(/'([^']+)'/g)?.map(s => s.slice(1, -1)) || [];
+  const gsel = ((code.match(/grant select on ([\s\S]+?) to erp_agent;/) || [])[1] || '').split(',').map(s => s.trim());
+  ok(views.length === 8 && views.every(v => gsel.includes(v)), 'ИНВАРИАНТ: серверийн харагдац бүр erp_agent-д SQL-ээр нээгдсэн');
+  ok(!views.some(v => /^(finance|app_orders|app_config|employees|staff_salary|attendance|bank_\w+|customers|fin_categories)$/.test(v)),
+     'ИНВАРИАНТ: сервер түүхий хүснэгт рүү хүрэхгүй');
+  eq(((py.match(/^RPCS = frozenset\(\(([^)]+)\)\)/m) || [])[1] || '').match(/'([^']+)'/g), ["'erp_agent_propose'", "'erp_agent_apply'"], 'ИНВАРИАНТ: сервер 2 функц л дуудна');
+  ok(!new RegExp("['\"](PATCH|PUT|DEL" + "ETE)['\"]").test(py) && !/def do_(PUT|PATCH|DEL)/.test(py), 'ИНВАРИАНТ: сервер GET/POST-оос өөр HTTP арга хэрэглэхгүй');
+  ok(!/eyJ[A-Za-z0-9_-]{10,}/.test(py) && !/['"][0-9a-f]{64}['"]/.test(py) && /env\.get\('ERP_MCP_DB_TOKEN', ''\)/.test(py),
+     'ИНВАРИАНТ: сервер нууц агуулахгүй (токен, түлхүүр env файлаас)');
+  ok(/def log_message\(self, fmt, \*args\):\s+# [^\n]*\n\s+pass/.test(py), 'ИНВАРИАНТ: HTTP хүсэлтийн толгой (түлхүүр) логт бичигдэхгүй');
+}

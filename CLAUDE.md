@@ -218,6 +218,7 @@ ERP-г CEO-гоос гадна ҮАХ захирал өөрийн Claude-аар 
 - **Катеринг, Maestro, Daywell, mevent.mn сайт** → `docs/rules/catering-sites.md`
 - **Дизайны гэрээ (бүтэн), цэс, утасны дэлгэц, Тойм** → `docs/rules/ui.md`
 - **Дата хаана (бүтэн), DB/PostgREST, n8n, RLS/эрхийн хил, дата унших** → `docs/rules/vps-db.md`
+- **Claude-ын ERP холболт (claude.ai connector / MCP), `erp_agent` эрх, санал → «тийм» → засвар** → `docs/rules/erp-mcp.md`
 - **Ажлын зарчим, scan-тестийн жагсаалт, алдааны гогцоо, chimun-brief гүүр, кэш, тараалт, урт хугацааны зорилго** → `docs/rules/workflow.md`
 
 ## Энэ файлыг арчлах дүрэм

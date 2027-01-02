@@ -9409,6 +9409,20 @@ function isInternalTransfer(r, own) {
   if (d.length < 8) return false;
   return own.has(d) || own.has(d.slice(-10));
 }
+/* 👤 ЭЗНИЙ АВАЛТ — КОМПАНИЙН данснаас эзний ХУВИЙН данс руу гарсан мөнгө (2027-01-02, CEO).
+   `ownAcctSet` нь хувийн дансыг ч агуулдаг тул ийм шилжүүлэг «дотоод» гэж чимээгүй хасагдаж,
+   эзний авалт (6900) дутуу харагддаг байв. Зардал БИШ хэвээр (69xx) — ашигт нөлөөгүй.
+   ⛔ `OWNER_DRAW_FROM`-оос өмнөх мөр хуучнаараа: тэр үеийн хувийн дансны тооцоо
+     `personal_settlements`-ээр хийгдсэн, хуучин хуулга дахин оруулахад түүх өөрчлөгдөх ёсгүй.
+   Цэвэр функц: own = бүх бүртгэлтэй данс, company = хувийн БУС данс. */
+const OWNER_DRAW_CAT = '6900';
+const OWNER_DRAW_FROM = '2026-12-01';
+function isOwnerDraw(r, src, own, company) {
+  if (!r || !(Number(r.debit) > 0) || String(r.date || '').slice(0, 10) < OWNER_DRAW_FROM) return false;
+  return isInternalTransfer(r, own) && !isInternalTransfer(r, company) && isInternalTransfer({ account: src }, company);
+}
+// Утга нь өөр ЗАРДАЛ гэж заасан (ж: «бүүст төлбөр») авалтыг хүн баталгаажуулна; бусад нь шууд батлагдана.
+function ownerDrawNeedsReview(cat) { return !!cat && !finIsNonExpense(cat); }
 /* Хасагдсан мөрийн шалтгаан + ХАРЬЦСАН ДАНС. Шалтгаан дангаараа шалгагдахгүй:
    «дотоод шилжүүлэг (өөрийн данс)» гэж бичсэн 56 мөр үнэхээр өөрийн данс мөн
    эсэхийг хэрэглэгч батлах аргагүй байв. Данс нь «Голомт ••7218» болж гарна.
@@ -9456,6 +9470,7 @@ function stmtFlowSummary(rows, dropped, incomes, existingFps) {
     L('fee', '🏦', 'Банкны шимтгэл', 'автоматаар зардал болно'),
     L('salary', '👤', 'Цалин', 'ажилтанд автоматаар холбогдоно'),
     L('order', '🎪', 'Барьцаа буцаалт / буулгалт', 'захиалгад автоматаар холбогдоно'),
+    L('draw', '👤', 'Эзний авалт', 'хувийн данс руу — бүртгэгдэнэ, зардал биш'),
     L('classify', '🏷', 'Ангилуулна', 'картын эзэн эсвэл танд — ямар зардал болохыг сонгоно'),
   ] };
   const el = k => exp.lines.find(x => x.k === k);
@@ -9464,9 +9479,9 @@ function stmtFlowSummary(rows, dropped, incomes, existingFps) {
     const amt = Number(r && r.debit) || 0;
     add(exp.total, r, amt);
     const k = r.done ? 'dup' : (r.personal && !r.biz) ? 'personal' : r.fee ? 'fee'
-      : (r.salaryEmp || r.hourlyEmp) ? 'salary' : (r.depMatch || r.cmpMatch) ? 'order' : 'classify';
+      : r.ownerDraw ? 'draw' : (r.salaryEmp || r.hourlyEmp) ? 'salary' : (r.depMatch || r.cmpMatch) ? 'order' : 'classify';
     add(el(k), r, amt);
-    if (k !== 'dup' && k !== 'personal') add(exp.net, r, amt);
+    if (k !== 'dup' && k !== 'personal' && k !== 'draw') add(exp.net, r, amt);   // авалт = зардал биш
   });
   return { inc, exp };
 }
@@ -9569,7 +9584,7 @@ async function openStatementClassifyModal() {
     const have = new Set((state.bankIncome || []).map(x => String(x.fp)));
     const fs = stmtFlowSummary(rows, dropped, incomePrev, have);
     // «Ангилуулна» — хэн ангилахыг ил хэлнэ (картын эзэд / та)
-    const _cls = rows.filter(r => !r.done && !(r.personal && !r.biz) && !r.fee && !r.salaryEmp && !r.hourlyEmp && !r.depMatch && !r.cmpMatch);
+    const _cls = rows.filter(r => !r.done && !(r.personal && !r.biz) && !r.fee && !r.salaryEmp && !r.hourlyEmp && !r.depMatch && !r.cmpMatch && !r.ownerDraw);
     const _mine = _cls.filter(r => routeOwnerOf(r) === state.me).length;
     const _cl = fs.exp.lines.find(x => x.k === 'classify');
     if (_cl && _cls.length) _cl.why = `картын эзэд ${_cls.length - _mine}${_mine ? ` · танд ${_mine}` : ''} — ямар зардал болохыг сонгоно`;
@@ -9614,7 +9629,7 @@ async function openStatementClassifyModal() {
   const branchOf = (k) => _cardBranch()[k] || '';
   const srcKeyOf = (r) => r.cardL4 ? ('c:' + r.cardL4) : ('a:' + r.src);   // эх сурвалж: карт (сүүл4) эсвэл данс (шилжүүлэг)
   // Мөр бүрийн ангилах эзэн: цалин→ажилтан, эс бол эх сурвалжийн эзэн (карт/данс), эс бол CEO
-  const routeOwnerOf = (r) => r.salaryEmp ? r.salaryEmp : (ownerOf(srcKeyOf(r)) || state.me);
+  const routeOwnerOf = (r) => r.ownerDraw ? (r.drawOwner || state.me) : r.salaryEmp ? r.salaryEmp : (ownerOf(srcKeyOf(r)) || state.me);
   const render = () => {
     renderIncome();   // задаргаа мөрийн төлөвийг дагана (хувийн/компанийн сонголт, хадгалсны дараа «өмнө орсон»)
     // ХУВИЙН данснаас гарсан мөр «компанийн» гэж сонгогдтол зардал болохгүй — тоололтоос ч хасна.
@@ -9624,7 +9639,7 @@ async function openStatementClassifyModal() {
        эс бөгөөс «Э.Нинждолгор 11 гүйлгээ ангилна» гэж худал сүрдүүлж, хүн
        200₮-ийн мөр хөөцөлдөнө (2026-09-12 хэрэглэгчийн гомдол). */
     const nCardOwn = live.filter(r => !r.fee && r.cardL4 && ownerOf(srcKeyOf(r))).length;
-    const nMine = live.filter(r => !r.fee && !r.salaryEmp && !r.hourlyEmp && routeOwnerOf(r) === state.me).length;
+    const nMine = live.filter(r => !r.fee && !(r.ownerDraw && !r.drawReview) && !r.salaryEmp && !r.hourlyEmp && routeOwnerOf(r) === state.me).length;
     const nSal = live.filter(r => r.salaryEmp).length, nHrl = live.filter(r => r.hourlyEmp).length;
     const nFee = live.filter(r => r.fee).length, nDone = rows.filter(r => r.done).length;
     // Эзэнгүй картууд — эдгээрийн зардал танд ирнэ (эзэн рүү очихгүй). Тод анхааруулна.
@@ -9658,6 +9673,7 @@ async function openStatementClassifyModal() {
       const orphan = r.cardL4 && !ownerOf(srcKeyOf(r));
       const ctrl = r.done ? '<span style="color:var(--ok);font-size:11px;white-space:nowrap;">✓ орсон</span>'
         : r.fee ? '<span style="color:var(--ok);font-size:11px;white-space:nowrap;">🏦 банкны шимтгэл · авто</span>'
+        : (r.ownerDraw && !r.drawReview) ? '<span class="stmt-auto">👤 эзний авалт · авто</span>'
         : r.personal ? `<button class="stmt-prsn-btn ui-raw${r.biz ? ' on' : ''}" data-prsn="${rows.indexOf(r)}">${r.biz ? '🏢 компанийн' : '🙍 хувийн'}</button>`
         : (r.hourlyEmp ? `<span style="color:var(--ok);font-size:11px;white-space:nowrap;">цагийн цалин · ${escapeHtml(r.hourlyEmp.name)}</span>`
           : r.salaryEmp ? `<span style="color:var(--ok);font-size:11px;white-space:nowrap;">сарын цалин · ${escapeHtml(memberName(r.salaryEmp))}</span>`
@@ -9704,7 +9720,7 @@ async function openStatementClassifyModal() {
       try { await loadFinanceRequests(); } catch (e) { /* офлайн */ }
       try { await loadBankIncome(true); } catch (e) { /* офлайн — «өмнө орсон» орлого тоологдохгүй */ }
       const imp = importedFpCounts(); const occSeen = new Map();
-      const own = ownAcctSet(); let skippedInternal = 0;
+      const own = ownAcctSet(), company = companyAcctSet(); let skippedInternal = 0;
       for (const f of files) {
         const matrix = await statementFileToMatrix(f);
         const src = detectStatementAccount(matrix);
@@ -9743,6 +9759,7 @@ async function openStatementClassifyModal() {
              тэр нь бидний данс болж, шимтгэл «дотоод шилжүүлэг» гэж хасагдана.
              Шимтгэл нь банканд төлсөн ЖИНХЭНЭ зардал, хэнд шилжүүлснээс хамаарахгүй. */
           if (isBankFee(r.memo)) return true;
+          if (isOwnerDraw(r, src, own, company)) return true;   // 👤 хувийн данс руу = эзний авалт, хасагдахгүй
           // ⚠ `acct` нь ЗААВАЛ — «яагаад зардал болоогүй»-г хэрэглэгч нүдээр шалгах
           //   ганц зам. Дансгүй бол «дотоод шилжүүлэг» гэдгийг батлах боломжгүй
           //   (2026-09-11: 56 мөр · 38.8сая хасагдсаныг шалгах аргагүй байв).
@@ -9753,22 +9770,23 @@ async function openStatementClassifyModal() {
           const fp = expenseFp(r);
           const cat = classifyExpense(r.memo, r.account);
           const cAcct = String(r.account || '').replace(/\D/g, '');
+          const ownerDraw = !isBankFee(r.memo) && isOwnerDraw(r, src, own, company);
           const emp = empForAcct(cAcct);
           // ЦАЛИН таних = УТГА-СУУРЬТАЙ (данс таарсан нь дангаараа ХАНГАЛТГҮЙ). Ажилтны данс руу
           // шатхуун/түлш/бараа зөөлт шилжүүлбэл цалин БИШ → утгаараа ангилж эзэн баталгаажуулна
           // (авто баталахгүй). Зөвхөн гүйлгээний утга цалин гэж заасан үед данс→аль ажилтан гэдгийг таьна.
-          const _salaryMemo = /цалин|цали|хөлс|урамшуул/i.test(r.memo || '') || cat === '7100' || cat === '7200' || cat === '7400';
+          const _salaryMemo = !ownerDraw && (/цалин|цали|хөлс|урамшуул/i.test(r.memo || '') || cat === '7100' || cat === '7200' || cat === '7400');   // эзний авалт цалин болж ангилагдахгүй
           const salaryEmp = (emp && emp.type === 'monthly' && _salaryMemo) ? emp.key : '';
           const hourlyEmp = (emp && emp.type === 'hourly' && _salaryMemo) ? emp : null;
           const cardL4 = detectCardLast4(r.memo);
-          const depMatch = depositMatchForStmt(r.memo, r.debit);   // барьцаа буцаалт бол → захиалгад авто холбоно
-          const cmpMatch = depMatch ? null : cmpMatchForStmt(r.memo, r.debit, r.date);   // буулгалт бол → захиалгад холбож зардлаас хасна
+          const depMatch = ownerDraw ? null : depositMatchForStmt(r.memo, r.debit);   // барьцаа буцаалт бол → захиалгад авто холбоно
+          const cmpMatch = (depMatch || ownerDraw) ? null : cmpMatchForStmt(r.memo, r.debit, r.date);   // буулгалт бол → захиалгад холбож зардлаас хасна
           const occ = (occSeen.get(fp) || 0) + 1; occSeen.set(fp, occ);   // энэ хуулган дахь тухайн хээний хэд дэх мөр
           const personal = isPersonalAcct(src);
           const suggest = personal && personalRowSuggest(r.memo, cat);
           const fee = isBankFee(r.memo);
-          rows.push({ ...r, src, cardL4, fee, cat: depMatch ? '5810' : (cmpMatch ? '5800' : (fee ? BANK_FEE_CAT : cat)), catManual: !!(depMatch || cmpMatch || cat || fee), depMatch, fp, occ, salaryEmp, hourlyEmp,
-            cmpMatch,
+          rows.push({ ...r, src, cardL4, fee, cat: ownerDraw ? OWNER_DRAW_CAT : depMatch ? '5810' : (cmpMatch ? '5800' : (fee ? BANK_FEE_CAT : cat)), catManual: !!(ownerDraw || depMatch || cmpMatch || cat || fee), depMatch, fp, occ, salaryEmp, hourlyEmp,
+            cmpMatch, ownerDraw, drawReview: ownerDraw && ownerDrawNeedsReview(cat), drawOwner: ownerDraw ? String((_acctBySuffix(cAcct) || {}).owner_key || '') : '',
             personal, suggest, biz: false,   // хувийн данс: өгөгдмөл нь ХУВИЙН (санамсаргүй зардал үүсэхгүй)
             done: (!isForce() && fpAlreadyImported(occ, imp.get(fp))) });
         });
@@ -9902,14 +9920,14 @@ async function openStatementClassifyModal() {
         // Салбарын таамаг: картын салбар → эзний салбар/утгын таамаг (ЗӨВХӨН 3 салбар). Эзэн Миний зардалд баталгаажуулна.
         const brOwn = branchOf(srcKeyOf(r)); const brValid = STMT_BRANCHES.some(([c]) => c === brOwn);
         const _alB = acctLearnOf(_acctDigits(r.account));   // ДАНС-суурьтай суралцлага (ижил данс руу шилжүүлэг)
-        const brCode = (brValid ? brOwn : '') || (_alB && _alB.branch) || guessBranch(r.memo, routeOwner) || '';
+        const brCode = r.ownerDraw ? 'ХХК' : (brValid ? brOwn : '') || (_alB && _alB.branch) || guessBranch(r.memo, routeOwner) || '';
         const cat = (r.depMatch ? '5810' : (r.cmpMatch ? '5800' : r.cat)) || CARD_PEND_CAT;   // барьцаа→5810, буулгалт→5800(захиалгад холбогдоно, зардал биш)
         state._finBackfill = { date: r.date, time: r.time || '' };
         // Барьцаа буцаалт таарсан бол захиалгад ШУУД холбоно (⟦LNK|order⟧) → захиалга «✓ Барьцаа буцаасан» болно
         const _dm = r.depMatch || r.cmpMatch;   // барьцаа буцаалт эсвэл буулгалт → захиалгад холбоно
         const fr = await createFinanceRequest({ amount: r.debit, beneficiary: (r.name || (r.cardL4 ? 'Карт ••' + r.cardL4 : (r.account || ''))), purpose: r.memo,
           accountNumber: r.cardL4 ? '' : (r.account || ''),   // шилжүүлсэн данс — дэлгэрэнгүйд харуулна
-          justification: `Хуулгаар орсон${r.personal ? ' · 🙍 ХУВИЙН данснаас (компани эзэнд өртэй)' : ''}${r.fx ? ` · ${r.fx.amt} ${r.fx.ccy} × ${r.fx.rate}` : ''} · ${r.cardL4 ? 'карт ••' + r.cardL4 : 'данс ' + (r.account || '-')} [#${r.fp}] ${encodeCardToken(r.cardL4 || '', routeOwner, !r.fee)} ${encodeSrcToken(r.src)}${r.personal ? ' ' + encodePrsnToken(r.src) : ''}`.trim(),
+          justification: `Хуулгаар орсон${r.personal ? ' · 🙍 ХУВИЙН данснаас (компани эзэнд өртэй)' : ''}${r.fx ? ` · ${r.fx.amt} ${r.fx.ccy} × ${r.fx.rate}` : ''} · ${r.cardL4 ? 'карт ••' + r.cardL4 : 'данс ' + (r.account || '-')} [#${r.fp}] ${encodeCardToken(r.cardL4 || '', routeOwner, !r.fee && !(r.ownerDraw && !r.drawReview))} ${encodeSrcToken(r.src)}${r.personal ? ' ' + encodePrsnToken(r.src) : ''}`.trim(),
           category: cat, deptBranch: brCode, priority: 'low',
           linkType: _dm ? 'order' : 'general', linkId: _dm ? _dm.id : '', linkLabel: _dm ? ('#' + _dm.number) : '' });
         state._finBackfill = null;

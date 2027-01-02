@@ -15802,7 +15802,7 @@ function testBankFee() {
   }
 
   // SCAN: авто баталгаажилт — 200₮-ийн мөрийг эзэн ангилахгүй
-  ok(/encodeCardToken\(r\.cardL4 \|\| '', routeOwner, !r\.fee\)/.test(src),
+  ok(/encodeCardToken\(r\.cardL4 \|\| '', routeOwner, !r\.fee && !\(r\.ownerDraw && !r\.drawReview\)\)/.test(src),
      'scan: шимтгэл АВТО баталгаажна (pend=false), «Миний зардал»-д орохгүй');
   ok(/fee \? BANK_FEE_CAT :/.test(src),
      'scan: шимтгэлийн ангилал 5700-оор тогтоогдоно');
@@ -16170,6 +16170,38 @@ function testStmtFlowSummary() {
   ok(/stmtFlowSummary\(rows, dropped, incomePrev, have\)/.test(src), 'scan: хуулга оруулах цонх задаргааг харуулна');
 }
 testStmtFlowSummary();
+
+/* 👤 ЭЗНИЙ АВАЛТ (2027-01-02, CEO): компанийн данснаас эзний ХУВИЙН данс руу гарсан мөнгө
+   «дотоод шилжүүлэг» гэж чимээгүй хасагдаж, эзний авалт дутуу харагддаг байв. */
+{
+  need(['isOwnerDraw', 'ownerDrawNeedsReview', 'ownAcctSet', 'companyAcctSet', 'stmtFlowSummary', 'parseCardToken', 'encodeCardToken']);
+  const prev = vm.runInContext('state.bankAccounts', sandbox);
+  vm.runInContext(`state.bankAccounts = [
+    { id: '1111111111', account_no: '1111111111', purpose: 'орлого' }, { id: '2222222222', account_no: '2222222222', purpose: 'зарлага' },
+    { id: '9999999999', account_no: '9999999999', purpose: 'хувийн', owner_key: 'ceo' }, { id: '8888888888', account_no: '8888888888', purpose: 'хувийн' }];`, sandbox);
+  const own = F.ownAcctSet(), co = F.companyAcctSet();
+  const d = (o, src) => F.isOwnerDraw({ date: '2026-12-10', debit: 500000, account: 'MN130005009999999999', ...o }, src || '1111111111', own, co);
+  ok(d({}), 'эзний авалт: компани → хувийн данс (IBAN) танигдана');
+  ok(d({ account: '9999999999' }, '2222222222'), 'эзний авалт: зардлын данснаас ч танигдана');
+  ok(d({ date: '2026-12-01' }), 'эзний авалт: эхлэх өдөр орно');
+  ok(!d({ date: '2026-11-30' }), '⛔ эзний авалт: эхлэх өдрөөс өмнөх түүх хөндөгдөхгүй');
+  ok(!d({ account: '2222222222' }), '⛔ компанийн данс хооронд = дотоод хэвээр');
+  ok(!d({}, '8888888888'), '⛔ хувийн → хувийн данс = компанийн авалт биш');
+  ok(!d({ account: '7777777777' }), 'бүртгэлгүй данс энэ дүрэмд орохгүй (ердийн ангилал)');
+  ok(!d({ debit: 0, credit: 500000 }), 'орлогын мөр авалт биш');
+  ok(!d({}, '5555555555') , 'эх данс нь компанийнх гэж батлагдаагүй бол авалт гэж таамаглахгүй');
+  ok(F.ownerDrawNeedsReview('4100') && !F.ownerDrawNeedsReview('') && !F.ownerDrawNeedsReview('6900') && !F.ownerDrawNeedsReview('6960'),
+     'эзний авалт: утга нь зардал гэж заасан бол л хүн баталгаажуулна');
+  vm.runInContext('state.bankAccounts = ' + JSON.stringify(prev || []) + ';', sandbox);
+  const fs2 = F.stmtFlowSummary([{ debit: 600000, ownerDraw: true }, { debit: 1000 }], [], [], new Set());
+  eq(fs2.exp.lines.find(x => x.k === 'draw').sum, 600000, 'задаргаа: эзний авалт тусдаа мөр');
+  eq(fs2.exp.net.sum, 1000, '⛔ задаргаа: эзний авалт «шинэ зардал»-д тоологдохгүй');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  const body = src.slice(src.indexOf('const parsed = st.rows.filter'), src.indexOf('const parsed = st.rows.filter') + 1400);
+  const fee = body.indexOf('isBankFee(r.memo)'), dr = body.indexOf('isOwnerDraw(r, src, own, company)'), it = body.indexOf('isInternalTransfer(r, own)');
+  ok(fee > 0 && fee < dr && dr < it, 'scan: шимтгэл → эзний авалт → дотоод шилжүүлэг гэсэн дараалал');
+  ok(/cat: ownerDraw \? OWNER_DRAW_CAT/.test(src) && /r\.ownerDraw \? 'ХХК'/.test(src), 'scan: авалт 6900, ХХК салбарт бичигдэнэ');
+}
 
 // ⚡ ГҮЙЦЭТГЭЛ (2026-10-05, CEO: «бусад дэлгэц ч удаан эсэхийг шалга»)
 {

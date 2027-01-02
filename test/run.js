@@ -16171,6 +16171,40 @@ function testStmtFlowSummary() {
 }
 testStmtFlowSummary();
 
+/* 👤 ЭЗНЭЭС ОРСОН (2027-01-02, CEO): хувийн данснаас компанид хийсэн мөнгө «дотоод» болж нуугддаг байв. */
+{
+  need(['ownerMoneyInKind', 'ownerMoneyFlow', 'buildStatementImport', 'stmtFlowSummary', 'jrnCreditFor', 'journalEntries']);
+  const own = new Set(['1111111111', '2222222222', '9999999999']), co = new Set(['1111111111', '2222222222']);
+  const k = (o, a) => F.ownerMoneyInKind({ date: '2026-12-10', credit: 500000, account: '9999999999', memo: 'ДАНС ХООРОНД', ...o }, a || '1111111111', own, co);
+  eq(k({}), 'owner', 'эзнээс орсон: хувийн → компанийн данс');
+  eq(k({ account: 'MN130005009999999999' }), 'owner', 'эзнээс орсон: IBAN хэлбэрээр ч танигдана');
+  ['TUREES', 'түрээс', 'ZAHIALGA', 'Захиалга 1695', '#1695', '1695'].forEach(m =>
+    eq(k({ memo: m }), 'customer', '⛔ харилцагчийн төлбөр шиг утга эзний мөнгө болохгүй: ' + m));
+  eq(k({ account: '2222222222' }), null, 'компанийн данс хооронд = дотоод хэвээр');
+  eq(k({ account: '7777777777' }), null, 'танихгүй данс энэ дүрэмд орохгүй');
+  eq(k({}, '9999999999'), null, 'хувийн дансны хуулгад хамаарахгүй');
+  eq(k({ date: '2026-11-30' }), null, '⛔ эхлэх өдрөөс өмнөх түүх автоматаар өөрчлөгдөхгүй');
+  const b = F.buildStatementImport({ ccy: 'MNT', rows: [
+    { date: '2026-12-10', credit: 500000, debit: 0, name: 'Эзэн', account: '9999999999', memo: 'ДАНС ХООРОНД' },
+    { date: '2026-12-11', credit: 624000, debit: 0, name: 'Эзэн', account: '9999999999', memo: 'TUREES' },
+    { date: '2026-12-12', credit: 100000, debit: 0, name: 'Компани', account: '2222222222', memo: 'ДАНС ХООРОНД' },
+  ] }, { acct: '1111111111', period: '2026-12-01 - 2026-12-31' }, { own, company: co });
+  eq(b.incomes.map(x => x.status).join(), 'owner,open,internal', 'импорт: эзнээс орсон / хүн шийднэ / дотоод');
+  const fl = F.stmtFlowSummary([], [], b.incomes, new Set());
+  eq(fl.inc.lines.find(x => x.k === 'owner').sum, 500000, 'задаргаа: эзнээс орсон тусдаа мөр');
+  eq(fl.inc.net.sum, 624000, '⛔ задаргаа: эзнээс орсон мөнгө компанийн орлогод тоологдохгүй');
+  const je = F.journalEntries({ income: [{ fp: 'o1', dt: '2026-12-10', amount: 500000, status: 'owner' }] }, '2026-12');
+  eq(je.length && je[0].lines.map(l => l.acc + (l.dr ? '+' : '-')).join(), 'bank+,owner-', 'журнал: Dr Банк / Cr Эзэнд өглөх, орлого биш');
+  const fin = [{ category: '6900', amount: 700, decision: 'approved', status: 'done', requested_at: '2026-12-05' },
+    { category: '6960', amount: 90, decision: 'approved', status: 'done', requested_at: '2026-12-05' },
+    { category: '6900', amount: 50, decision: 'approved', status: 'deleted', requested_at: '2026-12-05' },
+    { category: '6900', amount: 40, decision: 'approved', status: 'done', requested_at: '2026-11-05' }];
+  const inc = [{ status: 'owner', amount: 300, dt: '2026-12-09' }, { status: 'internal', amount: 9, dt: '2026-12-09' }, { status: 'owner', amount: 8, dt: '2026-11-09' }];
+  eq(JSON.stringify(F.ownerMoneyFlow(fin, inc, '2026-12')), '{"out":700,"in":300}', 'эзний мөнгө: авсан ба хийсэн сараар');
+  eq(F.ownerMoneyFlow(fin, null, '2026-12').in, null, '⛔ ачаалагдаагүйг 0 гэж харуулахгүй');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  ok(/data-inc-set="owner"/.test(src) && /owner: 'гараар: эзнээс орсон мөнгө'/.test(src), 'scan: хаагдаагүй мөрийг «Эзнээс орсон» болгох товч бий');
+}
 /* 👤 ЭЗНИЙ АВАЛТ (2027-01-02, CEO): компанийн данснаас эзний ХУВИЙН данс руу гарсан мөнгө
    «дотоод шилжүүлэг» гэж чимээгүй хасагдаж, эзний авалт дутуу харагддаг байв. */
 {

@@ -9423,6 +9423,28 @@ function isOwnerDraw(r, src, own, company) {
 }
 // Утга нь өөр ЗАРДАЛ гэж заасан (ж: «бүүст төлбөр») авалтыг хүн баталгаажуулна; бусад нь шууд батлагдана.
 function ownerDrawNeedsReview(cat) { return !!cat && !finIsNonExpense(cat); }
+/* 👤 ЭЗНЭЭС ОРСОН — авалтын ЭСРЭГ тал: эзний хувийн данснаас компанийн данс руу (2027-01-02, CEO).
+   Орлого БИШ, ашигт нөлөөгүй; журналд эзэнд өглөх өр нэмэгдэнэ. Өмнө нь «дотоод» болж нуугддаг тул
+   авсан нь харагдаад, буцааж хийсэн нь харагддаггүй байв.
+   ⛔ Утга нь ХАРИЛЦАГЧИЙН ТӨЛБӨР шиг бол ('customer') «хаагдаагүй» үлдэнэ: хувийн дансаар дамжсан
+     түрээсийн төлбөр эзний мөнгө болж нуугдвал орлого дутна. Хүн шийднэ.
+   null = энэ дүрэмд хамаарахгүй. Цэвэр функц. */
+function ownerMoneyInKind(r, acct, own, company) {
+  if (!r || !(Number(r.credit) > 0) || String(r.date || '').slice(0, 10) < OWNER_DRAW_FROM) return null;
+  if (!isInternalTransfer(r, own) || isInternalTransfer(r, company) || !isInternalTransfer({ account: acct }, company)) return null;
+  return /түрээс|t[uü]+r[e]+s|захиал|zah?ial|барьцаа|№|#\s*\d|(^|\D)\d{4}(\D|$)/i.test(String(r.memo || '')) ? 'customer' : 'owner';
+}
+/* Сарын эзний мөнгө: авсан (6900, баталгаажсан) ба оруулсан (`bank_income.status='owner'`), БАНКНЫ өдрөөр.
+   Хуулгын орлого ачаалагдаагүй бол `in` = null — 0 гэж харуулахгүй. Цэвэр функц. */
+function ownerMoneyFlow(finance, income, month) {
+  const inM = d => String(d || '').slice(0, 7) === month;
+  const sum = (a) => a.reduce((t, x) => t + (Math.round(Number(x.amount)) || 0), 0);
+  return {
+    out: sum((finance || []).filter(r => r && r.status !== 'deleted' && r.decision === 'approved'
+      && String(r.category || '') === OWNER_DRAW_CAT && !finPendingStmt(r) && inM(r.requested_at))),
+    in: Array.isArray(income) ? sum(income.filter(r => r && r.status === 'owner' && inM(r.dt))) : null,
+  };
+}
 /* Хасагдсан мөрийн шалтгаан + ХАРЬЦСАН ДАНС. Шалтгаан дангаараа шалгагдахгүй:
    «дотоод шилжүүлэг (өөрийн данс)» гэж бичсэн 56 мөр үнэхээр өөрийн данс мөн
    эсэхийг хэрэглэгч батлах аргагүй байв. Данс нь «Голомт ••7218» болж гарна.
@@ -9446,6 +9468,7 @@ function stmtFlowSummary(rows, dropped, incomes, existingFps) {
     L('dup', '✓', 'Өмнө орсон', 'дахин орохгүй'),
     L('internal', '↔', 'Дотоод шилжүүлэг', 'өөрийн данс хооронд — орлого биш'),
     L('personal', '🙍', 'Хувийн', 'хувийн данс — компанийн орлого биш'),
+    L('owner', '👤', 'Эзнээс орсон', 'хувийн данснаас компанид — орлого биш'),
     L('notincome', '🚫', 'Орлого биш', 'зээл, хөрөнгө оруулалт'),
     L('linked', '🎪', 'Захиалгад холбогдоно', 'төлбөрийн баримтаар автоматаар'),
     L('other', '📦', 'Бусад орлого', ''),
@@ -10689,6 +10712,7 @@ const INCOME_STATUS_LABEL = {
   open: '🔓 Хаагдаагүй', order: '🎪 Захиалга', nomaad: '⛺ NOMAAD', catering: '🍽 Катеринг',
   internal: '↔ Дотоод шилжүүлэг', other: '📦 Бусад орлого',
   personal: '🙍 Хувийн (компанийн бус)', notincome: '🚫 Орлого биш (зээл/хөрөнгө)',
+  owner: '👤 Эзнээс орсон',
 };
 // Хуулгын хугацаа: толгойд бичигдсэн бол түүнээс, эс бол мөрүүдийн эхний/сүүлийн огноо.
 function stmtPeriodDates(period, rows) {
@@ -10742,7 +10766,8 @@ function buildStatementImport(parsed, meta, opts) {
     const key = stmtIncomeKey(acct, r);
     const n = (occ.get(key) || 0) + 1; occ.set(key, n);
     // Дотоод шилжүүлэг = ОРЛОГО БИШ. Бүртгэсэн өөрийн дансаар (эрхэм) ба утга/нэрээр (нөөц).
-    const internal = creditIsInternal(r, own);
+    const ownerIn = opts.personal ? null : ownerMoneyInKind(r, acct, own, opts.company instanceof Set ? opts.company : new Set());
+    const internal = !ownerIn && creditIsInternal(r, own);
     /* ⚠ ХУВИЙН ДАНС: ирсэн мөрүүд нь ихэвчлэн эзний ХУВИЙН хэрэглээ (цалин, найзын
        шилжүүлэг, өөрийн хооронд) — компанийн орлого БИШ. Тэдгээрийг «хаагдаагүй
        орлого» болговол эзэн сар бүр хэдэн арван хувийн мөрөө гараар хаах ба сар
@@ -10752,7 +10777,7 @@ function buildStatementImport(parsed, meta, opts) {
     const compSet = opts.company instanceof Set ? opts.company : new Set();
     const fromCompany = isInternalTransfer(r, compSet);
     const personalRow = !!opts.personal && !fromCompany;
-    const hit = (internal || personalRow) ? null : receiptMatchFor(r, opts.rcpt, opts.owners, taken);
+    const hit = (internal || personalRow || ownerIn === 'owner') ? null : receiptMatchFor(r, opts.rcpt, opts.owners, taken);
     const link = hit ? incomeLinkOfOwner(hit.owner) : { type: '', id: '' };
     incomes.push({
       fp: key + '-' + n, stmt_id: id, acct, dt: r.date || null,
@@ -10760,13 +10785,15 @@ function buildStatementImport(parsed, meta, opts) {
       payer: String(r.name || '').slice(0, 120),
       payer_acct: String(r.account || '').slice(0, 40),
       memo: String(r.memo || '').slice(0, 200),
-      status: personalRow ? 'personal'
+      status: personalRow ? 'personal' : ownerIn === 'owner' ? 'owner'
         : (internal || (opts.personal && fromCompany)) ? 'internal'
         : (hit ? incomeStatusOfOwner(hit.owner) : 'open'),
       link_type: link.type, link_id: link.id,
       note: hit ? ('баримт ' + hit.fp)
         : personalRow ? 'хувийн данс — компанийн орлого биш'
         : (opts.personal && fromCompany) ? 'компанийн данснаас (нөхөн олголт)'
+        : ownerIn === 'owner' ? 'эзний хувийн данснаас — орлого биш'
+        : ownerIn ? 'эзний хувийн данснаас, утга нь харилцагчийн төлбөр шиг — шийднэ үү'
         : (internal ? 'өөрийн данс хооронд' : ''),
     });
   });
@@ -11005,7 +11032,7 @@ async function loadBankIncome(force) {
    орлого хоёр газар өөр төлөвтэй болно (амьд датаар: Майнс Ап 3,960,000₮ ба
    Гранд Нова 725,000₮). Одоо орлогын мөр ачаалах бүрд тулгалт дахин ажиллана.
    ⛔ Зөвхөн `open`/`other` мөрийг хөндөнө, зөвхөн захиалга/NOMAAD руу ахиулна —
-     `internal`/`personal`/`notincome` нь хүний шийдвэр, баримт түүнийг дарахгүй.
+     `internal`/`personal`/`owner`/`notincome` нь хүний шийдвэр, баримт түүнийг дарахгүй.
    ⛔ НЭГ БАРИМТ = НЭГ МӨР: өөр мөрийн тэмдэглэлд аль хэдийн байгаа баримтыг хасна.
    ⚠ Хаасан сарын мөр хөдлөхгүй. */
 function incomeRelinkPlan(rows, usedFps, fpOwners) {
@@ -11771,6 +11798,7 @@ function renderStmtLedger() {
         <button class="btn ui-raw inc-btn" data-inc-set="internal" data-inc-fp="${escapeHtml(r.fp)}" title="Дотоод шилжүүлэг">↔</button>
         <button class="btn ui-raw inc-btn" data-inc-set="other" data-inc-fp="${escapeHtml(r.fp)}" title="Бусад орлого">📦</button>
         <button class="btn ui-raw inc-btn" data-inc-set="personal" data-inc-fp="${escapeHtml(r.fp)}" title="Хувийн — компанийн орлого биш">🙍</button>
+        <button class="btn ui-raw inc-btn" data-inc-set="owner" data-inc-fp="${escapeHtml(r.fp)}" title="Эзнээс орсон мөнгө — орлого биш">👤</button>
         <button class="btn ui-raw inc-btn" data-inc-set="notincome" data-inc-fp="${escapeHtml(r.fp)}" title="Орлого биш (зээл / хөрөнгө оруулалт)">🚫</button>
       </span></div>`).join('');
   /* ⚖️ САРЫН ТЭНЦЭЛ — ЗӨВХӨН СОНГОСОН САР (2026-10-02, CEO).
@@ -11877,7 +11905,7 @@ function openReconcileModal() {
       catch (e) { showToast('Хадгалах алдаа: ' + e.message, 'error', 4000); }
     };
     const INC_NOTE = { internal: 'гараар: дотоод шилжүүлэг', other: 'гараар: бусад орлого',
-      personal: 'гараар: хувийн (компанийн орлого биш)', notincome: 'гараар: орлого биш (зээл/хөрөнгө)' };
+      personal: 'гараар: хувийн (компанийн орлого биш)', notincome: 'гараар: орлого биш (зээл/хөрөнгө)', owner: 'гараар: эзнээс орсон мөнгө' };
     ov.querySelectorAll('[data-inc-set]').forEach(b => b.addEventListener('click', () =>
       setInc(b.dataset.incFp, b.dataset.incSet, null, INC_NOTE[b.dataset.incSet] || 'гараар хаав')));
     ov.querySelectorAll('[data-inc-undo]').forEach(b => b.addEventListener('click', () =>
@@ -45095,6 +45123,7 @@ function jrnCreditFor(status) {
      бүртгэгдэж байв. Орлогыг нь `ctx.nomaad` сараар тусад нь хүлээн зөвшөөрнө. */
   if (s === 'nomaad') return 'recv';
   if (s === 'catering') return 'recv';     // катерингийн төлбөр — орлого нь `ctx.catering`-аар
+  if (s === 'owner') return 'owner';       // эзэн мөнгө оруулсан → эзэнд өглөх өр нэмэгдэнэ
   if (s === 'internal' || s === 'personal') return null;   // компанийн орлого биш
   return 'suspense';                       // open/other — ИЛ үлдэнэ, нуугдахгүй
 }
@@ -51331,6 +51360,7 @@ function renderReports() {
   if (state.nomaadOrders === undefined && typeof loadNomaadOrders === 'function') { state.nomaadOrders = []; setTimeout(loadNomaadOrders, 0); }
   // ⚠ Катерингийн орлого — ачаалагдаагүй бол чимээгүй 0 болно
   if (!state.cateringJobs && !state._ktLoading) { state._ktLoading = true; setTimeout(loadCateringJobs, 0); }
+  if (state.isCEO && state.bankIncome === undefined) { state.bankIncome = null; loadBankIncome().then(() => render()).catch(() => {}); }   // эзнээс орсон мөнгө
   if (!state.products || !state.products.length) loadProductsCatalog();
   ensureVatLoaded();   // НӨАТ зардалд хасагдана — баримт заавал ачаалагдсан байх
   ensureProductsLoaded();   // элэгдэл каталогоос бодогдоно (ачаалагдаагүй бол чимээгүй 0)
@@ -51515,7 +51545,11 @@ function renderReports() {
       ${bp.cnt && bp.cnt.total ? `<div class="pnl-note is-loss">📋 Зардалд багтсан <b>тооллогын алдагдал: ${fmtSaya(bp.cnt.total)}</b>${bp.cnt.qty ? ` — дутсан <b>${bp.cnt.qty}</b> ширхэг` : ''}${bp.cnt.dmgQty ? ` · актлахаар тэмдэглэсэн <b>${bp.cnt.dmgQty}</b> ширхэг` : ''}</div>` : ''}
       ${bp.cnt && bp.cnt.pendingQty ? `<div class="pnl-note is-pend">⏳ <b>${bp.cnt.pendingQty}</b> ширхэг (${fmtSaya(bp.cnt.pendingCost)}) тооллогоор дутсан ч <b>хэрэгжүүлээгүй</b> — нөөц залруулагдаагүй тул зардалд ОРООГҮЙ. Агуулах → Тооллогоос баталгаажуулна уу.</div>` : ''}
       ${bp.unknownExp ? `<div style="font-size:11px;color:var(--warn);margin-top:8px;">⚠ <b>${bp.unknownN} гүйлгээ (${fmtSaya(bp.unknownExp)})</b> салбаргүй эсвэл танихгүй кодтой. Өмнө нь Чимун ХХК-д чимээгүй нэмэгддэг байв — салбарыг нь заавал сонгоно уу.</div>` : ''}
-      ${bp.ownerLoan ? `<div style="font-size:11px;color:var(--muted);margin-top:8px;">↩ Зардал БИШ мөнгөн хөдөлгөөн — эзний зээл, зээлийн үндсэн төлбөр, дотоод шилжүүлэг (69xx): ${fmtSaya(bp.ownerLoan)}</div>` : ''}</div>`;
+      ${bp.ownerLoan ? `<div style="font-size:11px;color:var(--muted);margin-top:8px;">↩ Зардал БИШ мөнгөн хөдөлгөөн — эзний зээл, зээлийн үндсэн төлбөр, дотоод шилжүүлэг (69xx): ${fmtSaya(bp.ownerLoan)}</div>` : ''}
+      ${(() => { if (!state.isCEO) return '';
+        const ow = ownerMoneyFlow(state.financeRequests, state.bankIncome, month);
+        return (ow.out || ow.in) ? `<div class="pnl-note">👤 Эзэн компаниас авсан <b>${fmtMoney(ow.out)}</b> · компанид хийсэн <b>${ow.in == null ? 'ачаалж байна…' : fmtMoney(ow.in)}</b> — орлого, зардалд орохгүй</div>` : '';
+      })()}</div>`;
     const stat = (icon, label, val, col, sub, view) => `<button ${view ? `data-go-view="${view}"` : 'disabled'} style="text-align:left;border:1px solid var(--border);border-radius:14px;background:var(--panel);padding:14px 16px;cursor:${view ? 'pointer' : 'default'};min-width:0;">
         <div style="font-size:12px;color:var(--muted);">${icon} ${label}</div>
         <div style="font-weight:800;font-size:20px;color:${col};margin-top:4px;letter-spacing:-.5px;">${val}</div>
